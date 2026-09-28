@@ -1,0 +1,92 @@
+# Kash: Architectural Decision Records (ADRs)
+
+This document records the foundational architectural and design decisions made for **Kash**, detailing context, options considered, trade-offs, and final rationales.
+
+---
+
+## ADR-001: Technology Stack Selection
+- **Status**: Accepted
+- **Context**: Kash is a self-hosted personal finance application prioritizing speed, low resource consumption, maintainability, and clean UX on both mobile and desktop.
+- **Options Evaluated**:
+  1. *React / Next.js SPA + Python/Node API*: High build complexity, duplicate data models in TypeScript and backend, heavy client bundles, unnecessary for self-hosted single-user/small-group apps.
+  2. *Django + Templates + Vanilla JS*: Batteries-included but heavier runtime, less modern async support, rigid ORM conventions.
+  3. *FastAPI + Jinja2 + HTMX + Tailwind CSS + DaisyUI* (Selected): Fast, lightweight, async-native ASGI server; modern reactive UI via HTMX without JavaScript framework overhead; clean component styling with DaisyUI; unified Python data modeling with Pydantic v2 and SQLAlchemy 2.0.
+- **Decision**: Adopt Python 3.12+, FastAPI, Jinja2, HTMX 2.x, Tailwind CSS, DaisyUI, PostgreSQL 16, and SQLAlchemy 2.0.
+- **Consequences**: Minimal build infrastructure, rapid development cycle, high server-rendered performance, mobile-friendly responsive design.
+
+---
+
+## ADR-002: UI-First Development with Centralized Demo Data Provider
+- **Status**: Accepted
+- **Context**: The project requires establishing the visual design, screen inventory, and responsive shell early, without hardcoding dummy balances or static values inside templates that later have to be ripped out.
+- **Options Evaluated**:
+  1. *Database-first*: Build migrations, schemas, seed scripts, and services before any UI can be seen. Delays visual feedback and makes iterative UI refinement slower.
+  2. *Hardcoded template mockup*: Write static HTML with dummy values. Fast initially, but requires a complete rewrite to connect real backend data.
+  3. *Repository Interface + Centralized Demo Data Provider* (Selected): Define Pydantic domain contracts and abstract repository protocols. Implement `DemoDataProvider` delivering cohesive, mathematically sound financial data across all screens.
+- **Decision**: Build the application shell and functional screens using `DemoDataProvider`. Transition to `DatabaseDataProvider` via dependency injection with zero modifications to templates or routes.
+- **Consequences**: Immediate visual and interactive verification of mobile/desktop layouts; clean architectural boundaries from day one.
+
+---
+
+## ADR-003: Monetary Precision & Arithmetic using Python `Decimal` and PostgreSQL `NUMERIC(18, 4)`
+- **Status**: Accepted
+- **Context**: Financial balances, exchange calculations, and split transactions cannot tolerate floating-point rounding errors (e.g. `0.1 + 0.2 != 0.3`).
+- **Options Evaluated**:
+  1. *IEEE 754 Floats (`float` / `DOUBLE PRECISION`)*: Subject to binary representation drift, unacceptable for accounting.
+  2. *Integer Cents (`BIGINT`)*: Avoids floating point, but complicates multi-currency fractional rates, sub-cent pricing, and percentage allocations.
+  3. *Fixed-Precision Decimal (`Decimal` / `NUMERIC(18, 4)`)* (Selected): Native exact arithmetic, standard 4 decimal places for intermediate financial calculations, rounding to 2 places only on UI presentation.
+- **Decision**: Enforce `Decimal` across all Python schemas and `NUMERIC(18, 4)` in PostgreSQL. Disallow float in monetary calculations via linters and schema validators.
+- **Consequences**: Absolute numerical accuracy and auditability across all accounts, budgets, and ledgers.
+
+---
+
+## ADR-004: Explainable Heuristic Bill Detection vs. Black-Box Machine Learning
+- **Status**: Accepted
+- **Context**: Automatic bill detection is a top-priority flagship feature. The system must discover repeating obligations from synchronized or imported transactions without requiring third-party AI keys or opaque models.
+- **Options Evaluated**:
+  1. *External AI / LLM Prompting*: Requires API keys, costs money per sync, introduces latency and privacy risks for self-hosted financial data, can hallucinate recurring charges.
+  2. *Static Rule List*: Only detects pre-configured vendors (e.g. Netflix, Spotify). Fails to detect local utilities, gyms, or regional providers.
+  3. *Explainable Multi-Stage Heuristic Clustering* (Selected): Deterministic pipeline using regex merchant normalization, time interval grouping ($\Delta t$), cadence clustering, amount variance scoring, and explicit confidence thresholds.
+- **Decision**: Implement the explainable heuristic clustering engine. When confidence is $\ge 75\%$, present a review banner ("We detected these bills. Would you like to add them?") with full transparency on why it was detected.
+- **Consequences**: Zero third-party dependencies, instant execution, verifiable logic, transparent explanations to the user.
+
+---
+
+## ADR-005: Conceptual Separation of "Bills" and "General Recurring Transactions"
+- **Status**: Accepted
+- **Context**: Users think of "Bills" as upcoming commitments to pay (due dates, liability tracking, utilities, subscriptions). However, finance platforms also track scheduled income (paychecks) and automatic inter-account transfers.
+- **Decision**: Maintain a dedicated user-facing section called **"Bills"** for expense liabilities, while maintaining an internal `recurring_transactions` table for general scheduled deposits and transfers.
+- **Consequences**: Streamlined user experience matching mental models while retaining comprehensive forecasting power.
+
+---
+
+## ADR-006: Transaction Rule Engine Architecture & Safe Regex Evaluation
+- **Status**: Accepted
+- **Context**: Users need flexible rules to categorize and clean up transaction descriptions, including regex patterns. In a self-hosted web server, a malicious or poorly written regex (e.g., `(a+)+$`) can cause Catastrophic Backtracking (ReDoS) and freeze the server thread.
+- **Decision**:
+  1. Build a pure functional rule engine: evaluates conditions and produces action payloads without touching the database.
+  2. Implement strict regex guards: reject empty matchers, lint for nested repetition, and execute regex evaluation with a strict timeout (50ms).
+  3. Provide an interactive Rule Tester with live dry-run diffs on past transactions.
+- **Consequences**: High rule performance, resilience against server stalls, and confidence before saving rules.
+
+---
+
+## ADR-007: Bank Synchronization Provider Abstraction & SimpleFIN Integration
+- **Status**: Accepted
+- **Context**: Kash must sync with financial institutions without tightly coupling the core ledger to a single third-party provider.
+- **Decision**:
+  1. Define an abstract `BankProvider` protocol.
+  2. Implement `MockBankProvider` for offline development and end-to-end integration tests.
+  3. Implement `SimpleFINProvider` supporting token setup, access URL claiming, 90-day windowed transaction requests, 24 req/day rate limit throttling, and AES-GCM credential encryption at rest.
+- **Consequences**: Clean separation of concerns; mockable bank sync for CI/CD; zero plaintext bank credentials in database or logs.
+
+---
+
+## ADR-008: Independent Clean-Room Implementation vs. AGPLv3 Codebase Separation
+- **Status**: Accepted
+- **Context**: The workspace contains a reference directory `securo/` (licensed under GNU AGPLv3). Kash is an original, independent application.
+- **Decision**:
+  1. Add `securo/` to `.gitignore` to ensure no reference code or assets are tracked in Kash's repository.
+  2. Inspect reference projects solely for functional requirements, API protocol behaviors (e.g. SimpleFIN protocol shapes), and data modeling best practices.
+  3. Write 100% original code, UI components, and test suites.
+- **Consequences**: Clean legal boundary, full intellectual property independence, tailored architecture suited specifically to Kash's tech stack.

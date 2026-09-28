@@ -1,0 +1,313 @@
+# Kash: Database Schema & Domain Data Models
+
+## 1. Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ accounts : owns
+    users ||--o{ bank_connections : owns
+    users ||--o{ categories : configures
+    users ||--o{ category_groups : configures
+    users ||--o{ rules : defines
+    users ||--o{ bills : manages
+    users ||--o{ bill_detection_candidates : reviews
+    users ||--o{ bill_dismissals : excludes
+    users ||--o{ recurring_transactions : schedules
+    users ||--o{ budgets : plans
+    users ||--o| user_settings : has
+
+    bank_connections ||--o{ accounts : synchronizes
+
+    category_groups ||--o{ categories : contains
+    categories ||--o{ transactions : classifies
+    categories ||--o{ bills : defaults
+    categories ||--o{ budgets : allocated_to
+
+    accounts ||--o{ transactions : contains
+    accounts ||--o{ bills : associated_with
+    accounts ||--o{ recurring_transactions : debits_from
+
+    transactions ||--o{ transaction_splits : divided_into
+    transactions ||--o| bill_occurrences : pays
+
+    bills ||--o{ bill_occurrences : schedules
+```
+
+---
+
+## 2. Table Specifications & Column Definitions
+
+All monetary values are strictly typed as `NUMERIC(18, 4)` in PostgreSQL and represented as Python `Decimal`. All primary keys use UUID v4.
+
+### 2.1 `users`
+Represents the self-hosted instance account owner.
+```sql
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    hashed_password VARCHAR(255) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### 2.2 `user_settings`
+Stores instance and UI customization preferences.
+```sql
+CREATE TABLE user_settings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    theme VARCHAR(50) NOT NULL DEFAULT 'light',
+    currency_code VARCHAR(3) NOT NULL DEFAULT 'USD',
+    currency_symbol VARCHAR(5) NOT NULL DEFAULT '$',
+    locale VARCHAR(20) NOT NULL DEFAULT 'en_US',
+    dashboard_widgets JSONB NOT NULL DEFAULT '["net_worth", "cash_flow", "budget_summary", "upcoming_bills", "recent_transactions"]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### 2.3 `bank_connections`
+Represents an integration link to an external financial provider (e.g., SimpleFIN Bridge).
+```sql
+CREATE TABLE bank_connections (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_name VARCHAR(50) NOT NULL, -- 'simplefin', 'mock'
+    institution_name VARCHAR(255) NOT NULL,
+    encrypted_credentials TEXT NOT NULL, -- AES-GCM encrypted Access URL / token
+    status VARCHAR(50) NOT NULL DEFAULT 'active', -- 'active', 'reauth_required', 'error', 'paused'
+    last_synced_at TIMESTAMPTZ,
+    last_error_message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_bank_connections_user ON bank_connections(user_id);
+```
+
+### 2.4 `accounts`
+Financial accounts (checking, savings, credit cards, loans, cash).
+```sql
+CREATE TABLE accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    connection_id UUID REFERENCES bank_connections(id) ON DELETE SET NULL,
+    name VARCHAR(255) NOT NULL,
+    account_type VARCHAR(50) NOT NULL, -- 'checking', 'savings', 'credit_card', 'cash', 'investment', 'loan'
+    currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+    current_balance NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
+    available_balance NUMERIC(18, 4),
+    mask VARCHAR(10), -- e.g. '4321'
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    include_in_net_worth BOOLEAN NOT NULL DEFAULT TRUE,
+    external_id VARCHAR(255), -- Provider's unique account ID
+    last_reconciled_at TIMESTAMPTZ,
+    last_reconciled_balance NUMERIC(18, 4),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_account_external UNIQUE (connection_id, external_id)
+);
+CREATE INDEX idx_accounts_user ON accounts(user_id);
+```
+
+### 2.5 `category_groups` & `categories`
+Hierarchical spending classification.
+```sql
+CREATE TABLE category_groups (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE categories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    group_id UUID REFERENCES category_groups(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    icon VARCHAR(50) NOT NULL DEFAULT 'tag', -- Lucide icon identifier
+    color VARCHAR(20) NOT NULL DEFAULT '#64748b', -- Hex color code
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_categories_user ON categories(user_id);
+CREATE INDEX idx_categories_group ON categories(group_id);
+```
+
+### 2.6 `transactions`
+The immutable ledger of financial movements.
+```sql
+CREATE TABLE transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    date DATE NOT NULL,
+    amount NUMERIC(18, 4) NOT NULL, -- Negative for debits/expenses, positive for credits/income
+    type VARCHAR(20) NOT NULL, -- 'debit', 'credit'
+    original_description TEXT NOT NULL,
+    clean_description TEXT NOT NULL,
+    merchant_name VARCHAR(255),
+    notes TEXT,
+    is_pending BOOLEAN NOT NULL DEFAULT FALSE,
+    is_transfer BOOLEAN NOT NULL DEFAULT FALSE,
+    matched_transfer_id UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    is_ignored BOOLEAN NOT NULL DEFAULT FALSE,
+    source VARCHAR(50) NOT NULL DEFAULT 'manual', -- 'manual', 'sync', 'csv', 'demo'
+    external_id VARCHAR(255), -- Provider's transaction ID
+    fingerprint VARCHAR(64), -- SHA-256 deduplication hash
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_transactions_user_date ON transactions(user_id, date DESC);
+CREATE INDEX idx_transactions_account ON transactions(account_id);
+CREATE INDEX idx_transactions_category ON transactions(category_id);
+CREATE INDEX idx_transactions_fingerprint ON transactions(fingerprint);
+CREATE INDEX idx_transactions_external_id ON transactions(external_id);
+```
+
+### 2.7 `transaction_splits`
+Enables splitting a single transaction across multiple categories.
+```sql
+CREATE TABLE transaction_splits (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    transaction_id UUID NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    amount NUMERIC(18, 4) NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_splits_tx ON transaction_splits(transaction_id);
+```
+
+### 2.8 `rules`
+User-defined categorization and normalization rules.
+```sql
+CREATE TABLE rules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    priority INT NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    conditions_op VARCHAR(10) NOT NULL DEFAULT 'and', -- 'and', 'or'
+    conditions JSONB NOT NULL, -- Array of condition nodes
+    actions JSONB NOT NULL, -- Array of action nodes
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_rules_user_priority ON rules(user_id, priority ASC);
+```
+
+### 2.9 `bills` & `bill_occurrences`
+Tracks payment liabilities, due dates, and links to actual transactions.
+```sql
+CREATE TABLE bills (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    name VARCHAR(255) NOT NULL,
+    merchant_name VARCHAR(255) NOT NULL,
+    expected_amount NUMERIC(18, 4) NOT NULL,
+    is_variable_amount BOOLEAN NOT NULL DEFAULT FALSE,
+    frequency VARCHAR(50) NOT NULL, -- 'weekly', 'biweekly', 'monthly', 'quarterly', 'annual'
+    due_day INT, -- Day of month (1-31) for monthly bills
+    next_due_date DATE NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'active', -- 'active', 'paused', 'archived'
+    detected_automatically BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_bills_user_status ON bills(user_id, status);
+
+CREATE TABLE bill_occurrences (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    bill_id UUID NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    due_date DATE NOT NULL,
+    expected_amount NUMERIC(18, 4) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'upcoming', -- 'upcoming', 'paid', 'missed', 'dismissed'
+    matched_transaction_id UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    paid_at TIMESTAMPTZ,
+    paid_amount NUMERIC(18, 4),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_bill_occurrences_bill ON bill_occurrences(bill_id);
+CREATE INDEX idx_bill_occurrences_due_date ON bill_occurrences(due_date);
+```
+
+### 2.10 `bill_detection_candidates` & `bill_dismissals`
+Stores auto-detected recurring patterns awaiting user confirmation and dismissed patterns.
+```sql
+CREATE TABLE bill_detection_candidates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    merchant_name VARCHAR(255) NOT NULL,
+    normalized_merchant VARCHAR(255) NOT NULL,
+    detected_frequency VARCHAR(50) NOT NULL,
+    average_amount NUMERIC(18, 4) NOT NULL,
+    last_amount NUMERIC(18, 4) NOT NULL,
+    is_variable BOOLEAN NOT NULL DEFAULT FALSE,
+    confidence_score NUMERIC(5, 2) NOT NULL, -- e.g. 92.50
+    evidence_transaction_ids JSONB NOT NULL, -- UUIDs of matching historical transactions
+    status VARCHAR(50) NOT NULL DEFAULT 'pending_review', -- 'pending_review', 'accepted', 'dismissed', 'ignored'
+    suggested_category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    suggested_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+    next_estimated_date DATE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE bill_dismissals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    normalized_merchant VARCHAR(255) NOT NULL,
+    reason VARCHAR(50) DEFAULT 'user_dismissed',
+    dismissed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_user_dismissed_merchant UNIQUE (user_id, normalized_merchant)
+);
+```
+
+### 2.11 `recurring_transactions`
+General recurring movements (income salary, inter-account transfers) kept separate from Bills.
+```sql
+CREATE TABLE recurring_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    type VARCHAR(20) NOT NULL, -- 'income', 'expense', 'transfer'
+    amount NUMERIC(18, 4) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    frequency VARCHAR(50) NOT NULL, -- 'weekly', 'biweekly', 'monthly', 'annual'
+    start_date DATE NOT NULL,
+    end_date DATE,
+    next_date DATE NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_recurring_user ON recurring_transactions(user_id);
+```
+
+### 2.12 `budgets`
+Monthly category allocations.
+```sql
+CREATE TABLE budgets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    period VARCHAR(7) NOT NULL, -- Format 'YYYY-MM', e.g. '2025-04'
+    budgeted_amount NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
+    enable_rollover BOOLEAN NOT NULL DEFAULT FALSE,
+    rollover_balance NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_budget_period_category UNIQUE (user_id, category_id, period)
+);
+CREATE INDEX idx_budgets_user_period ON budgets(user_id, period);
+```
