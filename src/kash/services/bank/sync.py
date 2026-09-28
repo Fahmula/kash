@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from kash.domain.models import (
     Account,
+    AccountType,
     BankConnection,
     BankConnectionStatus,
     BankSyncResult,
@@ -81,6 +82,14 @@ class BankSyncService:
             )
 
             if existing:
+                if not existing.is_active:
+                    # User disabled syncing for this account: skip importing transactions
+                    continue
+                if (
+                    ext_acc.account_type == AccountType.INVESTMENT
+                    and existing.account_type != AccountType.INVESTMENT
+                ):
+                    existing.account_type = AccountType.INVESTMENT
                 # Update existing account balances and reconciliation timestamp
                 existing.current_balance = ext_acc.current_balance
                 if ext_acc.available_balance is not None:
@@ -208,6 +217,10 @@ class BankSyncService:
                     result.duplicate_transactions_count += 1
                     continue
 
+                # Check if account is an investment account
+                local_acc = await self.data_provider.accounts.get_account(local_account_id)
+                is_inv = local_acc is not None and local_acc.account_type == AccountType.INVESTMENT
+
                 # Create new transaction
                 new_tx = Transaction(
                     id=uuid4(),
@@ -220,6 +233,7 @@ class BankSyncService:
                     clean_description=ext_tx.description,
                     merchant_name=ext_tx.payee,
                     is_pending=ext_tx.is_pending,
+                    is_transfer=is_inv,
                     source=TransactionSource.SYNC,
                     external_id=ext_tx.external_id,
                     fingerprint=fingerprint,
@@ -266,5 +280,8 @@ class BankSyncService:
             connection.last_error_message = err_msg
             await self.data_provider.bank_connections.update_connection(connection)
             result.errors.append(err_msg)
+
+        if hasattr(self.data_provider, "save_state"):
+            self.data_provider.save_state()
 
         return result

@@ -4,8 +4,11 @@ Provides mathematically consistent, realistic financial data for all screens,
 implementing all repository protocols defined in `src/kash/domain/protocols.py`.
 """
 
+import json
+import os
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 from kash.domain.models import (
@@ -45,7 +48,9 @@ class DemoAccountRepository:
     def __init__(self, accounts: list[Account]) -> None:
         self._accounts = {acc.id: acc for acc in accounts}
 
-    async def list_accounts(self, user_id: UUID) -> list[Account]:
+    async def list_accounts(self, user_id: UUID, include_inactive: bool = False) -> list[Account]:
+        if include_inactive:
+            return [acc for acc in self._accounts.values() if acc.user_id == user_id]
         return [acc for acc in self._accounts.values() if acc.user_id == user_id and acc.is_active]
 
     async def get_account(self, account_id: UUID) -> Account | None:
@@ -232,14 +237,16 @@ class DemoRuleRepository:
                 tx.merchant_name,
                 tx.notes,
                 tx.is_ignored,
+                tx.is_transfer,
             )
-            apply_rules_to_transaction(active_rules, tx)
+            apply_rules_to_transaction(active_rules, tx, overwrite_existing_category=True)
             after = (
                 tx.category_id,
                 tx.clean_description,
                 tx.merchant_name,
                 tx.notes,
                 tx.is_ignored,
+                tx.is_transfer,
             )
             if before != after:
                 changed += 1
@@ -438,22 +445,42 @@ class DemoDashboardRepository:
             acc.id not in self._demo_account_ids for acc in accounts
         )
 
+        has_inactive = any(not acc.is_active for acc in accounts)
+
         # In pristine initial demo state, match reference concept image numbers for test suite
-        if not has_real_conn and not is_modified:
+        if not has_real_conn and not is_modified and not has_inactive:
             return self._summary
+
+        banking_accounts = [
+            acc
+            for acc in accounts
+            if acc.is_active
+            and acc.account_type in (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
+        ]
+        investment_accounts = [
+            acc for acc in accounts if acc.is_active and acc.account_type == AccountType.INVESTMENT
+        ]
+        liability_accounts = [
+            acc
+            for acc in accounts
+            if acc.is_active and acc.account_type in (AccountType.CREDIT_CARD, AccountType.LOAN)
+        ]
+
+        total_banking_balance = sum(
+            (acc.current_balance for acc in banking_accounts), Decimal("0.0000")
+        )
+        total_investments = sum(
+            (acc.current_balance for acc in investment_accounts), Decimal("0.0000")
+        )
+        total_liabilities = sum(
+            (abs(acc.current_balance) for acc in liability_accounts), Decimal("0.0000")
+        )
 
         total_net_worth = calculate_net_worth(accounts)
 
         # Available funds: Liquid positive balances
         available_funds = sum(
-            (
-                acc.current_balance
-                for acc in accounts
-                if acc.is_active
-                and acc.account_type
-                in (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
-                and acc.current_balance > 0
-            ),
+            (acc.current_balance for acc in banking_accounts if acc.current_balance > 0),
             Decimal("0.0000"),
         )
 
@@ -462,15 +489,28 @@ class DemoDashboardRepository:
         all_tx = await self._transactions_repo.list_transactions(user_id, limit=2000)
         month_tx = [t for t in all_tx if t.date >= first_of_month]
 
+        # Explicitly exclude investment account transactions from consumer monthly expenses/income
+        non_inv_acc_ids = {acc.id for acc in accounts if acc.account_type != AccountType.INVESTMENT}
+
         monthly_income = sum(
-            (t.amount for t in month_tx if t.amount > 0 and not t.is_transfer and not t.is_ignored),
+            (
+                t.amount
+                for t in month_tx
+                if t.amount > 0
+                and t.account_id in non_inv_acc_ids
+                and not t.is_transfer
+                and not t.is_ignored
+            ),
             Decimal("0.0000"),
         )
         monthly_expenses = sum(
             (
                 abs(t.amount)
                 for t in month_tx
-                if t.amount < 0 and not t.is_transfer and not t.is_ignored
+                if t.amount < 0
+                and t.account_id in non_inv_acc_ids
+                and not t.is_transfer
+                and not t.is_ignored
             ),
             Decimal("0.0000"),
         )
@@ -511,6 +551,9 @@ class DemoDashboardRepository:
             budget_pct_used=pct_used,
             upcoming_bills_count=upcoming_count,
             upcoming_bills_total=quantize_currency(upcoming_total),
+            total_banking_balance=quantize_currency(total_banking_balance),
+            total_investments=quantize_currency(total_investments),
+            total_liabilities=quantize_currency(total_liabilities),
         )
 
 
@@ -1165,6 +1208,75 @@ class DemoDataProvider:
 
         # 6. Rules for Auto-Categorization & Matching (matching Screenshot_20260928_110133.png)
         # 6a. Categorization rules
+        c_invest = Rule(
+            user_id=user_id,
+            name="Investments",
+            priority=5,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"PURCHASE INTO CORE ACCOUNT|MONEY MARKET|SPAXX|"
+                        r"FIDELITY|SCHWAB|VANGUARD|ROBINHOOD|COINBASE"
+                    ),
+                )
+            ],
+            actions=[
+                RuleAction(op="set_category", value=str(self.cat_investments.id)),
+                RuleAction(op="mark_transfer", value="true"),
+            ],
+        )
+        c8 = Rule(
+            user_id=user_id,
+            name="Salary & Income",
+            priority=5,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"SALARY|PAYROLL|DIRECT DEPOSIT|CRETE CARRIER",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_salary.id))],
+        )
+        c_dining = Rule(
+            user_id=user_id,
+            name="Dining & Takeout",
+            priority=10,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"MCDONALDS|McDonalds|TACO.*BELL|HARDEES|CHEESECAKE|"
+                        r"BLACK PEARL BUBBLE|CHIPOTLE|STARBUCKS|DUNKIN|"
+                        r"BURGER KING|WENDYS|SUBWAY|DOMINO"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_dining.id))],
+        )
+        c5 = Rule(
+            user_id=user_id,
+            name="Groceries",
+            priority=10,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"PRICERITE|FOOD.*BAZAAR|BAZAAR|GALA.*FOODS|C TOWN|"
+                        r"SHOPRITE|WHOLEFDS|WHOLE FOODS|TRADER JOE|SUPERMARKET|GROCERY"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_groceries.id))],
+        )
         c1 = Rule(
             user_id=user_id,
             name="Transport",
@@ -1175,29 +1287,12 @@ class DemoDataProvider:
                     field="description",
                     op="regex",
                     value=(
-                        r"PILOT|FLYING|PETRO|TA #|LOVE'S|SHEETZ|SHELL|BP#|"
-                        r"TRAVEL PLAZA|NOURIA|RUTTERS|SUPERCHARGE|E-Z\*PASS|UBER"
+                        r"LOVE'S|PILOT|FLYING|PETRO|TA #|SHEETZ|SHELL|BP#|"
+                        r"TRAVEL PLAZA|NOURIA|RUTTERS|SUPERCHARGE|E-Z\*PASS|UBER|LYFT"
                     ),
                 )
             ],
             actions=[RuleAction(op="set_category", value=str(self.cat_transport.id))],
-        )
-        c2 = Rule(
-            user_id=user_id,
-            name="Transfers",
-            priority=10,
-            rule_type="categorization",
-            conditions=[
-                RuleCondition(
-                    field="description",
-                    op="regex",
-                    value=(
-                        r"Transfer to|Transfer from|Transfer TO|Transfer FROM|"
-                        r"withdrawal|BARCLAYCARD|AMEX|EPAYMENT|DISCOVER DC|PYMNTS|SYF PAYMNT"
-                    ),
-                )
-            ],
-            actions=[RuleAction(op="set_category", value=str(self.cat_transfers.id))],
         )
         c3 = Rule(
             user_id=user_id,
@@ -1210,7 +1305,7 @@ class DemoDataProvider:
                     op="regex",
                     value=(
                         r"AMAZON|WAL-MART|WALMART|TARGET|DOLLAR TREE|BJS|WHOLESALE|"
-                        r"BURLINGTON|MARSHALLS|ROSS|PRIMARK|HOME DEPOT|WALGREENS|AFFIRM"
+                        r"BURLINGTON|MARSHALLS|ROSS|PRIMARK|HOME DEPOT|WALGREENS|AFFIRM|EBAY"
                     ),
                 )
             ],
@@ -1219,7 +1314,7 @@ class DemoDataProvider:
         c4 = Rule(
             user_id=user_id,
             name="Subscriptions",
-            priority=15,
+            priority=10,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
@@ -1227,36 +1322,40 @@ class DemoDataProvider:
                     op="regex",
                     value=(
                         r"YouTubePremium|YOUTUBEPREMIUM|SPOTIFY|Google One|GOOGLE.*ONE|"
-                        r"Workspace|WORKSPACE|GOOGLE.*CLOUD|Twitch|TWITCH"
+                        r"Workspace|WORKSPACE|GOOGLE.*CLOUD|Twitch|TWITCH|"
+                        r"Trucker Path|TRUCKER PATH|APPLE\.COM|ICLOUD|NETFLIX|HULU|DISNEY"
                     ),
                 )
             ],
             actions=[RuleAction(op="set_category", value=str(self.cat_subscriptions.id))],
         )
-        c5 = Rule(
+        c10 = Rule(
             user_id=user_id,
-            name="Groceries",
-            priority=15,
+            name="Entertainment & Games",
+            priority=10,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
                     field="description",
                     op="regex",
-                    value=r"PRICERITE|FOOD BAZAAR|GALA FOODS|C TOWN|SHOPRITE|WHOLEFDS|TRADER JOE",
+                    value=(
+                        r"Xsolla|MonopolyGo|MONOPOLY GO|Gardenscapes|Merge Cook|FISHDOM|"
+                        r"Playstation|Xbox|Steam|Nintendo|ROBLOX|STEAM GAMES|GWL POCONOS"
+                    ),
                 )
             ],
-            actions=[RuleAction(op="set_category", value=str(self.cat_groceries.id))],
+            actions=[RuleAction(op="set_category", value=str(self.cat_leisure.id))],
         )
         c6 = Rule(
             user_id=user_id,
             name="Personal Care",
-            priority=20,
+            priority=10,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
                     field="description",
                     op="regex",
-                    value=r"WIG N|HAIR PLUS|SHUBH BEAUTY|SUPER BUBBLES",
+                    value=r"WIG N|HAIR PLUS|SHUBH BEAUTY|SUPER BUBBLES|CTLP\*SUPER BUBBLES",
                 )
             ],
             actions=[RuleAction(op="set_category", value=str(self.cat_personal_care.id))],
@@ -1264,7 +1363,7 @@ class DemoDataProvider:
         c7 = Rule(
             user_id=user_id,
             name="Taxes & Fees",
-            priority=20,
+            priority=10,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
@@ -1275,24 +1374,10 @@ class DemoDataProvider:
             ],
             actions=[RuleAction(op="set_category", value=str(self.cat_taxes.id))],
         )
-        c8 = Rule(
-            user_id=user_id,
-            name="Salary & Income",
-            priority=20,
-            rule_type="categorization",
-            conditions=[
-                RuleCondition(
-                    field="description",
-                    op="regex",
-                    value=r"SALARY|PAYROLL|DIRECT DEPOSIT",
-                )
-            ],
-            actions=[RuleAction(op="set_category", value=str(self.cat_salary.id))],
-        )
         c9 = Rule(
             user_id=user_id,
             name="Health",
-            priority=20,
+            priority=10,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
@@ -1303,19 +1388,29 @@ class DemoDataProvider:
             ],
             actions=[RuleAction(op="set_category", value=str(self.cat_health.id))],
         )
-        c10 = Rule(
+        c2 = Rule(
             user_id=user_id,
-            name="Leisure",
-            priority=20,
+            name="Transfers",
+            priority=15,
             rule_type="categorization",
             conditions=[
                 RuleCondition(
                     field="description",
                     op="regex",
-                    value=r"Merge Cooking|Fishdom|MONOPOLY GO|STEAM GAMES|GWL POCONOS",
+                    value=(
+                        r"\b(Transfer to|Transfer from|Transfer TO|Transfer FROM|"
+                        r"Deposit Internet Transfer|Internet Transfer|Online Transfer|"
+                        r"Account Transfer|External Transfer|Wire Transfer|ATM Withdrawal|"
+                        r"Zelle|INSTANT TRANSFER|Electronic Funds Transfer)\b|"
+                        r"BARCLAYCARD|AMEX|EPAYMENT|DISCOVER DC|PYMNTS|SYF PAYMNT|"
+                        r"PAYPAL / INSTANT TRANSFER|PRIME / TRUST FINANC"
+                    ),
                 )
             ],
-            actions=[RuleAction(op="set_category", value=str(self.cat_leisure.id))],
+            actions=[
+                RuleAction(op="set_category", value=str(self.cat_transfers.id)),
+                RuleAction(op="mark_transfer", value="true"),
+            ],
         )
 
         # 6b. Transfer matching rules
@@ -1415,7 +1510,24 @@ class DemoDataProvider:
             },
         )
 
-        all_rules = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, t1, t2, t3, rec1]
+        all_rules = [
+            c_invest,
+            c8,
+            c_dining,
+            c5,
+            c1,
+            c3,
+            c4,
+            c10,
+            c6,
+            c7,
+            c9,
+            c2,
+            t1,
+            t2,
+            t3,
+            rec1,
+        ]
 
         # 7. Dashboard Summary matching concept reference image
         dashboard_summary = DashboardSummary(
@@ -1432,6 +1544,9 @@ class DemoDataProvider:
             budget_pct_used=Decimal("66.2440"),
             upcoming_bills_count=5,
             upcoming_bills_total=Decimal("1245.3200"),
+            total_banking_balance=Decimal("12482.3600"),
+            total_investments=Decimal("0.0000"),
+            total_liabilities=Decimal("0.0000"),
         )
 
         # 8. Goals matching concept reference image
@@ -1505,9 +1620,77 @@ class DemoDataProvider:
             demo_account_ids=demo_account_ids,
         )
         self.bank_connections = DemoBankConnectionRepository(demo_connections)
+        self.load_state()
+
+    def save_state(self) -> None:
+        """Persist user data (accounts, connections, transactions) to local store."""
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return
+        try:
+            store_dir = Path("data")
+            store_dir.mkdir(parents=True, exist_ok=True)
+            data = {
+                "accounts": [
+                    acc.model_dump(mode="json") for acc in self.accounts._accounts.values()
+                ],
+                "transactions": [
+                    tx.model_dump(mode="json") for tx in self.transactions._transactions.values()
+                ],
+                "connections": [
+                    conn.model_dump(mode="json")
+                    for conn in self.bank_connections._connections.values()
+                ],
+                "cleared_demo": getattr(self, "_demo_cleared", False),
+            }
+            tmp_file = store_dir / "live_store.json.tmp"
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            tmp_file.replace(store_dir / "live_store.json")
+        except Exception:
+            pass
+
+    def load_state(self) -> bool:
+        """Load persisted user data if available."""
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return False
+        store_path = Path("data/live_store.json")
+        if not store_path.exists():
+            return False
+        try:
+            with open(store_path, encoding="utf-8") as f:
+                data = json.load(f)
+            if "accounts" in data and data["accounts"]:
+                self.accounts._accounts = {
+                    UUID(d["id"]): Account.model_validate(d) for d in data["accounts"]
+                }
+            if "transactions" in data and data["transactions"]:
+                self.transactions._transactions = {
+                    UUID(d["id"]): Transaction.model_validate(d) for d in data["transactions"]
+                }
+            if "connections" in data and data["connections"]:
+                self.bank_connections._connections = {
+                    UUID(d["id"]): BankConnection.model_validate(d) for d in data["connections"]
+                }
+            self._demo_cleared = data.get("cleared_demo", False)
+            if self._demo_cleared:
+                demo_acc_ids = {
+                    self.checking_acc.id,
+                    self.savings_acc.id,
+                    self.credit_acc.id,
+                    self.paypal_acc.id,
+                    self.invest_acc.id,
+                }
+                for d_id in demo_acc_ids:
+                    self.accounts._accounts.pop(d_id, None)
+                demo_conn_id = UUID("00000000-0000-0000-0000-000000000099")
+                self.bank_connections._connections.pop(demo_conn_id, None)
+            return True
+        except Exception:
+            return False
 
     def clear_demo_data(self) -> None:
         """Clear all pre-seeded mock demo accounts, transactions, bills, and demo connection."""
+        self._demo_cleared = True
         demo_acc_ids = {
             self.checking_acc.id,
             self.savings_acc.id,
@@ -1541,3 +1724,4 @@ class DemoDataProvider:
         self.bills._candidates.clear()
         demo_conn_id = UUID("00000000-0000-0000-0000-000000000099")
         self.bank_connections._connections.pop(demo_conn_id, None)
+        self.save_state()

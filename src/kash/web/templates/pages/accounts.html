@@ -3,127 +3,388 @@
 {% block title %}Accounts - Kash{% endblock %}
 
 {% block content %}
-<div class="space-y-4 max-w-4xl mx-auto pb-4">
+<div class="space-y-5 max-w-4xl mx-auto pb-6">
 
-  <!-- Mobile Top Bar: Exact Match for Phone 4 (Accounts) -->
+  <!-- Mobile Top Bar -->
   <div class="flex items-center justify-between pt-1 pb-1">
-    <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Accounts</h2>
+    <div>
+      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Accounts</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Track your net worth, banking assets, and bank connections</p>
+    </div>
     <div class="flex items-center gap-2">
       {% set has_demo = accounts | selectattr('name', 'in', ['Chase Checking', 'Chase Savings', 'Chase Credit Card', 'PayPal', 'Investment Account']) | list | length > 0 %}
       {% if has_demo %}
       <form action="/demo/clear" method="POST" class="inline">
         <button type="submit" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-colors">
-          Clear Demo Data
+          Clear Demo
         </button>
       </form>
       {% endif %}
-      <button onclick="add_account_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+      <button onclick="document.getElementById('add-connection-modal').showModal()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 border border-emerald-200/60">
+        {{ icon("link", "w-3.5 h-3.5") }}
+        <span class="hidden sm:inline">Bank Sync</span>
+      </button>
+      <button onclick="add_account_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Add Account">
         {{ icon("plus", "w-4 h-4") }}
       </button>
     </div>
   </div>
 
-  <!-- Total Balance Header Card (Exact Match for Concept Image Phone 4) -->
-  <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
-    <div class="text-xs font-medium text-slate-500">Total Balance</div>
-    <div class="text-3xl font-extrabold tracking-tight text-slate-900 my-1">
-      ${{ "{:,.2f}".format(total_balance) }}
+  <!-- Hero Net Worth & Assets Overview Card -->
+  <div class="kash-hero-card relative overflow-hidden rounded-2xl p-5 text-white">
+    <div class="text-xs font-medium text-slate-400">Total Net Worth</div>
+    <div class="text-3xl font-extrabold tracking-tight text-white my-1">
+      ${{ "{:,.2f}".format(total_net_worth) }}
     </div>
-    <div class="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-      <span>↑</span>
-      <span>$342.17 (2.8%)</span>
+
+    <!-- 3-Column Asset & Liability Breakdown -->
+    <div class="grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-white/10 text-xs">
+      <div>
+        <div class="text-[11px] text-slate-400 font-medium">Banking & Cash</div>
+        <div class="text-sm font-bold text-white mt-0.5">${{ "{:,.2f}".format(total_banking) }}</div>
+      </div>
+      <div class="border-l border-white/10 pl-3">
+        <div class="text-[11px] text-slate-400 font-medium">Investments</div>
+        <div class="text-sm font-bold text-emerald-300 mt-0.5">${{ "{:,.2f}".format(total_investments) }}</div>
+      </div>
+      <div class="border-l border-white/10 pl-3">
+        <div class="text-[11px] text-slate-400 font-medium">Liabilities</div>
+        <div class="text-sm font-bold text-rose-300 mt-0.5">${{ "{:,.2f}".format(total_liabilities) }}</div>
+      </div>
     </div>
   </div>
 
-  <!-- Accounts List (Exact Match for Concept Image Phone 4) -->
-  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden divide-y divide-slate-100">
-    {% for acc in accounts %}
-    <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-      <div class="flex items-center gap-3">
-        <!-- Account Icon -->
-        <div class="kash-icon-box rounded-xl 
-          {% if acc.account_type == 'checking' %}bg-blue-100 text-blue-600
-          {% elif acc.account_type == 'savings' %}bg-cyan-100 text-cyan-600
-          {% elif acc.account_type == 'credit_card' %}bg-slate-800 text-white
-          {% elif acc.name == 'PayPal' %}bg-blue-600 text-white font-bold
-          {% else %}bg-emerald-100 text-emerald-600{% endif %}">
-          {% if acc.account_type == 'credit_card' %}
-            {{ icon("credit-card", "w-5 h-5") }}
-          {% elif acc.account_type == 'investment' %}
-            {{ icon("trending-up", "w-5 h-5") }}
-          {% elif acc.name == 'PayPal' %}
-            <span class="text-sm font-extrabold italic">P</span>
-          {% else %}
+  <!-- SimpleFIN Connection Management Card -->
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
+    {% if connections | length > 0 %}
+      {% set conn = connections[0] %}
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
             {{ icon("bank", "w-5 h-5") }}
-          {% endif %}
-        </div>
-
-        <div>
-          <div class="font-bold text-sm text-slate-900 leading-snug">{{ acc.name }}</div>
-          <div class="text-xs text-slate-400">
-            {% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.replace('_', ' ').capitalize() }}{% endif %}
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900 text-sm">{{ conn.institution_name }}</span>
+              <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold">
+                {{ conn.status.value.capitalize() if conn.status else 'Active' }}
+              </span>
+              {% if conn.provider_name == 'simplefin' %}
+              <span class="badge badge-xs bg-blue-50 text-blue-700 border-blue-200 font-semibold">SimpleFIN</span>
+              {% endif %}
+            </div>
+            <div class="text-xs text-slate-400 mt-0.5">
+              {% if conn.last_synced_at %}
+                Last synced: {{ conn.last_synced_at.strftime("%b %d, %I:%M %p") }}
+              {% else %}
+                Never synced
+              {% endif %}
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="text-right">
-        <div class="font-bold text-sm {% if acc.current_balance < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
-          {% if acc.current_balance < 0 %}-{% endif %}${{ "{:,.2f}".format(acc.current_balance | abs) }}
+        <div class="flex items-center gap-2">
+          <form action="/connections/{{ conn.id }}/sync" method="POST" class="inline">
+            <input type="hidden" name="redirect_url" value="/accounts">
+            <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4">
+              {{ icon("refresh", "w-3.5 h-3.5") }}
+              <span>Sync with Bank</span>
+            </button>
+          </form>
+          <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm btn-ghost text-slate-500 rounded-xl text-xs">
+            Manage
+          </button>
         </div>
       </div>
-    </div>
-    {% endfor %}
+    {% else %}
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+            {{ icon("link", "w-5 h-5") }}
+          </div>
+          <div>
+            <div class="font-bold text-slate-900 text-sm">Direct Bank Synchronization</div>
+            <div class="text-xs text-slate-400">Connect through SimpleFIN Bridge to automatically import transactions and balances.</div>
+          </div>
+        </div>
+        <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4 self-start sm:self-auto">
+          Connect SimpleFIN
+        </button>
+      </div>
+    {% endif %}
   </div>
 
-  <!-- Recent Activity Feed (Exact Match for Concept Image Phone 4) -->
-  <div class="space-y-2.5 pt-2">
+  <!-- Group 1: Banking & Cash Accounts -->
+  <div class="space-y-2">
     <div class="flex items-center justify-between px-1">
-      <h3 class="font-bold text-base text-slate-900">Recent Activity</h3>
-      <a href="/transactions" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">View all</a>
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Cash & Banking ({{ banking_accounts | length }})</h3>
+      <span class="text-xs font-semibold text-slate-600">${{ "{:,.2f}".format(total_banking) }}</span>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
-      {% for tx in recent_transactions %}
-      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-        <div class="flex items-center gap-3">
-          <div class="kash-icon-box {% if tx.amount < 0 %}bg-slate-100 text-slate-700{% else %}bg-emerald-100 text-emerald-600{% endif %} rounded-xl">
-            {% if tx.amount < 0 %}
-              {{ icon("receipt", "w-5 h-5") }}
-            {% else %}
-              {{ icon("bank", "w-5 h-5") }}
-            {% endif %}
+      {% for acc in banking_accounts %}
+      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="kash-icon-box rounded-xl {% if acc.account_type == 'checking' %}bg-blue-100 text-blue-600{% elif acc.account_type == 'savings' %}bg-cyan-100 text-cyan-600{% else %}bg-slate-100 text-slate-600{% endif %}">
+            {{ icon("bank", "w-5 h-5") }}
           </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 leading-snug">{{ tx.clean_description }}</div>
-            <div class="text-xs text-slate-400">{{ tx.merchant_name or tx.date.strftime("%b %d, %Y") }}</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
+              {% if not acc.is_active %}
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+              {% endif %}
+            </div>
+            <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.capitalize() }}{% endif %}</span>
+              <span>•</span>
+              <span class="capitalize">{{ acc.account_type }}</span>
+            </div>
           </div>
         </div>
 
-        <div class="text-right">
-          <div class="font-bold text-sm {% if tx.amount < 0 %}text-rose-500{% else %}text-emerald-600{% endif %}">
-            {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="font-bold text-sm {% if acc.current_balance < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
+              ${{ "{:,.2f}".format(acc.current_balance) }}
+            </div>
           </div>
-          <div class="text-[11px] text-slate-400">{{ tx.date.strftime("%b %d") }}</div>
+
+          <!-- Account Controls: Toggle Sync & Edit -->
+          <div class="flex items-center gap-1">
+            <form action="/accounts/{{ acc.id }}/toggle-sync" method="POST" class="inline">
+              <button type="submit" class="btn btn-xs {% if acc.is_active %}btn-ghost text-slate-400 hover:text-amber-600{% else %}bg-amber-100 text-amber-800 hover:bg-amber-200 border-none{% endif %} rounded-lg" title="{% if acc.is_active %}Pause bank sync for this account{% else %}Resume bank sync{% endif %}">
+                {% if acc.is_active %}
+                  {{ icon("pause", "w-3 h-3") }}
+                {% else %}
+                  {{ icon("play", "w-3 h-3") }}
+                {% endif %}
+              </button>
+            </form>
+            <button onclick="openEditAccount('{{ acc.id }}', '{{ acc.name }}', '{{ acc.account_type.value }}')" class="btn btn-xs btn-ghost text-slate-400 hover:text-slate-700 rounded-lg" title="Edit Account">
+              {{ icon("edit", "w-3 h-3") }}
+            </button>
+          </div>
         </div>
       </div>
       {% else %}
-      <div class="p-5 text-center text-xs text-slate-400">
-        No recent activity found.
+      <div class="p-4 text-center text-xs text-slate-400">No banking accounts added.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Group 2: Investment Accounts -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Investments & Portfolios ({{ investment_accounts | length }})</h3>
+      <span class="text-xs font-semibold text-emerald-600">${{ "{:,.2f}".format(total_investments) }}</span>
+    </div>
+
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
+      {% for acc in investment_accounts %}
+      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="kash-icon-box rounded-xl bg-emerald-100 text-emerald-600">
+            {{ icon("trending-up", "w-5 h-5") }}
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
+              <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[10px]">Investment</span>
+              {% if not acc.is_active %}
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+              {% endif %}
+            </div>
+            <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}Brokerage / Portfolio{% endif %}</span>
+              <span>•</span>
+              <span>Excluded from monthly expenses</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="font-bold text-sm text-emerald-600">
+              ${{ "{:,.2f}".format(acc.current_balance) }}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <form action="/accounts/{{ acc.id }}/toggle-sync" method="POST" class="inline">
+              <button type="submit" class="btn btn-xs {% if acc.is_active %}btn-ghost text-slate-400 hover:text-amber-600{% else %}bg-amber-100 text-amber-800 hover:bg-amber-200 border-none{% endif %} rounded-lg" title="{% if acc.is_active %}Pause bank sync for this account{% else %}Resume bank sync{% endif %}">
+                {% if acc.is_active %}
+                  {{ icon("pause", "w-3 h-3") }}
+                {% else %}
+                  {{ icon("play", "w-3 h-3") }}
+                {% endif %}
+              </button>
+            </form>
+            <button onclick="openEditAccount('{{ acc.id }}', '{{ acc.name }}', '{{ acc.account_type.value }}')" class="btn btn-xs btn-ghost text-slate-400 hover:text-slate-700 rounded-lg" title="Edit Account">
+              {{ icon("edit", "w-3 h-3") }}
+            </button>
+          </div>
+        </div>
       </div>
+      {% else %}
+      <div class="p-4 text-center text-xs text-slate-400">No investment accounts linked.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Group 3: Liabilities & Debt -->
+  <div class="space-y-2">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Liabilities & Credit ({{ liability_accounts | length }})</h3>
+      <span class="text-xs font-semibold text-rose-500">${{ "{:,.2f}".format(total_liabilities) }}</span>
+    </div>
+
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
+      {% for acc in liability_accounts %}
+      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="kash-icon-box rounded-xl bg-slate-800 text-white">
+            {{ icon("credit-card", "w-5 h-5") }}
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
+              {% if not acc.is_active %}
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+              {% endif %}
+            </div>
+            <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.replace('_', ' ').capitalize() }}{% endif %}</span>
+              <span>•</span>
+              <span class="capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="font-bold text-sm text-rose-500">
+              -${{ "{:,.2f}".format(acc.current_balance | abs) }}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <form action="/accounts/{{ acc.id }}/toggle-sync" method="POST" class="inline">
+              <button type="submit" class="btn btn-xs {% if acc.is_active %}btn-ghost text-slate-400 hover:text-amber-600{% else %}bg-amber-100 text-amber-800 hover:bg-amber-200 border-none{% endif %} rounded-lg" title="{% if acc.is_active %}Pause bank sync for this account{% else %}Resume bank sync{% endif %}">
+                {% if acc.is_active %}
+                  {{ icon("pause", "w-3 h-3") }}
+                {% else %}
+                  {{ icon("play", "w-3 h-3") }}
+                {% endif %}
+              </button>
+            </form>
+            <button onclick="openEditAccount('{{ acc.id }}', '{{ acc.name }}', '{{ acc.account_type.value }}')" class="btn btn-xs btn-ghost text-slate-400 hover:text-slate-700 rounded-lg" title="Edit Account">
+              {{ icon("edit", "w-3 h-3") }}
+            </button>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="p-4 text-center text-xs text-slate-400">No liability accounts linked.</div>
       {% endfor %}
     </div>
   </div>
 
 </div>
 
-<!-- Add Account Modal -->
+<!-- Connect Bank / SimpleFIN Modal -->
+<dialog id="add-connection-modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 max-w-lg">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+          {{ icon("bank", "w-4 h-4") }}
+        </div>
+        <h3 class="font-extrabold text-base text-slate-900">Link Bank Account</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('add-connection-modal').close()" class="btn btn-xs btn-ghost btn-circle text-slate-400">✕</button>
+    </div>
+
+    <!-- Provider Selection Tabs -->
+    <div role="tablist" class="tabs tabs-boxed bg-slate-100 p-1 rounded-2xl mb-4">
+      <a role="tab" class="tab tab-active rounded-xl text-xs font-semibold text-slate-800" onclick="switchConnTab('simplefin', this)">SimpleFIN Bridge</a>
+      <a role="tab" class="tab rounded-xl text-xs font-semibold text-slate-500" onclick="switchConnTab('mock', this)">Mock Testing</a>
+    </div>
+
+    <!-- Tab 1: SimpleFIN Bridge -->
+    <div id="tab-simplefin" class="space-y-4">
+      <form action="/connections/create" method="POST" class="space-y-4">
+        <input type="hidden" name="provider_type" value="simplefin">
+        <input type="hidden" name="redirect_url" value="/accounts">
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            SimpleFIN Setup Token
+          </label>
+          <textarea 
+            name="token" 
+            rows="3" 
+            required 
+            placeholder="Paste your base64-encoded SimpleFIN Setup Token..."
+            class="textarea textarea-bordered w-full rounded-2xl text-xs font-mono bg-slate-50 border-slate-200 focus:bg-white focus:border-emerald-500"
+          ></textarea>
+          <p class="text-[11px] text-slate-400 mt-1.5">
+            Obtain a token from your <a href="https://bridge.simplefin.org" target="_blank" class="text-emerald-600 underline font-medium">SimpleFIN Bridge</a> account. Kash will claim the Access URL and store it with AES-256-GCM encryption.
+          </p>
+        </div>
+
+        <div class="modal-action mt-6">
+          <button type="button" onclick="document.getElementById('add-connection-modal').close()" class="btn btn-sm btn-ghost rounded-xl text-slate-600">Cancel</button>
+          <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold px-5">
+            Claim & Connect
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tab 2: Mock Provider -->
+    <div id="tab-mock" class="space-y-4 hidden">
+      <div class="text-xs text-slate-500">
+        Simulate instant bank synchronization for testing:
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_chase">
+          <input type="hidden" name="redirect_url" value="/accounts">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">C</span>
+            <span>Mock Chase Bank</span>
+          </button>
+        </form>
+
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_fidelity">
+          <input type="hidden" name="redirect_url" value="/accounts">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">F</span>
+            <span>Mock Fidelity</span>
+          </button>
+        </form>
+      </div>
+
+      <div class="modal-action mt-4">
+        <button type="button" onclick="document.getElementById('add-connection-modal').close()" class="btn btn-sm btn-ghost rounded-xl text-slate-600">Close</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- Add Manual Account Modal -->
 <dialog id="add_account_modal" class="modal">
   <div class="modal-box rounded-2xl bg-white border border-slate-200">
-    <h3 class="font-bold text-lg text-slate-900 mb-4">Add Account</h3>
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Add Manual Account</h3>
     <form method="POST" action="/accounts/new" class="space-y-4">
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Account Name</label>
-        <input type="text" name="name" placeholder="e.g. Ally Savings" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+        <input type="text" name="name" placeholder="e.g. Primary Checking" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Account Type</label>
@@ -132,7 +393,7 @@
           <option value="savings">Savings</option>
           <option value="credit_card">Credit Card</option>
           <option value="cash">Cash / Petty Cash</option>
-          <option value="investment">Investment</option>
+          <option value="investment">Investment / Brokerage</option>
           <option value="loan">Loan</option>
         </select>
       </div>
@@ -147,4 +408,63 @@
     </form>
   </div>
 </dialog>
+
+<!-- Edit Account Modal -->
+<dialog id="edit_account_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Edit Account</h3>
+    <form id="edit-account-form" method="POST" action="" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Account Name</label>
+        <input id="edit-acc-name" type="text" name="name" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Account Classification</label>
+        <select id="edit-acc-type" name="account_type" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          <option value="checking">Checking</option>
+          <option value="savings">Savings</option>
+          <option value="credit_card">Credit Card</option>
+          <option value="cash">Cash / Petty Cash</option>
+          <option value="investment">Investment / Brokerage (Excluded from expenses)</option>
+          <option value="loan">Loan</option>
+        </select>
+        <p class="text-[11px] text-slate-400 mt-1">
+          Setting to <strong>Investment</strong> excludes transfers and portfolio activity from monthly expense totals.
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="edit_account_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<script>
+function switchConnTab(tabId, el) {
+  document.querySelectorAll('#add-connection-modal [role="tab"]').forEach(t => {
+    t.classList.remove('tab-active', 'text-slate-800');
+    t.classList.add('text-slate-500');
+  });
+  el.classList.add('tab-active', 'text-slate-800');
+  el.classList.remove('text-slate-500');
+
+  document.getElementById('tab-simplefin').classList.add('hidden');
+  document.getElementById('tab-mock').classList.add('hidden');
+
+  if (tabId === 'simplefin') {
+    document.getElementById('tab-simplefin').classList.remove('hidden');
+  } else {
+    document.getElementById('tab-mock').classList.remove('hidden');
+  }
+}
+
+function openEditAccount(id, name, type) {
+  const form = document.getElementById('edit-account-form');
+  form.action = `/accounts/${id}/update`;
+  document.getElementById('edit-acc-name').value = name;
+  document.getElementById('edit-acc-type').value = type;
+  document.getElementById('edit_account_modal').showModal();
+}
+</script>
 {% endblock %}

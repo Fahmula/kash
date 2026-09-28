@@ -140,7 +140,27 @@ class SimpleFINProvider:
             return AccountType.SAVINGS
         if any(term in name_lower for term in ("credit", "card", "visa", "mastercard", "amex")):
             return AccountType.CREDIT_CARD
-        if any(term in name_lower for term in ("invest", "ira", "401k", "brokerage", "stock")):
+        if any(
+            term in name_lower
+            for term in (
+                "invest",
+                "ira",
+                "401k",
+                "brokerage",
+                "stock",
+                "individual",
+                "fidelity",
+                "schwab",
+                "vanguard",
+                "etrade",
+                "robinhood",
+                "core account",
+                "money market",
+                "spaxx",
+                "roth",
+                "portfolio",
+            )
+        ):
             return AccountType.INVESTMENT
         if any(term in name_lower for term in ("loan", "mortgage", "auto", "student")):
             return AccountType.LOAN

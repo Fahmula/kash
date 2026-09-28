@@ -272,6 +272,9 @@ def apply_rule_actions(
         elif op == "ignore":
             tx.is_ignored = True
 
+        elif op in ("mark_transfer", "set_transfer"):
+            tx.is_transfer = str(value).lower() in ("true", "1", "yes")
+
     return category_already_set
 
 

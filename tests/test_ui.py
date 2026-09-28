@@ -197,3 +197,52 @@ def test_more_and_secondary_screens() -> None:
     for route in ("/more", "/goals", "/categories", "/rules", "/reports", "/settings"):
         response = client.get(route)
         assert response.status_code == 200, f"Route {route} failed with {response.status_code}"
+
+
+def test_toggle_account_sync_and_edit() -> None:
+    # 1. Fetch accounts to find an account ID
+    resp = client.get("/accounts")
+    assert resp.status_code == 200
+    assert "Banking & Cash" in resp.text
+    assert "Investments & Portfolios" in resp.text
+    assert "Liabilities & Credit" in resp.text
+    assert "Sync with Bank" in resp.text or "Connect SimpleFIN" in resp.text
+
+    # Extract account ID from HTML or provider
+    from kash.services import DEMO_USER_ID
+    from kash.web.router import get_data_provider
+
+    provider = get_data_provider()
+    import asyncio
+
+    accounts = asyncio.run(provider.accounts.list_accounts(DEMO_USER_ID, include_inactive=True))
+    target = accounts[0]
+    initial_status = target.is_active
+
+    # 2. Toggle sync
+    resp_toggle = client.post(f"/accounts/{target.id}/toggle-sync", follow_redirects=True)
+    assert resp_toggle.status_code == 200
+    updated_acc = asyncio.run(provider.accounts.get_account(target.id))
+    assert updated_acc is not None
+    assert updated_acc.is_active == (not initial_status)
+
+    # 3. Toggle back to restore
+    client.post(f"/accounts/{target.id}/toggle-sync", follow_redirects=True)
+    restored_acc = asyncio.run(provider.accounts.get_account(target.id))
+    assert restored_acc is not None
+    assert restored_acc.is_active == initial_status
+
+    # 4. Edit account name & type
+    edit_payload = {
+        "name": "Updated Checking Name",
+        "account_type": "investment",
+    }
+    resp_edit = client.post(
+        f"/accounts/{target.id}/update", data=edit_payload, follow_redirects=True
+    )
+    assert resp_edit.status_code == 200
+    assert "Updated Checking Name" in resp_edit.text
+    edited_acc = asyncio.run(provider.accounts.get_account(target.id))
+    assert edited_acc is not None
+    assert edited_acc.name == "Updated Checking Name"
+    assert edited_acc.account_type.value == "investment"

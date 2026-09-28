@@ -398,6 +398,9 @@ class DashboardSummary(BaseDomainModel):
     budget_pct_used: Decimal
     upcoming_bills_count: int
     upcoming_bills_total: Decimal
+    total_banking_balance: Decimal = Field(default=Decimal("0.0000"))
+    total_investments: Decimal = Field(default=Decimal("0.0000"))
+    total_liabilities: Decimal = Field(default=Decimal("0.0000"))
 
     @property
     def monthly_surplus(self) -> Decimal:

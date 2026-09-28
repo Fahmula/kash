@@ -1,6 +1,64 @@
 {% from "components/icons.html" import icon %}
 <div id="tx-table-container" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
-  <div class="overflow-x-auto">
+  
+  <!-- Mobile Feed View (Phone Screens: ZERO Horizontal Scroll Required, Amount Always Visible) -->
+  <div class="block md:hidden divide-y divide-slate-100">
+    {% for tx in transactions %}
+    {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+    {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
+    <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
+      
+      <!-- Left: Icon & Description & Metadata -->
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 
+          {% if tx.amount < 0 %}bg-slate-100 text-slate-700{% else %}bg-emerald-50 text-emerald-600{% endif %}">
+          {% if tx.amount < 0 %}
+            {{ icon("receipt", "w-4 h-4") }}
+          {% else %}
+            {{ icon("bank", "w-4 h-4") }}
+          {% endif %}
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="font-bold text-sm text-slate-900 truncate">
+            {{ tx.clean_description }}
+          </div>
+          
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
+            <span class="font-medium text-slate-500 whitespace-nowrap">{{ tx.date.strftime("%b %d") }}</span>
+            <span>•</span>
+            <span class="truncate max-w-[110px]">{{ matched_acc.name if matched_acc else 'Checking' }}</span>
+            <span>•</span>
+            <span class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold truncate max-w-[120px]">
+              {{ matched_cat.name if matched_cat else 'General' }}
+            </span>
+            {% if tx.is_transfer %}
+            <span class="inline-block px-1 py-0.2 rounded bg-blue-50 text-blue-600 text-[9px] font-bold">Transfer</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Amount Prominently Displayed Without Scrolling -->
+      <div class="text-right flex-shrink-0 pl-1">
+        <div class="font-extrabold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
+          {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
+        </div>
+        {% if tx.is_pending %}
+        <div class="text-[10px] text-amber-500 font-semibold uppercase tracking-wider">Pending</div>
+        {% endif %}
+      </div>
+
+    </div>
+    {% else %}
+    <div class="py-12 px-4 text-center text-slate-400 text-xs">
+      No transactions found matching your criteria.
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Desktop Table View (Wide Screens) -->
+  <div class="hidden md:block overflow-x-auto">
     <table class="w-full text-xs text-left">
       <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50/70 border-b border-slate-100">

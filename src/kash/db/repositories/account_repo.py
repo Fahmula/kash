@@ -16,13 +16,12 @@ class SqlAccountRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]):
         self._session_factory = session_factory
 
-    async def list_accounts(self, user_id: UUID) -> list[Account]:
+    async def list_accounts(self, user_id: UUID, include_inactive: bool = False) -> list[Account]:
         async with self._session_factory() as session:
-            stmt = (
-                select(AccountModel)
-                .where(AccountModel.user_id == user_id)
-                .order_by(AccountModel.account_type, AccountModel.name)
-            )
+            stmt = select(AccountModel).where(AccountModel.user_id == user_id)
+            if not include_inactive:
+                stmt = stmt.where(AccountModel.is_active.is_(True))
+            stmt = stmt.order_by(AccountModel.account_type, AccountModel.name)
             result = await session.execute(stmt)
             return [account_to_domain(row) for row in result.scalars().all()]
 

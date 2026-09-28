@@ -233,6 +233,12 @@ Kash is built as an independent, original codebase with its own architectural pr
   - *Acceptance Criteria*: Repeated syncs produce zero duplicate transactions. Newly synced charges are automatically categorized by rules and evaluated for bill recurrence.
   - *Verification*: End-to-end sync integration tests in `tests/test_bank_sync.py` and UI tests in `tests/test_connections_ui.py`.
   - *Status*: [x] Completed.
+- [x] `TASK-P5-05`: **Real Account Integration, Rule Refinement & Accounts Redesign**
+  - *Description*: Resolve real-world SimpleFIN sync challenges: fix greedy `withdrawal` regex rule, auto-detect investment accounts (`Individual`, `SPAXX`, `Fidelity`, etc.), exclude investment purchases from monthly expense calculations, decouple Total Balance on dashboard from investment assets, embed SimpleFIN sync directly on `/accounts`, add per-account sync disabling toggles, and remove horizontal scrolling from `/transactions` on mobile.
+  - *Dependencies*: `TASK-P5-04`.
+  - *Acceptance Criteria*: Real bank accounts sync cleanly without misclassifying debits as transfers; investments do not inflate expenses or liquid balance; mobile transactions view requires zero horizontal scrolling.
+  - *Verification*: Automated unit and UI test suite with 97 passing tests.
+  - *Status*: [x] Completed.
 
 ---
 

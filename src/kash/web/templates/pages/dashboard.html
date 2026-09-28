@@ -29,14 +29,21 @@
   <div class="kash-hero-card relative overflow-hidden rounded-2xl p-5">
     <div class="flex items-start justify-between">
       <div>
-        <div class="text-xs font-medium text-slate-400">Total Balance</div>
+        <div class="text-xs font-medium text-slate-400">Total Banking Balance</div>
         <div class="text-3xl font-extrabold tracking-tight text-white my-1">
-          ${{ "{:,.2f}".format(summary.total_net_worth) }}
+          ${{ "{:,.2f}".format(summary.total_banking_balance if summary.total_banking_balance != 0 else summary.total_net_worth) }}
         </div>
         <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400 mt-1">
           <span>↑</span>
           <span>${{ "{:,.2f}".format(summary.monthly_net_worth_delta) }} ({{ "{:.1f}".format(summary.monthly_net_worth_delta_pct) }}%) this month</span>
         </div>
+        {% if summary.total_investments > 0 %}
+        <div class="flex items-center gap-2 text-[11px] text-slate-300 mt-2.5 pt-2 border-t border-white/10">
+          <span>Total Net Worth: <strong class="text-white">${{ "{:,.2f}".format(summary.total_net_worth) }}</strong></span>
+          <span class="text-slate-400">•</span>
+          <span>Investments: <strong class="text-emerald-300">${{ "{:,.2f}".format(summary.total_investments) }}</strong></span>
+        </div>
+        {% endif %}
       </div>
 
       <!-- Sparkline decorative SVG curve -->

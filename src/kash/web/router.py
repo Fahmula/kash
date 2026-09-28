@@ -88,13 +88,32 @@ async def accounts(
     request: Request,
     provider: Annotated[DataProvider, Depends(get_data_provider)],
 ) -> HTMLResponse:
-    """Render accounts screen."""
+    """Render accounts screen with Net Worth, Assets breakdown, and connections."""
     templates = get_templates(request)
     user_id = DEMO_USER_ID
 
-    account_list = await provider.accounts.list_accounts(user_id)
-    recent_txs = await provider.transactions.list_transactions(user_id, limit=5)
-    total_balance = sum(acc.current_balance for acc in account_list)
+    account_list = await provider.accounts.list_accounts(user_id, include_inactive=True)
+    conns = await provider.bank_connections.list_connections(user_id)
+
+    # Financial metrics
+    banking_types = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
+    banking_accounts = [acc for acc in account_list if acc.account_type in banking_types]
+    investment_accounts = [
+        acc for acc in account_list if acc.account_type == AccountType.INVESTMENT
+    ]
+    liability_types = (AccountType.CREDIT_CARD, AccountType.LOAN)
+    liability_accounts = [acc for acc in account_list if acc.account_type in liability_types]
+
+    total_banking = sum(
+        (acc.current_balance for acc in banking_accounts if acc.is_active), Decimal("0.00")
+    )
+    total_investments = sum(
+        (acc.current_balance for acc in investment_accounts if acc.is_active), Decimal("0.00")
+    )
+    total_liabilities = sum(
+        (abs(acc.current_balance) for acc in liability_accounts if acc.is_active), Decimal("0.00")
+    )
+    total_net_worth = (total_banking + total_investments) - total_liabilities
 
     return templates.TemplateResponse(
         request=request,
@@ -102,8 +121,14 @@ async def accounts(
         context={
             "active_page": "accounts",
             "accounts": account_list,
-            "total_balance": total_balance,
-            "recent_transactions": recent_txs,
+            "banking_accounts": banking_accounts,
+            "investment_accounts": investment_accounts,
+            "liability_accounts": liability_accounts,
+            "total_net_worth": total_net_worth,
+            "total_banking": total_banking,
+            "total_investments": total_investments,
+            "total_liabilities": total_liabilities,
+            "connections": conns,
         },
     )
 
@@ -372,6 +397,53 @@ async def create_account(
         current_balance=starting_balance,
     )
     await provider.accounts.create_account(new_acc)
+    if hasattr(provider, "save_state"):
+        provider.save_state()
+    return RedirectResponse(url="/accounts", status_code=303)
+
+
+@router.post("/accounts/{account_id}/toggle-sync")
+async def toggle_account_sync(
+    account_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> RedirectResponse:
+    """Toggle sync / active status for an account (allows disabling unwanted accounts from sync)."""
+    acc = await provider.accounts.get_account(account_id)
+    if acc:
+        acc.is_active = not acc.is_active
+        await provider.accounts.update_account(acc)
+        if hasattr(provider, "save_state"):
+            provider.save_state()
+    return RedirectResponse(url="/accounts", status_code=303)
+
+
+@router.post("/accounts/{account_id}/update")
+async def update_account_endpoint(
+    account_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    account_type: Annotated[str, Form()],
+) -> RedirectResponse:
+    """Update account name and classification type."""
+    acc = await provider.accounts.get_account(account_id)
+    if acc:
+        acc.name = name.strip()
+        acc.account_type = AccountType(account_type.lower())
+        await provider.accounts.update_account(acc)
+        if hasattr(provider, "save_state"):
+            provider.save_state()
+    return RedirectResponse(url="/accounts", status_code=303)
+
+
+@router.post("/accounts/{account_id}/delete")
+async def delete_account_endpoint(
+    account_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> RedirectResponse:
+    """Delete an account."""
+    await provider.accounts.delete_account(account_id)
+    if hasattr(provider, "save_state"):
+        provider.save_state()
     return RedirectResponse(url="/accounts", status_code=303)
 
 
@@ -1062,11 +1134,16 @@ async def create_connection(
     provider: Annotated[DataProvider, Depends(get_data_provider)],
     token: Annotated[str, Form()] = "",
     provider_type: Annotated[str, Form()] = "auto",
+    redirect_url: Annotated[str, Form()] = "/connections",
 ) -> RedirectResponse:
     """Exchange setup token, store encrypted credentials, and trigger initial sync."""
+    target_url = redirect_url.strip() or "/connections"
+    sep = "&" if "?" in target_url else "?"
     token_clean = token.strip()
     if not token_clean:
-        return RedirectResponse(url="/connections?error=Token+cannot+be+empty", status_code=303)
+        return RedirectResponse(
+            url=f"{target_url}{sep}error=Token+cannot+be+empty", status_code=303
+        )
 
     # Determine provider
     is_mock = provider_type == "mock" or token_clean.lower().startswith("mock_")
@@ -1096,17 +1173,20 @@ async def create_connection(
         if provider_name != "mock" and hasattr(provider, "clear_demo_data"):
             provider.clear_demo_data()
 
+        if hasattr(provider, "save_state"):
+            provider.save_state()
+
         if sync_result.errors:
             err_msg = "; ".join(sync_result.errors)
-            return RedirectResponse(url=f"/connections?error={err_msg}", status_code=303)
+            return RedirectResponse(url=f"{target_url}{sep}error={err_msg}", status_code=303)
 
-        return RedirectResponse(url="/connections?synced=1", status_code=303)
+        return RedirectResponse(url=f"{target_url}{sep}synced=1", status_code=303)
 
     except BankProviderError as e:
-        return RedirectResponse(url=f"/connections?error={str(e)}", status_code=303)
+        return RedirectResponse(url=f"{target_url}{sep}error={str(e)}", status_code=303)
     except Exception as e:
         return RedirectResponse(
-            url=f"/connections?error=Connection+failed:+{str(e)}", status_code=303
+            url=f"{target_url}{sep}error=Connection+failed:+{str(e)}", status_code=303
         )
 
 
@@ -1124,16 +1204,19 @@ async def clear_demo_endpoint(
 async def sync_connection_endpoint(
     connection_id: UUID,
     provider: Annotated[DataProvider, Depends(get_data_provider)],
+    redirect_url: Annotated[str, Form()] = "/connections",
 ) -> RedirectResponse:
     """Manually trigger synchronization for a specific bank connection."""
+    target_url = redirect_url.strip() or "/connections"
+    sep = "&" if "?" in target_url else "?"
     sync_service = BankSyncService(provider)
     result = await sync_service.sync_connection(connection_id, DEMO_USER_ID)
 
     if result.errors:
         err_msg = "; ".join(result.errors)
-        return RedirectResponse(url=f"/connections?error={err_msg}", status_code=303)
+        return RedirectResponse(url=f"{target_url}{sep}error={err_msg}", status_code=303)
 
-    return RedirectResponse(url="/connections?synced=1", status_code=303)
+    return RedirectResponse(url=f"{target_url}{sep}synced=1", status_code=303)
 
 
 @router.post("/connections/{connection_id}/delete")
@@ -1143,4 +1226,6 @@ async def delete_connection_endpoint(
 ) -> RedirectResponse:
     """Delete a bank connection and preserve transaction history."""
     await provider.bank_connections.delete_connection(connection_id)
+    if hasattr(provider, "save_state"):
+        provider.save_state()
     return RedirectResponse(url="/connections", status_code=303)

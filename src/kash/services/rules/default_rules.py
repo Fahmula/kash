@@ -157,9 +157,46 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
             {"field": "description", "op": "contains", "value": "MCDONALD"},
             {"field": "description", "op": "contains", "value": "CHIPOTLE"},
             {"field": "description", "op": "contains", "value": "DOORDASH"},
+            {"field": "description", "op": "contains", "value": "TACO BELL"},
         ],
         "actions": [
             {"op": "set_category_named", "value": "Dining & Takeout"},
+        ],
+    },
+    {
+        "name": "Investments & Brokerage",
+        "priority": 5,
+        "conditions_op": "or",
+        "conditions": [
+            {
+                "field": "description",
+                "op": "regex",
+                "value": (
+                    r"PURCHASE INTO CORE ACCOUNT|MONEY MARKET|SPAXX|"
+                    r"FIDELITY|SCHWAB|VANGUARD|ROBINHOOD"
+                ),
+            },
+        ],
+        "actions": [
+            {"op": "set_category_named", "value": "Investments & Dividends"},
+        ],
+    },
+    {
+        "name": "Gaming & Entertainment",
+        "priority": 20,
+        "conditions_op": "or",
+        "conditions": [
+            {
+                "field": "description",
+                "op": "regex",
+                "value": (
+                    r"XSOLLA|MONOPOLY|GARDENSCAPES|MERGE COOK|FISHDOM|"
+                    r"STEAM|PLAYSTATION|XBOX|NINTENDO"
+                ),
+            },
+        ],
+        "actions": [
+            {"op": "set_category_named", "value": "Entertainment"},
         ],
     },
 ]
