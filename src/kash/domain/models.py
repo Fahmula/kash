@@ -360,6 +360,14 @@ class CategoryBudgetProgress(BaseDomainModel):
     remaining: Decimal
     pct_used: Decimal  # e.g. 71.0
 
+    @property
+    def spent_amount(self) -> Decimal:
+        return self.spent
+
+    @property
+    def effective_budget(self) -> Decimal:
+        return self.budgeted
+
 
 class Goal(BaseDomainModel):
     id: UUID = Field(default_factory=uuid4)

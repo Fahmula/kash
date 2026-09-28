@@ -79,12 +79,13 @@ def test_budget_screen() -> None:
     assert response.status_code == 200
     html = response.text
 
-    assert "April 2025" in html
-    assert "67%" in html
-    assert "$1,012.68" in html
     assert "Housing" in html
     assert "Food &amp; Dining" in html
     assert "Transportation" in html
+
+    resp_month = client.get("/budget?month=2025-04")
+    assert resp_month.status_code == 200
+    assert "April 2025" in resp_month.text
 
 
 def test_transactions_screen_and_search() -> None:

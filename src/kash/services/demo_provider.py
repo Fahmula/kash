@@ -145,6 +145,14 @@ class DemoTransactionRepository:
     async def delete_transaction(self, tx_id: UUID) -> bool:
         return self._transactions.pop(tx_id, None) is not None
 
+    async def delete_by_account(self, account_id: UUID) -> int:
+        to_delete = [
+            tx_id for tx_id, tx in self._transactions.items() if tx.account_id == account_id
+        ]
+        for tx_id in to_delete:
+            del self._transactions[tx_id]
+        return len(to_delete)
+
 
 class DemoCategoryRepository:
     """In-memory category repository."""
@@ -1544,9 +1552,9 @@ class DemoDataProvider:
             budget_pct_used=Decimal("66.2440"),
             upcoming_bills_count=5,
             upcoming_bills_total=Decimal("1245.3200"),
-            total_banking_balance=Decimal("12482.3600"),
-            total_investments=Decimal("0.0000"),
-            total_liabilities=Decimal("0.0000"),
+            total_banking_balance=Decimal("10992.3600"),
+            total_investments=Decimal("3240.0000"),
+            total_liabilities=Decimal("1750.0000"),
         )
 
         # 8. Goals matching concept reference image

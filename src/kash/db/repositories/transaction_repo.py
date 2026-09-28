@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kash.db.models import AccountModel, TransactionModel
@@ -161,3 +161,10 @@ class SqlTransactionRepository:
             await session.delete(model)
             await session.commit()
             return True
+
+    async def delete_by_account(self, account_id: UUID) -> int:
+        async with self._session_factory() as session:
+            stmt = delete(TransactionModel).where(TransactionModel.account_id == account_id)
+            result = await session.execute(stmt)
+            await session.commit()
+            return result.rowcount or 0

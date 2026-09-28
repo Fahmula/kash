@@ -25,25 +25,32 @@
     </div>
   </div>
 
-  <!-- Card 1: Total Balance Card (Dark Slate/Navy with Sparkline) -->
-  <div class="kash-hero-card relative overflow-hidden rounded-2xl p-5">
+  <!-- Card 1: Total Banking Balance Card (Dark Slate/Navy with Sparkline) -->
+  <a href="/accounts" class="block kash-hero-card relative overflow-hidden rounded-2xl p-5 hover:ring-2 hover:ring-white/20 transition-all cursor-pointer group">
     <div class="flex items-start justify-between">
       <div>
-        <div class="text-xs font-medium text-slate-400">Total Banking Balance</div>
+        <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400 group-hover:text-white transition-colors">
+          <span>Total Banking Balance</span>
+          <span class="text-[10px] text-slate-500 group-hover:text-slate-300">View Accounts ›</span>
+        </div>
         <div class="text-3xl font-extrabold tracking-tight text-white my-1">
-          ${{ "{:,.2f}".format(summary.total_banking_balance if summary.total_banking_balance != 0 else summary.total_net_worth) }}
+          ${{ "{:,.2f}".format(summary.total_banking_balance) }}
         </div>
         <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400 mt-1">
           <span>↑</span>
           <span>${{ "{:,.2f}".format(summary.monthly_net_worth_delta) }} ({{ "{:.1f}".format(summary.monthly_net_worth_delta_pct) }}%) this month</span>
         </div>
-        {% if summary.total_investments > 0 %}
-        <div class="flex items-center gap-2 text-[11px] text-slate-300 mt-2.5 pt-2 border-t border-white/10">
-          <span>Total Net Worth: <strong class="text-white">${{ "{:,.2f}".format(summary.total_net_worth) }}</strong></span>
+        <div class="flex items-center gap-2 text-[11px] text-slate-300 mt-2.5 pt-2 border-t border-white/10 flex-wrap">
+          <span>Net Worth: <strong class="text-white">${{ "{:,.2f}".format(summary.total_net_worth) }}</strong></span>
+          {% if summary.total_investments > 0 %}
           <span class="text-slate-400">•</span>
           <span>Investments: <strong class="text-emerald-300">${{ "{:,.2f}".format(summary.total_investments) }}</strong></span>
+          {% endif %}
+          {% if summary.total_liabilities > 0 %}
+          <span class="text-slate-400">•</span>
+          <span>Debt: <strong class="text-rose-300">-${{ "{:,.2f}".format(summary.total_liabilities) }}</strong></span>
+          {% endif %}
         </div>
-        {% endif %}
       </div>
 
       <!-- Sparkline decorative SVG curve -->
@@ -53,48 +60,55 @@
         </svg>
       </div>
     </div>
-  </div>
+  </a>
 
-  <!-- Row 2: Income & Expenses Side-by-Side (2 Columns) -->
+  <!-- Row 2: Income & Expenses Side-by-Side (Clickable Filter Links) -->
   <div class="grid grid-cols-2 gap-3">
     <!-- Income Card -->
-    <div class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm">
-      <div class="flex items-center">
-        <span class="kash-circle-badge bg-emerald-50 text-emerald-600">
-          {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
-        </span>
-        <span class="text-xs font-medium text-slate-500 ml-1.5">Income</span>
+    <a href="/transactions?type=income&month=current" class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer block group">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center">
+          <span class="kash-circle-badge bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition-colors">
+            {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
+          </span>
+          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-emerald-700">Income</span>
+        </div>
+        <span class="text-[10px] text-slate-400 group-hover:text-emerald-600">Filter ›</span>
       </div>
-      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2">
+      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-emerald-700 transition-colors">
         ${{ "{:,.2f}".format(summary.monthly_income) }}
       </div>
       <div class="text-xs font-semibold text-emerald-600 mt-0.5">
-        ↑ {{ "{:.0f}".format(summary.monthly_income_delta_pct) }}%
+        ↑ {{ "{:.0f}".format(summary.monthly_income_delta_pct) }}% vs last month
       </div>
-    </div>
+    </a>
 
     <!-- Expenses Card -->
-    <div class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm">
-      <div class="flex items-center">
-        <span class="kash-circle-badge bg-rose-50 text-rose-500">
-          {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
-        </span>
-        <span class="text-xs font-medium text-slate-500 ml-1.5">Expenses</span>
+    <a href="/transactions?type=expense&month=current" class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-rose-300 hover:shadow-md transition-all cursor-pointer block group">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center">
+          <span class="kash-circle-badge bg-rose-50 text-rose-500 group-hover:bg-rose-100 transition-colors">
+            {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
+          </span>
+          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-rose-700">Expenses</span>
+        </div>
+        <span class="text-[10px] text-slate-400 group-hover:text-rose-600">Filter ›</span>
       </div>
-      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2">
+      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-rose-700 transition-colors">
         ${{ "{:,.2f}".format(summary.monthly_expenses) }}
       </div>
       <div class="text-xs font-semibold text-rose-500 mt-0.5">
-        ↑ {{ "{:.0f}".format(summary.monthly_expenses_delta_pct) }}%
+        ↑ {{ "{:.0f}".format(summary.monthly_expenses_delta_pct) }}% vs last month
       </div>
-    </div>
+    </a>
   </div>
 
   <!-- Monthly Net Flow (Surplus / Deficit Pill) -->
   <div class="flex items-center justify-center -mt-1 pb-0.5">
-    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold {% if summary.monthly_surplus >= 0 %}bg-emerald-50 text-emerald-700 border border-emerald-100{% else %}bg-rose-50 text-rose-700 border border-rose-100{% endif %}">
+    <a href="/transactions?month=current" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold hover:scale-105 transition-all cursor-pointer {% if summary.monthly_surplus >= 0 %}bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100{% else %}bg-rose-50 text-rose-700 border border-rose-100 hover:bg-rose-100{% endif %}" title="Click to view all current month transactions">
       <span>{% if summary.monthly_surplus >= 0 %}↑ +${{ "{:,.2f}".format(summary.monthly_surplus) }} Monthly Surplus{% else %}↓ -${{ "{:,.2f}".format(summary.monthly_surplus | abs) }} Monthly Deficit{% endif %}</span>
-    </span>
+      <span class="text-[10px] opacity-70">›</span>
+    </a>
   </div>
 
   <!-- Card 3: Budget Card -->

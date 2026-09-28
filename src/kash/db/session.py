@@ -229,4 +229,22 @@ async def seed_initial_defaults(
                 )
                 session.add(rule_model)
 
+            from kash.services.rules.default_rules import DEFAULT_MATCHING_RULES
+
+            for mr in DEFAULT_MATCHING_RULES:
+                matching_rule_model = RuleModel(
+                    id=uuid.uuid4(),
+                    user_id=DEMO_USER_ID,
+                    name=mr["name"],
+                    priority=mr["priority"],
+                    is_active=True,
+                    rule_type=mr["rule_type"],
+                    action_mode=mr["action_mode"],
+                    config=mr["config"],
+                    conditions_op="and",
+                    conditions=[],
+                    actions=[],
+                )
+                session.add(matching_rule_model)
+
         await session.commit()

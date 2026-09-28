@@ -15,8 +15,14 @@ from kash.db.models import (
     TransactionModel,
 )
 from kash.db.repositories.mappers import account_to_domain, transaction_to_domain
-from kash.domain.models import AccountType, BillOccurrenceStatus, BillStatus, DashboardSummary
-from kash.services.ledger import calculate_cashflow, calculate_net_worth, quantize_currency
+from kash.domain.models import (
+    AccountType,
+    BillOccurrenceStatus,
+    BillStatus,
+    DashboardSummary,
+    Transaction,
+)
+from kash.services.ledger import calculate_cashflow, quantize_currency
 
 
 class SqlDashboardRepository:
@@ -30,33 +36,59 @@ class SqlDashboardRepository:
         current_month = today.strftime("%Y-%m")
 
         async with self._session_factory() as session:
-            # 1. Accounts & Net worth
+            # 1. Accounts & Balance Breakdowns
             acc_stmt = select(AccountModel).where(AccountModel.user_id == user_id)
             acc_res = await session.execute(acc_stmt)
             accounts = [account_to_domain(a) for a in acc_res.scalars().all()]
-            total_net_worth = calculate_net_worth(accounts)
 
-            # Available funds: Liquid asset accounts (checking, savings, cash)
+            banking_accounts = [
+                a
+                for a in accounts
+                if a.is_active
+                and a.account_type in (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
+            ]
+            investment_accounts = [
+                a for a in accounts if a.is_active and a.account_type == AccountType.INVESTMENT
+            ]
+            liability_accounts = [
+                a
+                for a in accounts
+                if a.is_active and a.account_type in (AccountType.CREDIT_CARD, AccountType.LOAN)
+            ]
+
+            total_banking_balance = sum(
+                (a.current_balance for a in banking_accounts), Decimal("0.0000")
+            )
+            total_investments = sum(
+                (a.current_balance for a in investment_accounts), Decimal("0.0000")
+            )
+            total_liabilities = sum(
+                (abs(a.current_balance) for a in liability_accounts), Decimal("0.0000")
+            )
+            total_net_worth = (total_banking_balance + total_investments) - total_liabilities
+
+            # Available funds: Liquid asset accounts (checking, savings, cash with positive balance)
             available_funds = sum(
-                (
-                    a.current_balance
-                    for a in accounts
-                    if a.is_active
-                    and a.account_type
-                    in (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
-                    and a.current_balance > 0
-                ),
+                (a.current_balance for a in banking_accounts if a.current_balance > 0),
                 Decimal("0.0000"),
             )
 
-            # 2. Transactions & Monthly Cash flow
-            tx_stmt = select(TransactionModel).where(
-                TransactionModel.user_id == user_id,
-                TransactionModel.is_transfer.is_(False),
-                TransactionModel.is_ignored.is_(False),
-            )
-            tx_res = await session.execute(tx_stmt)
-            transactions = [transaction_to_domain(t) for t in tx_res.scalars().all()]
+            # 2. Transactions & Monthly Cash flow (exclude inactive and investment accounts)
+            active_consumer_ids = [
+                a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
+            ]
+
+            transactions: list[Transaction] = []
+            if active_consumer_ids:
+                tx_stmt = select(TransactionModel).where(
+                    TransactionModel.user_id == user_id,
+                    TransactionModel.account_id.in_(active_consumer_ids),
+                    TransactionModel.is_transfer.is_(False),
+                    TransactionModel.is_ignored.is_(False),
+                )
+                tx_res = await session.execute(tx_stmt)
+                transactions = [transaction_to_domain(t) for t in tx_res.scalars().all()]
+
             cashflow = calculate_cashflow(transactions, month_prefix=current_month)
 
             # 3. Budget totals for current month
@@ -115,7 +147,7 @@ class SqlDashboardRepository:
 
             return DashboardSummary(
                 total_net_worth=quantize_currency(total_net_worth),
-                monthly_net_worth_delta=Decimal("0.0000"),
+                monthly_net_worth_delta=cashflow.income - cashflow.expenses,
                 monthly_net_worth_delta_pct=Decimal("0.0"),
                 monthly_income=cashflow.income,
                 monthly_income_delta_pct=Decimal("0.0"),
@@ -127,4 +159,7 @@ class SqlDashboardRepository:
                 budget_pct_used=pct_used,
                 upcoming_bills_count=upcoming_bills_count,
                 upcoming_bills_total=quantize_currency(upcoming_bills_total),
+                total_banking_balance=quantize_currency(total_banking_balance),
+                total_investments=quantize_currency(total_investments),
+                total_liabilities=quantize_currency(total_liabilities),
             )

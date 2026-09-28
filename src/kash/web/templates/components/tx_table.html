@@ -6,7 +6,11 @@
     {% for tx in transactions %}
     {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
     {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
-    <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
+    <div 
+      onclick="openTxModal('{{ tx.id }}', '{{ tx.clean_description | replace('\'', '\\\'') }}', '{{ tx.original_description | replace('\'', '\\\'') }}', '{{ tx.amount }}', '{{ tx.date.strftime('%b %d, %Y') }}', '{{ tx.category_id or '' }}', '{{ (matched_acc.name if matched_acc else 'Checking') | replace('\'', '\\\'') }}')"
+      class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
+      title="Click to view details, assign category, or create rule"
+    >
       
       <!-- Left: Icon & Description & Metadata -->
       <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -20,7 +24,7 @@
         </div>
 
         <div class="min-w-0 flex-1">
-          <div class="font-bold text-sm text-slate-900 truncate">
+          <div class="font-bold text-sm text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
             {{ tx.clean_description }}
           </div>
           
@@ -71,17 +75,23 @@
       </thead>
       <tbody class="divide-y divide-slate-100">
         {% for tx in transactions %}
-        <tr class="hover:bg-slate-50/50 transition-colors">
+        {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+        {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
+        <tr 
+          onclick="openTxModal('{{ tx.id }}', '{{ tx.clean_description | replace('\'', '\\\'') }}', '{{ tx.original_description | replace('\'', '\\\'') }}', '{{ tx.amount }}', '{{ tx.date.strftime('%b %d, %Y') }}', '{{ tx.category_id or '' }}', '{{ (matched_acc.name if matched_acc else 'Checking') | replace('\'', '\\\'') }}')"
+          class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
+          title="Click to view details, assign category, or create rule"
+        >
           <td class="py-3 px-4 text-slate-500 font-medium whitespace-nowrap">
             {{ tx.date.strftime("%b %d, %Y") }}
           </td>
           <td class="py-3 px-4">
             <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0">
+              <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors">
                 {{ icon("receipt", "w-3.5 h-3.5") }}
               </div>
               <div class="min-w-0">
-                <div class="font-bold text-slate-900 truncate">{{ tx.clean_description }}</div>
+                <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors">{{ tx.clean_description }}</div>
                 {% if tx.original_description != tx.clean_description %}
                 <div class="text-[10px] text-slate-400 truncate max-w-xs">{{ tx.original_description }}</div>
                 {% endif %}
@@ -89,14 +99,12 @@
             </div>
           </td>
           <td class="py-3 px-4">
-            <span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium">
-              {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+            <span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
               {{ matched_cat.name if matched_cat else 'General' }}
             </span>
           </td>
           <td class="py-3 px-4">
             <span class="text-slate-600 font-medium">
-              {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
               {{ matched_acc.name if matched_acc else 'Checking' }}
             </span>
           </td>
