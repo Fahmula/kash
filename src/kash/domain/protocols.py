@@ -21,6 +21,7 @@ from kash.domain.models import (
     CategoryBudgetProgress,
     CategoryGroup,
     DashboardSummary,
+    Goal,
     Rule,
     Transaction,
 )
@@ -116,6 +117,16 @@ class BudgetRepository(Protocol):
     ) -> list[CategoryBudgetProgress]: ...
 
 
+class GoalRepository(Protocol):
+    """Protocol for financial savings goals tracking."""
+
+    async def list_goals(self, user_id: UUID) -> list[Goal]: ...
+    async def get_goal(self, goal_id: UUID) -> Goal | None: ...
+    async def create_goal(self, goal: Goal) -> Goal: ...
+    async def update_goal(self, goal: Goal) -> Goal: ...
+    async def delete_goal(self, goal_id: UUID) -> bool: ...
+
+
 class DashboardRepository(Protocol):
     """Protocol for high-level dashboard summaries and metric cards."""
 
@@ -145,6 +156,9 @@ class DataProvider(Protocol):
 
     @property
     def budgets(self) -> BudgetRepository: ...
+
+    @property
+    def goals(self) -> GoalRepository: ...
 
     @property
     def dashboard(self) -> DashboardRepository: ...

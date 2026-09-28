@@ -237,7 +237,7 @@ class BillDetectionCandidate(BaseDomainModel):
     updated_at: datetime = Field(default_factory=_utc_now)
 
 
-# --- Budgets ---
+# --- Budgets & Goals ---
 
 
 class Budget(BaseDomainModel):
@@ -263,6 +263,26 @@ class CategoryBudgetProgress(BaseDomainModel):
     pct_used: Decimal  # e.g. 71.0
 
 
+class Goal(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    name: str
+    target_amount: Decimal
+    current_amount: Decimal = Field(default=Decimal("0.0000"))
+    target_date: date | None = None
+    icon: str = "target"
+    color: str = "#059669"
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+    @property
+    def pct_completed(self) -> int:
+        if self.target_amount <= 0:
+            return 100
+        return min(100, int((self.current_amount / self.target_amount * 100).to_integral_value()))
+
+
 # --- Dashboard Summary ---
 
 
@@ -280,3 +300,8 @@ class DashboardSummary(BaseDomainModel):
     budget_pct_used: Decimal
     upcoming_bills_count: int
     upcoming_bills_total: Decimal
+
+    @property
+    def monthly_surplus(self) -> Decimal:
+        """Net monthly surplus (income minus expenses)."""
+        return self.monthly_income - self.monthly_expenses

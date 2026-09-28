@@ -5,17 +5,22 @@
 {% block content %}
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
-  <!-- Mobile Top Bar: Month Selector (Exact Match for Phone 3 in reference image) -->
+  <!-- Mobile Top Bar: Month Selector & Add Budget Button -->
   <div class="flex items-center justify-between pt-1 pb-1">
-    <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
-      {{ icon("chevron-left", "w-4 h-4") }}
-    </button>
-    <div class="flex items-center gap-1.5 font-extrabold text-base text-slate-900 cursor-pointer">
-      <span>April 2025</span>
-      <span class="text-xs text-slate-400">▼</span>
+    <div class="flex items-center gap-2">
+      <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+        {{ icon("chevron-left", "w-4 h-4") }}
+      </button>
+      <div class="flex items-center gap-1.5 font-extrabold text-base text-slate-900 cursor-pointer">
+        <span>April 2025</span>
+        <span class="text-xs text-slate-400">▼</span>
+      </div>
+      <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+        {{ icon("chevron-right", "w-4 h-4") }}
+      </button>
     </div>
-    <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
-      {{ icon("chevron-right", "w-4 h-4") }}
+    <button onclick="add_budget_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Set Budget">
+      {{ icon("plus", "w-4 h-4") }}
     </button>
   </div>
 
@@ -91,4 +96,29 @@
   </div>
 
 </div>
+
+<!-- Set Category Budget Modal -->
+<dialog id="add_budget_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Set Category Budget</h3>
+    <form method="POST" action="/budget/set" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+        <select name="category_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          {% for cp in category_progress %}
+          <option value="{{ cp.category_id }}">{{ cp.category_name }} (Current: ${{ "{:,.0f}".format(cp.budgeted) }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Monthly Budget Amount</label>
+        <input type="number" step="10" name="amount" placeholder="500.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="add_budget_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Budget</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 {% endblock %}

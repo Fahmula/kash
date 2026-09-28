@@ -15,6 +15,7 @@ from kash.domain.models import (
     Bill,
     BillFrequency,
     CandidateStatus,
+    Goal,
     Transaction,
     TransactionType,
 )
@@ -170,6 +171,75 @@ async def budget(
             "budget_pct_used": summary.budget_pct_used,
         },
     )
+
+
+@router.post("/budget/set", response_class=HTMLResponse)
+async def set_budget(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    category_id: Annotated[UUID, Form()],
+    amount: Annotated[Decimal, Form()],
+) -> Response:
+    """Set or update category budget limit."""
+    await provider.budgets.set_category_budget(
+        user_id=DEMO_USER_ID,
+        category_id=category_id,
+        period="2025-04",
+        amount=amount,
+    )
+    return RedirectResponse(url="/budget", status_code=303)
+
+
+@router.get("/goals", response_class=HTMLResponse)
+async def goals(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> HTMLResponse:
+    """Render financial savings goals tracking screen."""
+    templates = get_templates(request)
+    user_id = DEMO_USER_ID
+
+    goals_list = await provider.goals.list_goals(user_id)
+    total_saved = sum(g.current_amount for g in goals_list)
+    total_target = sum(g.target_amount for g in goals_list)
+    overall_pct = (
+        int((total_saved / total_target * 100).quantize(Decimal("1"))) if total_target > 0 else 0
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/goals.html",
+        context={
+            "active_page": "goals",
+            "goals": goals_list,
+            "total_saved": total_saved,
+            "total_target": total_target,
+            "overall_pct": overall_pct,
+        },
+    )
+
+
+@router.post("/goals/new", response_class=HTMLResponse)
+async def create_goal(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    target_amount: Annotated[Decimal, Form()],
+    current_amount: Annotated[Decimal, Form()] = Decimal("0.00"),
+    target_date: Annotated[str | None, Form()] = None,
+    notes: Annotated[str | None, Form()] = None,
+) -> Response:
+    """Create a new savings goal."""
+    parsed_date = datetime.strptime(target_date, "%Y-%m-%d").date() if target_date else None
+    new_goal = Goal(
+        id=uuid4(),
+        user_id=DEMO_USER_ID,
+        name=name,
+        target_amount=target_amount,
+        current_amount=current_amount,
+        target_date=parsed_date,
+        notes=notes,
+    )
+    await provider.goals.create_goal(new_goal)
+    return RedirectResponse(url="/goals", status_code=303)
 
 
 @router.get("/transactions", response_class=HTMLResponse)

@@ -21,6 +21,7 @@ def test_dashboard_screen() -> None:
     assert html.count("Good morning") == 1
     assert "Alex" in html
     assert "kash-hero-card" in html
+    assert "Monthly Surplus" in html
     assert "Whole Foods" in html
     assert "Recent Transactions" in html
 
@@ -147,7 +148,45 @@ def test_create_bill_post() -> None:
     assert resp.headers["location"] == "/bills"
 
 
+def test_set_budget_post() -> None:
+    import asyncio
+
+    from kash.web.router import get_data_provider
+
+    provider = get_data_provider()
+    cats = asyncio.run(provider.categories.list_categories(DEMO_USER_ID))
+
+    payload = {
+        "category_id": str(cats[0].id),
+        "amount": "1500.00",
+    }
+    resp = client.post("/budget/set", data=payload, follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/budget"
+
+
+def test_goals_screen_and_creation() -> None:
+    # GET /goals
+    resp = client.get("/goals")
+    assert resp.status_code == 200
+    assert "Goals" in resp.text
+    assert "Emergency Fund" in resp.text
+    assert "Vacation to Japan" in resp.text
+
+    # POST /goals/new
+    payload = {
+        "name": "House Downpayment",
+        "target_amount": "50000.00",
+        "current_amount": "12000.00",
+        "target_date": "2027-06-30",
+        "notes": "First home purchase fund",
+    }
+    resp_post = client.post("/goals/new", data=payload, follow_redirects=False)
+    assert resp_post.status_code == 303
+    assert resp_post.headers["location"] == "/goals"
+
+
 def test_more_and_secondary_screens() -> None:
-    for route in ("/more", "/categories", "/rules", "/reports", "/settings"):
+    for route in ("/more", "/goals", "/categories", "/rules", "/reports", "/settings"):
         response = client.get(route)
         assert response.status_code == 200, f"Route {route} failed with {response.status_code}"

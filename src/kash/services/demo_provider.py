@@ -23,6 +23,7 @@ from kash.domain.models import (
     CategoryBudgetProgress,
     CategoryGroup,
     DashboardSummary,
+    Goal,
     Rule,
     RuleAction,
     RuleCondition,
@@ -264,6 +265,16 @@ class DemoBudgetRepository:
         amount: Decimal,
         rollover: bool = False,
     ) -> Budget:
+        for cp in self._category_progress:
+            if cp.category_id == category_id:
+                cp.budgeted = amount
+                cp.remaining = amount - cp.spent
+                cp.pct_used = (
+                    (cp.spent / amount * 100).quantize(Decimal("0.1"))
+                    if amount > 0
+                    else Decimal("0.0")
+                )
+
         for b in self._budgets.values():
             if b.user_id == user_id and b.category_id == category_id and b.period == period:
                 b.budgeted_amount = amount
@@ -281,6 +292,33 @@ class DemoBudgetRepository:
 
     async def get_budget_progress(self, user_id: UUID, period: str) -> list[CategoryBudgetProgress]:
         return self._category_progress
+
+
+class DemoGoalRepository:
+    """In-memory financial savings goals repository."""
+
+    def __init__(self, goals: list[Goal]) -> None:
+        self._goals = {g.id: g for g in goals}
+
+    async def list_goals(self, user_id: UUID) -> list[Goal]:
+        return sorted(
+            [g for g in self._goals.values() if g.user_id == user_id],
+            key=lambda g: g.target_date or date.max,
+        )
+
+    async def get_goal(self, goal_id: UUID) -> Goal | None:
+        return self._goals.get(goal_id)
+
+    async def create_goal(self, goal: Goal) -> Goal:
+        self._goals[goal.id] = goal
+        return goal
+
+    async def update_goal(self, goal: Goal) -> Goal:
+        self._goals[goal.id] = goal
+        return goal
+
+    async def delete_goal(self, goal_id: UUID) -> bool:
+        return self._goals.pop(goal_id, None) is not None
 
 
 class DemoDashboardRepository:
@@ -883,6 +921,40 @@ class DemoDataProvider:
             upcoming_bills_total=Decimal("1245.3200"),
         )
 
+        # 8. Goals matching concept reference image
+        demo_goals = [
+            Goal(
+                user_id=user_id,
+                name="Emergency Fund",
+                target_amount=Decimal("15000.00"),
+                current_amount=Decimal("10000.00"),
+                target_date=date(2025, 12, 31),
+                icon="target",
+                color="#059669",
+                notes="6 months of living expenses buffer",
+            ),
+            Goal(
+                user_id=user_id,
+                name="Vacation to Japan",
+                target_amount=Decimal("3000.00"),
+                current_amount=Decimal("2400.00"),
+                target_date=date(2025, 10, 15),
+                icon="car",
+                color="#3b82f6",
+                notes="Flights and hotels in Tokyo & Kyoto",
+            ),
+            Goal(
+                user_id=user_id,
+                name="New MacBook Pro",
+                target_amount=Decimal("2000.00"),
+                current_amount=Decimal("800.00"),
+                target_date=date(2025, 11, 28),
+                icon="tv",
+                color="#f59e0b",
+                notes="M3 Pro development laptop",
+            ),
+        ]
+
         # Instantiate repositories
         self.accounts = DemoAccountRepository(all_accounts)
         self.transactions = DemoTransactionRepository(all_tx)
@@ -890,4 +962,5 @@ class DemoDataProvider:
         self.rules = DemoRuleRepository(all_rules)
         self.bills = DemoBillRepository(all_bills, all_occurrences, all_candidates)
         self.budgets = DemoBudgetRepository(budgets, budget_progress)
+        self.goals = DemoGoalRepository(demo_goals)
         self.dashboard = DemoDashboardRepository(dashboard_summary)
