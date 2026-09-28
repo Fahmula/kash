@@ -51,7 +51,8 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P2-05`: Implemented Transactions screen (`src/kash/web/templates/pages/transactions.html`) with HTMX debounced live search and account/category filters.
   - `TASK-P2-06`: Implemented Bills screen (`src/kash/web/templates/pages/bills.html`) with automatic bill detection review banner, upcoming countdowns, recurring subscriptions, and HTMX accept/dismiss actions.
   - `TASK-P2-07`: Implemented Budget screen (`src/kash/web/templates/pages/budget.html`) with Month selector, circular progress donut (67% used, $1,012.68 remaining), and category progress bars.
-  - `TASK-P2-08`: Implemented More mobile hub (`src/kash/web/templates/pages/more.html`) and secondary management screens (`categories.html`, `rules.html`, `reports.html`, `settings.html`). Tested all screens with 20/20 passing tests in `tests/test_ui.py`.
+  - `TASK-P2-08`: Implemented More mobile hub (`src/kash/web/templates/pages/more.html`) and secondary management screens (`categories.html`, `rules.html`, `reports.html`, `settings.html`).
+  - `TASK-P2-09`: Enhanced UI fidelity matching reference image: mobile monthly surplus badge (`+$1,262.68 Monthly Surplus`), dedicated Savings Goals screen (`/goals`, `Goal` domain model, progress tracking, creation modal), category budget setting modal (`/budget/set`), and live HTMX partial table updates. Verified with 25/25 passing tests in `tests/test_ui.py`.
 
 ### Phase 3: PostgreSQL Database, Migrations & Core Financial Logic
 - **Status**: [READY TO START]
