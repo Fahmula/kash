@@ -2,7 +2,7 @@
 <div id="tx-table-container" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
   
   <!-- Mobile Feed View (Phone Screens: ZERO Horizontal Scroll Required, Amount Always Visible) -->
-  <div class="block md:hidden divide-y divide-slate-100">
+  <div class="block lg:hidden divide-y divide-slate-100">
     {% for tx in transactions %}
     {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
     {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
@@ -62,8 +62,16 @@
   </div>
 
   <!-- Desktop Table View (Wide Screens) -->
-  <div class="hidden md:block overflow-x-auto">
-    <table class="w-full text-xs text-left">
+  <div class="hidden lg:block">
+    {# table-fixed + explicit widths: long bank descriptions truncate instead of pushing Amount off-screen #}
+    <table class="w-full table-fixed text-xs text-left">
+      <colgroup>
+        <col class="w-28">
+        <col>
+        <col class="w-36">
+        <col class="w-40">
+        <col class="w-28">
+      </colgroup>
       <thead>
         <tr class="text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50/70 border-b border-slate-100">
           <th class="py-3 px-4 font-semibold">Date</th>
@@ -85,26 +93,26 @@
           <td class="py-3 px-4 text-slate-500 font-medium whitespace-nowrap">
             {{ tx.date.strftime("%b %d, %Y") }}
           </td>
-          <td class="py-3 px-4">
-            <div class="flex items-center gap-2.5">
+          <td class="py-3 px-4 overflow-hidden">
+            <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors">
                 {{ icon("receipt", "w-3.5 h-3.5") }}
               </div>
               <div class="min-w-0">
-                <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors">{{ tx.clean_description }}</div>
+                <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors" title="{{ tx.clean_description }}">{{ tx.clean_description }}</div>
                 {% if tx.original_description != tx.clean_description %}
-                <div class="text-[10px] text-slate-400 truncate max-w-xs">{{ tx.original_description }}</div>
+                <div class="text-[10px] text-slate-400 truncate" title="{{ tx.original_description }}">{{ tx.original_description }}</div>
                 {% endif %}
               </div>
             </div>
           </td>
           <td class="py-3 px-4">
-            <span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
+            <span class="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
               {{ matched_cat.name if matched_cat else 'Uncategorized' }}
             </span>
           </td>
           <td class="py-3 px-4">
-            <span class="text-slate-600 font-medium">
+            <span class="block truncate text-slate-600 font-medium" title="{{ matched_acc.name if matched_acc else '' }}">
               {{ matched_acc.name if matched_acc else '—' }}
             </span>
           </td>
