@@ -1,0 +1,49 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kash_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - DATA_PROVIDER=database
+      - POSTGRES_USER=kash_user
+      - POSTGRES_PASSWORD=kash_secure_password
+      - POSTGRES_DB=kash_db
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - DATABASE_URL=postgresql+asyncpg://kash_user:kash_secure_password@db:5432/kash_db
+      - SECRET_KEY=replace-with-a-production-secret-key-at-least-32-chars
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - kash_data:/app/data
+
+  db:
+    image: postgres:16-alpine
+    container_name: kash_postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=kash_user
+      - POSTGRES_PASSWORD=kash_secure_password
+      - POSTGRES_DB=kash_db
+    volumes:
+      - kash_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kash_user -d kash_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  kash_data:
+  kash_pgdata:

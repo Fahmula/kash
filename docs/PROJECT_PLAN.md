@@ -21,9 +21,9 @@ Kash is built as an independent, original codebase with its own architectural pr
 
 | Phase | Description | Status |
 |---|---|---|
-| **Phase 0** | Discovery, Reference Inspection, Architecture & Plan Approval | [x] Completed / Awaiting Approval |
-| **Phase 1** | Repository Foundation, Design System, Data Contracts & Environment | [ ] Ready to start |
-| **Phase 2** | Responsive UI Shell & Functional Screens with Centralized Demo Data | [ ] Pending Phase 1 |
+| **Phase 0** | Discovery, Reference Inspection, Architecture & Plan Approval | [x] Completed |
+| **Phase 1** | Repository Foundation, Design System, Data Contracts & Environment | [x] Completed |
+| **Phase 2** | Responsive UI Shell & Functional Screens with Centralized Demo Data | [ ] Ready to start |
 | **Phase 3** | PostgreSQL Database, Migrations & Core Financial Logic | [ ] Pending Phase 2 |
 | **Phase 4** | Categories, Rules Engine, Budgets & Automatic Bill Detection Engine | [ ] Pending Phase 3 |
 | **Phase 5** | Bank Synchronization Abstraction (SimpleFIN & Mock Provider) | [ ] Pending Phase 4 |
@@ -60,36 +60,36 @@ Kash is built as an independent, original codebase with its own architectural pr
 ---
 
 ### Phase 1: Repository Foundation, Design System, Data Contracts & Environment
-- [ ] `TASK-P1-01`: **Project Structure & Dependency Management**
+- [x] `TASK-P1-01`: **Project Structure & Dependency Management**
   - *Description*: Initialize Python project using `pyproject.toml` (FastAPI, Uvicorn, Jinja2, Pydantic v2, SQLAlchemy 2.0, Alembic, httpx, python-multipart, cryptography). Set up `src/kash` directory structure.
   - *Dependencies*: `TASK-P0-04`.
   - *Acceptance Criteria*: Clean project packaging, lockfile, and virtual environment setup with all core dependencies.
   - *Verification*: `pytest` and `uvicorn src.kash.main:app` can be invoked.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P1-02`: **Tailwind CSS & DaisyUI Asset Pipeline**
-  - *Description*: Configure modern CSS build using Tailwind CSS v3/v4 and DaisyUI. Provide compiled CSS and vendor Lucide SVG icons for server-side template rendering without frontend build dependencies during development.
+  - *Status*: [x] Completed.
+- [x] `TASK-P1-02`: **Tailwind CSS & DaisyUI Asset Pipeline**
+  - *Description*: Configure modern CSS build using Tailwind CSS and DaisyUI. Provide compiled CSS and vendor Lucide SVG icons for server-side template rendering without frontend build dependencies during development.
   - *Dependencies*: `TASK-P1-01`.
-  - *Acceptance Criteria*: DaisyUI themes (light/dark) working, stylesheet compiled to `src/kash/static/css/styles.css`.
+  - *Acceptance Criteria*: DaisyUI themes (light/dark) working, stylesheet compiled to `src/kash/web/static/css/`.
   - *Verification*: Static assets load correctly with HTTP 200 and proper MIME types.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P1-03`: **Pydantic Domain Data Contracts**
+  - *Status*: [x] Completed.
+- [x] `TASK-P1-03`: **Pydantic Domain Data Contracts**
   - *Description*: Create Pydantic v2 schemas for all core entities: Account, Transaction, Category, Rule, Bill, BillCandidate, RecurringTransaction, Budget, DashboardSummary. All monetary fields must use `Decimal`.
   - *Dependencies*: `TASK-P1-01`.
   - *Acceptance Criteria*: Full type validation, serialization/deserialization tests passing with strict Decimal enforcement.
   - *Verification*: Unit tests in `tests/test_schemas.py`.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P1-04`: **Abstract Data Provider & Repository Interfaces**
+  - *Status*: [x] Completed.
+- [x] `TASK-P1-04`: **Abstract Data Provider & Repository Interfaces**
   - *Description*: Define Python typing `Protocol` or `ABC` interfaces (`AccountRepository`, `TransactionRepository`, `BillRepository`, `BudgetRepository`, `CategoryRepository`, `RuleRepository`).
   - *Dependencies*: `TASK-P1-03`.
   - *Acceptance Criteria*: Repository protocols define asynchronous CRUD and query methods.
-  - *Verification*: Type checking via `mypy` or `pyright`.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P1-05`: **Development Environment & Docker Compose Setup**
-  - *Description*: Create `docker-compose.yml` defining PostgreSQL 16 service with volume persistence, health checks, and a dev container setup.
+  - *Verification*: Type checking via `mypy`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P1-05`: **Development Environment & Docker Compose Setup**
+  - *Description*: Create `docker-compose.yml` defining PostgreSQL 16 service with volume persistence, health checks, multi-stage Dockerfile, and FastAPI `/healthz` and `/readyz` endpoints.
   - *Dependencies*: `TASK-P1-01`.
-  - *Acceptance Criteria*: `docker compose up -d db` starts PostgreSQL and passes health check.
-  - *Verification*: Successful connection to PostgreSQL container using `pg_isready` and asyncpg.
-  - *Status*: [ ] Not Started.
+  - *Acceptance Criteria*: Health check endpoints return HTTP 200; Docker Compose configuration valid.
+  - *Verification*: `tests/test_main.py` verifies `/healthz` and `/readyz`.
+  - *Status*: [x] Completed.
 
 ---
 

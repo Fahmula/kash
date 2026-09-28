@@ -1,0 +1,99 @@
+/* Kash Custom Application Styles & Theme Overrides */
+
+:root {
+  --kash-primary: #10b981;
+  --kash-primary-focus: #059669;
+  --kash-primary-content: #ffffff;
+  --kash-expense: #ef4444;
+  --kash-income: #10b981;
+  --kash-surface: #ffffff;
+  --kash-bg: #f8fafc;
+}
+
+[data-theme="dark"] {
+  --kash-primary: #10b981;
+  --kash-primary-focus: #059669;
+  --kash-surface: #1e293b;
+  --kash-bg: #0f172a;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--kash-bg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Mobile Bottom Navigation Bar */
+.kash-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4rem;
+  background-color: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 50;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .kash-bottom-nav {
+  background-color: #1e293b;
+  border-top-color: #334155;
+}
+
+.kash-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  transition: color 0.15s ease;
+  width: 20%;
+  text-align: center;
+}
+
+.kash-nav-item.active {
+  color: #059669;
+  font-weight: 600;
+}
+
+.kash-nav-item svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-bottom: 0.2rem;
+}
+
+/* Desktop Navigation Sidebar */
+@media (min-width: 768px) {
+  .kash-bottom-nav {
+    display: none;
+  }
+}
+
+/* Sparkline and Card Aesthetics */
+.kash-card {
+  background-color: #ffffff;
+  border-radius: 1rem;
+  border: 1px solid #f1f5f9;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="dark"] .kash-card {
+  background-color: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Donut Chart / Radial Progress */
+.radial-progress-ring {
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}

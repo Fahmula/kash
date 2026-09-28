@@ -1,0 +1,137 @@
+"""Abstract repository protocols and data provider interfaces.
+
+Decouples UI routing and business logic from specific persistence engines
+(In-memory Demo Provider vs PostgreSQL Database Provider).
+"""
+
+from datetime import date
+from decimal import Decimal
+from typing import Protocol
+from uuid import UUID
+
+from kash.domain.models import (
+    Account,
+    Bill,
+    BillDetectionCandidate,
+    BillOccurrence,
+    BillStatus,
+    Budget,
+    CandidateStatus,
+    Category,
+    CategoryBudgetProgress,
+    CategoryGroup,
+    DashboardSummary,
+    Rule,
+    Transaction,
+)
+
+
+class AccountRepository(Protocol):
+    """Protocol for account management operations."""
+
+    async def list_accounts(self, user_id: UUID) -> list[Account]: ...
+    async def get_account(self, account_id: UUID) -> Account | None: ...
+    async def create_account(self, account: Account) -> Account: ...
+    async def update_account(self, account: Account) -> Account: ...
+    async def delete_account(self, account_id: UUID) -> bool: ...
+
+
+class TransactionRepository(Protocol):
+    """Protocol for transaction ledger operations."""
+
+    async def list_transactions(
+        self,
+        user_id: UUID,
+        account_id: UUID | None = None,
+        category_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Transaction]: ...
+    async def get_transaction(self, tx_id: UUID) -> Transaction | None: ...
+    async def create_transaction(self, tx: Transaction) -> Transaction: ...
+    async def update_transaction(self, tx: Transaction) -> Transaction: ...
+    async def delete_transaction(self, tx_id: UUID) -> bool: ...
+
+
+class CategoryRepository(Protocol):
+    """Protocol for category and group operations."""
+
+    async def list_groups(self, user_id: UUID) -> list[CategoryGroup]: ...
+    async def list_categories(
+        self, user_id: UUID, include_hidden: bool = False
+    ) -> list[Category]: ...
+    async def get_category(self, category_id: UUID) -> Category | None: ...
+    async def create_category(self, category: Category) -> Category: ...
+    async def update_category(self, category: Category) -> Category: ...
+
+
+class RuleRepository(Protocol):
+    """Protocol for transaction categorization rules."""
+
+    async def list_rules(self, user_id: UUID) -> list[Rule]: ...
+    async def get_rule(self, rule_id: UUID) -> Rule | None: ...
+    async def create_rule(self, rule: Rule) -> Rule: ...
+    async def update_rule(self, rule: Rule) -> Rule: ...
+    async def delete_rule(self, rule_id: UUID) -> bool: ...
+
+
+class BillRepository(Protocol):
+    """Protocol for bills, occurrences, and automatic detection candidates."""
+
+    async def list_bills(self, user_id: UUID, status: BillStatus | None = None) -> list[Bill]: ...
+    async def get_bill(self, bill_id: UUID) -> Bill | None: ...
+    async def create_bill(self, bill: Bill) -> Bill: ...
+    async def update_bill(self, bill: Bill) -> Bill: ...
+    async def delete_bill(self, bill_id: UUID) -> bool: ...
+    async def list_upcoming_occurrences(
+        self, user_id: UUID, days_ahead: int = 14
+    ) -> list[tuple[Bill, BillOccurrence]]: ...
+    async def list_detection_candidates(
+        self,
+        user_id: UUID,
+        status: CandidateStatus = CandidateStatus.PENDING_REVIEW,
+    ) -> list[BillDetectionCandidate]: ...
+    async def update_candidate_status(
+        self, candidate_id: UUID, status: CandidateStatus
+    ) -> bool: ...
+
+
+class BudgetRepository(Protocol):
+    """Protocol for monthly category budgeting and progress tracking."""
+
+    async def get_budget(self, user_id: UUID, period: str) -> list[Budget]: ...
+    async def set_category_budget(
+        self,
+        user_id: UUID,
+        category_id: UUID,
+        period: str,
+        amount: Decimal,
+        rollover: bool = False,
+    ) -> Budget: ...
+    async def get_budget_progress(
+        self, user_id: UUID, period: str
+    ) -> list[CategoryBudgetProgress]: ...
+
+
+class DashboardRepository(Protocol):
+    """Protocol for high-level dashboard summaries and metric cards."""
+
+    async def get_summary(self, user_id: UUID) -> DashboardSummary: ...
+
+
+class DataProvider(Protocol):
+    """Central unified data provider interface.
+
+    Allows clean swapping between DemoDataProvider and DatabaseDataProvider.
+    """
+
+    accounts: AccountRepository
+    transactions: TransactionRepository
+    categories: CategoryRepository
+    rules: RuleRepository
+    bills: BillRepository
+    budgets: BudgetRepository
+    dashboard: DashboardRepository

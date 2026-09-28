@@ -1,0 +1,282 @@
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+def _utc_now() -> datetime:
+    """Return current timezone-aware UTC datetime."""
+    return datetime.now(UTC)
+
+
+class BaseDomainModel(BaseModel):
+    """Base domain model with strict configuration."""
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        validate_assignment=True,
+        populate_by_name=True,
+    )
+
+
+# --- Accounts ---
+
+
+class AccountType(StrEnum):
+    CHECKING = "checking"
+    SAVINGS = "savings"
+    CREDIT_CARD = "credit_card"
+    CASH = "cash"
+    INVESTMENT = "investment"
+    LOAN = "loan"
+
+
+class Account(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    connection_id: UUID | None = None
+    name: str
+    account_type: AccountType
+    currency: str = "USD"
+    current_balance: Decimal = Field(default=Decimal("0.0000"))
+    available_balance: Decimal | None = None
+    mask: str | None = None
+    is_active: bool = True
+    include_in_net_worth: bool = True
+    external_id: str | None = None
+    last_reconciled_at: datetime | None = None
+    last_reconciled_balance: Decimal | None = None
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+# --- Categories ---
+
+
+class CategoryGroup(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    name: str
+    sort_order: int = 0
+    created_at: datetime = Field(default_factory=_utc_now)
+
+
+class Category(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    group_id: UUID | None = None
+    name: str
+    icon: str = "tag"  # Lucide icon identifier
+    color: str = "#64748b"  # Hex color code
+    is_system: bool = False
+    is_hidden: bool = False
+    sort_order: int = 0
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+# --- Transactions ---
+
+
+class TransactionType(StrEnum):
+    DEBIT = "debit"
+    CREDIT = "credit"
+
+
+class TransactionSource(StrEnum):
+    MANUAL = "manual"
+    SYNC = "sync"
+    CSV = "csv"
+    DEMO = "demo"
+
+
+class TransactionSplit(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    transaction_id: UUID
+    category_id: UUID | None = None
+    amount: Decimal
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=_utc_now)
+
+
+class Transaction(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    account_id: UUID
+    category_id: UUID | None = None
+    date: date
+    amount: Decimal  # Negative for debits/expenses, positive for credits/income
+    type: TransactionType
+    original_description: str
+    clean_description: str
+    merchant_name: str | None = None
+    notes: str | None = None
+    is_pending: bool = False
+    is_transfer: bool = False
+    matched_transfer_id: UUID | None = None
+    is_ignored: bool = False
+    source: TransactionSource = TransactionSource.MANUAL
+    external_id: str | None = None
+    fingerprint: str | None = None
+    splits: list[TransactionSplit] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+# --- Rules ---
+
+
+class RuleCondition(BaseDomainModel):
+    # Supported fields: description, original_description, merchant, amount, account_id, date, type
+    field: str
+    # Supported ops: contains, not_contains, starts_with, ends_with, equals, not_equals, regex,
+    # gt, gte, lt, lte
+    op: str
+    value: Any
+
+
+class RuleAction(BaseDomainModel):
+    op: str  # 'set_category', 'set_description', 'set_payee', 'append_notes', 'ignore'
+    value: str | None = None
+
+
+class Rule(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    name: str
+    priority: int = 0
+    is_active: bool = True
+    conditions_op: Literal["and", "or"] = "and"
+    conditions: list[RuleCondition | dict[str, Any]] = Field(default_factory=list)
+    actions: list[RuleAction] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+# --- Bills & Recurring ---
+
+
+class BillFrequency(StrEnum):
+    WEEKLY = "weekly"
+    BIWEEKLY = "biweekly"
+    SEMI_MONTHLY = "semi_monthly"
+    MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+    ANNUAL = "annual"
+
+
+class BillStatus(StrEnum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    ARCHIVED = "archived"
+
+
+class BillOccurrenceStatus(StrEnum):
+    UPCOMING = "upcoming"
+    PAID = "paid"
+    MISSED = "missed"
+    DISMISSED = "dismissed"
+
+
+class Bill(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    account_id: UUID | None = None
+    category_id: UUID | None = None
+    name: str
+    merchant_name: str
+    expected_amount: Decimal
+    is_variable_amount: bool = False
+    frequency: BillFrequency = BillFrequency.MONTHLY
+    due_day: int | None = None  # 1-31 for monthly bills
+    next_due_date: date
+    status: BillStatus = BillStatus.ACTIVE
+    detected_automatically: bool = False
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+class BillOccurrence(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    bill_id: UUID
+    due_date: date
+    expected_amount: Decimal
+    status: BillOccurrenceStatus = BillOccurrenceStatus.UPCOMING
+    matched_transaction_id: UUID | None = None
+    paid_at: datetime | None = None
+    paid_amount: Decimal | None = None
+    created_at: datetime = Field(default_factory=_utc_now)
+
+
+class CandidateStatus(StrEnum):
+    PENDING_REVIEW = "pending_review"
+    ACCEPTED = "accepted"
+    DISMISSED = "dismissed"
+    IGNORED = "ignored"
+
+
+class BillDetectionCandidate(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    merchant_name: str
+    normalized_merchant: str
+    detected_frequency: BillFrequency
+    average_amount: Decimal
+    last_amount: Decimal
+    is_variable: bool = False
+    confidence_score: Decimal  # e.g. 95.00
+    evidence_transaction_ids: list[UUID] = Field(default_factory=list)
+    status: CandidateStatus = CandidateStatus.PENDING_REVIEW
+    suggested_category_id: UUID | None = None
+    suggested_account_id: UUID | None = None
+    next_estimated_date: date
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+# --- Budgets ---
+
+
+class Budget(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    category_id: UUID
+    period: str  # Format 'YYYY-MM'
+    budgeted_amount: Decimal = Field(default=Decimal("0.0000"))
+    enable_rollover: bool = False
+    rollover_balance: Decimal = Field(default=Decimal("0.0000"))
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+class CategoryBudgetProgress(BaseDomainModel):
+    category_id: UUID
+    category_name: str
+    category_icon: str
+    category_color: str
+    budgeted: Decimal
+    spent: Decimal
+    remaining: Decimal
+    pct_used: Decimal  # e.g. 71.0
+
+
+# --- Dashboard Summary ---
+
+
+class DashboardSummary(BaseDomainModel):
+    total_net_worth: Decimal
+    monthly_net_worth_delta: Decimal
+    monthly_net_worth_delta_pct: Decimal
+    monthly_income: Decimal
+    monthly_income_delta_pct: Decimal
+    monthly_expenses: Decimal
+    monthly_expenses_delta_pct: Decimal
+    available_funds: Decimal
+    budget_total_budgeted: Decimal
+    budget_total_spent: Decimal
+    budget_pct_used: Decimal
+    upcoming_bills_count: int
+    upcoming_bills_total: Decimal

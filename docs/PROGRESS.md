@@ -33,9 +33,25 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P0-04`: Presented plan to user and obtained explicit approval to proceed with Phase 1.
 
 ### Phase 1: Repository Foundation, Design System, Data Contracts & Environment
-- **Status**: [IN PROGRESS]
-- **Current Active Tasks**:
-  - `TASK-P1-01`: Project Structure & Dependency Management (`pyproject.toml`, FastAPI, Uvicorn, Jinja2, Pydantic v2).
+- **Status**: [x] Completed (2026-09-28)
+- **Completed Tasks**:
+  - `TASK-P1-01`: Initialized project packaging (`pyproject.toml`, `README.md`) with FastAPI, Uvicorn, Jinja2, Pydantic v2, SQLAlchemy 2.0, Alembic, httpx, and pytest. Configured `.venv` with Python 3.13.
+  - `TASK-P1-02`: Created self-contained CSS asset pipeline. Vendored HTMX 2.0.0, DaisyUI 4.x, and Tailwind CSS into `src/kash/web/static/` with custom `app.css` mobile-first styles.
+  - `TASK-P1-03`: Authored strict Pydantic v2 domain contracts in `src/kash/domain/models.py` with `Decimal` precision enforcement. Verified with 100% passing tests in `tests/test_schemas.py`.
+  - `TASK-P1-04`: Defined abstract repository protocols in `src/kash/domain/protocols.py` (`AccountRepository`, `TransactionRepository`, `CategoryRepository`, `RuleRepository`, `BillRepository`, `BudgetRepository`, `DashboardRepository`, and unified `DataProvider`). Verified with `mypy`.
+  - `TASK-P1-05`: Configured `docker-compose.yml`, multi-stage `Dockerfile`, and FastAPI application in `src/kash/main.py` with `/healthz` and `/readyz` health endpoints verified in `tests/test_main.py`.
+
+### Phase 2: Responsive UI Shell & Functional Screens with Centralized Demo Data
+- **Status**: [READY TO START]
+- **Upcoming Tasks**:
+  - `TASK-P2-01`: Centralized Demo Data Provider Implementation (`DemoDataProvider` with realistic, mathematically consistent balances and transactions).
+  - `TASK-P2-02`: Responsive Application Layout Shell (mobile bottom navigation bar and desktop sidebar navigation).
+  - `TASK-P2-03`: Dashboard Screen Implementation.
+  - `TASK-P2-04`: Accounts Screen Implementation.
+  - `TASK-P2-05`: Transactions Screen Implementation.
+  - `TASK-P2-06`: Bills Screen Implementation (with upcoming countdowns and detection banner).
+  - `TASK-P2-07`: Budget Screen Implementation (donut gauge and category bars).
+  - `TASK-P2-08`: More Screen & Secondary Navigation.
 
 ---
 
