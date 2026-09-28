@@ -64,12 +64,23 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P3-05`: Verified with 46/46 passing unit and integration tests (`tests/test_ledger.py`, `tests/test_db_models.py`, `tests/test_database_provider.py`, `tests/test_migrations.py`) and 100% compliant `ruff` checks.
 
 ### Phase 4: Categorization & Rules Engine
+- **Status**: [x] Completed (2026-09-28)
+- **Completed Tasks**:
+  - `TASK-P4-01`: ReDoS-safe rule matching engine in `src/kash/services/rules/engine.py` with Unicode diacritics removal (`strip_accents`), case-insensitivity (`normalize_text`), empty regex matching rejection, and length guards.
+  - `TASK-P4-02`: Multi-field condition evaluation (`description`, `original_description`, `merchant`, `amount`, `type`, `date`, `status`) and rich operators (`contains`, `not_contains`, `starts_with`, `ends_with`, `equals`, `not_equals`, `regex`, `gt`, `gte`, `lt`, `lte`). Supports root and nested condition groups with mixed AND / OR boolean logic.
+  - `TASK-P4-03`: Rule actions processor with priority conflict resolution (`set_category` with collision protection and hidden category exclusion, `set_description` preserving raw text, `set_merchant`, `append_notes` with tag deduplication, and `ignore`).
+  - `TASK-P4-04`: Rule preview engine in `src/kash/services/rules/preview.py` computing matched count, changed count, and before/after transaction state diffs.
+  - `TASK-P4-05`: Universal default rules catalog and category presets in `src/kash/services/rules/default_rules.py` for streaming, rideshare, groceries, coffee, shopping, and salary.
+  - `TASK-P4-06`: Interactive web UI in `src/kash/web/templates/pages/rules.html` with dynamic rule builder modal, live debounced HTMX test preview (`components/rule_preview.html`), status toggle, delete, and "Run All Rules" button. Category management in `pages/categories.html` with add category modal and hide/unhide toggles.
+  - `TASK-P4-07`: Verified with 60/60 passing tests (`tests/test_rule_engine.py`, `tests/test_rules_ui.py`) and 100% compliant `ruff` checks.
+
+### Phase 5: Automatic Bill Detection & Heuristic Recurrence Engine
 - **Status**: [READY TO START]
 - **Upcoming Tasks**:
-  - `TASK-P4-01`: ReDoS-safe rule matching engine.
-  - `TASK-P4-02`: Rule condition evaluator (`contains`, `regex`, `gt`, `lt`, etc.).
-  - `TASK-P4-03`: Rule actions processor (`set_category`, `set_description`, `ignore`).
-  - `TASK-P4-04`: Interactive rule builder and test preview UI.
+  - `TASK-P5-01`: Heuristic clustering engine (merchant normalization, cadence detection, date interval variance).
+  - `TASK-P5-02`: Confidence scoring algorithm (cadence, amount consistency, count).
+  - `TASK-P5-03`: Bill dismissal persistence and candidate state transitions.
+  - `TASK-P5-04`: Interactive candidate review workflow and auto-generation of upcoming occurrences.
 
 ---
 
