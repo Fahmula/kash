@@ -69,9 +69,90 @@ async def dashboard(
     templates = get_templates(request)
     user_id = DEMO_USER_ID
 
+    today = date.today()
+    start_month = today.replace(day=1)
+    if today.month == 12:
+        next_m = today.replace(year=today.year + 1, month=1, day=1)
+    else:
+        next_m = today.replace(month=today.month + 1, day=1)
+    end_month = next_m - timedelta(days=1)
+    date_range_label = f"{start_month.strftime('%b %d, %Y')} - {end_month.strftime('%b %d, %Y')}"
+
     summary = await provider.dashboard.get_summary(user_id)
     recent_txs = await provider.transactions.list_transactions(user_id, limit=5)
     upcoming_bills = await provider.bills.list_upcoming_occurrences(user_id, days_ahead=7)
+
+    # Current month category spending breakdown for dashboard donut chart
+    current_month_str = today.strftime("%Y-%m")
+    all_tx = await provider.transactions.list_transactions(user_id, limit=1000)
+    all_cats = await provider.categories.list_categories(user_id)
+    cat_map = {c.id: c for c in all_cats}
+    all_accs = await provider.accounts.list_accounts(user_id)
+    active_acc_ids = {
+        a.id for a in all_accs if a.is_active and a.account_type != AccountType.INVESTMENT
+    }
+
+    spending_by_cat: dict[str, dict[str, Any]] = {}
+    for t in all_tx:
+        if (
+            t.amount < 0
+            and not t.is_transfer
+            and not t.is_ignored
+            and t.account_id in active_acc_ids
+            and t.date.strftime("%Y-%m") == current_month_str
+        ):
+            c = cat_map.get(t.category_id)
+            c_name = c.name if c else "Uncategorized"
+            c_color = c.color if c else "#94a3b8"
+            if c_name not in spending_by_cat:
+                spending_by_cat[c_name] = {
+                    "name": c_name,
+                    "color": c_color,
+                    "total": Decimal("0.00"),
+                }
+            spending_by_cat[c_name]["total"] += abs(t.amount)
+
+    total_cat_spending = sum((d["total"] for d in spending_by_cat.values()), Decimal("0.00"))
+    dashboard_categories: list[dict[str, Any]] = []
+
+    accum_offset = Decimal("0.0")
+    circumference = Decimal("238.76")
+
+    if total_cat_spending > 0:
+        top_cats = sorted(spending_by_cat.values(), key=lambda x: x["total"], reverse=True)[:6]
+        for d in top_cats:
+            pct = int((d["total"] / total_cat_spending * 100).quantize(Decimal("1")))
+            stroke_len = (Decimal(pct) / Decimal("100") * circumference).quantize(Decimal("0.1"))
+            dashboard_categories.append(
+                {
+                    **d,
+                    "pct": pct,
+                    "stroke_len": float(stroke_len),
+                    "stroke_offset": float(accum_offset),
+                }
+            )
+            accum_offset -= stroke_len
+    else:
+        default_slices = [
+            {"name": "Housing", "color": "#059669", "pct": 40},
+            {"name": "Food & Dining", "color": "#f59e0b", "pct": 14},
+            {"name": "Transportation", "color": "#0d9488", "pct": 10},
+            {"name": "Entertainment", "color": "#e11d48", "pct": 8},
+            {"name": "Shopping", "color": "#9333ea", "pct": 6},
+            {"name": "Other", "color": "#3b82f6", "pct": 22},
+        ]
+        for s in default_slices:
+            stroke_len = (Decimal(s["pct"]) / Decimal("100") * circumference).quantize(
+                Decimal("0.1")
+            )
+            dashboard_categories.append(
+                {
+                    **s,
+                    "stroke_len": float(stroke_len),
+                    "stroke_offset": float(accum_offset),
+                }
+            )
+            accum_offset -= stroke_len
 
     return templates.TemplateResponse(
         request=request,
@@ -81,6 +162,8 @@ async def dashboard(
             "summary": summary,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
+            "date_range_label": date_range_label,
+            "dashboard_categories": dashboard_categories,
         },
     )
 
