@@ -55,12 +55,21 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P2-09`: Enhanced UI fidelity matching reference image: mobile monthly surplus badge (`+$1,262.68 Monthly Surplus`), dedicated Savings Goals screen (`/goals`, `Goal` domain model, progress tracking, creation modal), category budget setting modal (`/budget/set`), and live HTMX partial table updates. Verified with 25/25 passing tests in `tests/test_ui.py`.
 
 ### Phase 3: PostgreSQL Database, Migrations & Core Financial Logic
+- **Status**: [x] Completed (2026-09-28)
+- **Completed Tasks**:
+  - `TASK-P3-01`: SQLAlchemy 2.0 Async declarative models in `src/kash/db/models.py` matching `DATA_MODEL.md` (`User`, `UserSettings`, `BankConnection`, `Account`, `CategoryGroup`, `Category`, `Transaction`, `TransactionSplit`, `Rule`, `Bill`, `BillOccurrence`, `BillDetectionCandidate`, `BillDismissal`, `RecurringTransaction`, `Budget`, `Goal`). Implemented with cross-database UUID mapping (`sqlalchemy.Uuid`), cross-dialect JSON/JSONB, and strict `Numeric(18, 4)` / `Decimal` precision.
+  - `TASK-P3-02`: Async database session and engine management in `src/kash/db/session.py` with foreign key enforcement for SQLite and connection pooling for PostgreSQL. Alembic async migration pipeline (`alembic.ini`, `migrations/`, `c36adc0a21cb_0001_initial_schema.py`) verified with automated `upgrade head` and `downgrade base` tests.
+  - `TASK-P3-03`: Core Financial Logic and Double-Entry Ledger Engine in `src/kash/services/ledger.py` implementing exact decimal arithmetic, asset vs liability net worth rollup, cash flow analysis with transfer exclusion, running balances, split transaction validation, budget progress tracking, and heuristic transfer pair detection.
+  - `TASK-P3-04`: Comprehensive SQL repositories in `src/kash/db/repositories/` (`AccountRepository`, `TransactionRepository`, `CategoryRepository`, `RuleRepository`, `BillRepository`, `BudgetRepository`, `GoalRepository`, `DashboardRepository`) and unified `DatabaseDataProvider`. Wireup in `src/kash/web/router.py` when `data_provider == "database"`.
+  - `TASK-P3-05`: Verified with 46/46 passing unit and integration tests (`tests/test_ledger.py`, `tests/test_db_models.py`, `tests/test_database_provider.py`, `tests/test_migrations.py`) and 100% compliant `ruff` checks.
+
+### Phase 4: Categorization & Rules Engine
 - **Status**: [READY TO START]
 - **Upcoming Tasks**:
-  - `TASK-P3-01`: SQLAlchemy 2.0 Async Models (`src/kash/db/models.py`).
-  - `TASK-P3-02`: Alembic Database Migration Pipeline (`migrations/`).
-  - `TASK-P3-03`: SQLAlchemy Database Repositories (`DatabaseDataProvider`).
-  - `TASK-P3-04`: Core Financial Ledger & Calculation Engine.
+  - `TASK-P4-01`: ReDoS-safe rule matching engine.
+  - `TASK-P4-02`: Rule condition evaluator (`contains`, `regex`, `gt`, `lt`, etc.).
+  - `TASK-P4-03`: Rule actions processor (`set_category`, `set_description`, `ignore`).
+  - `TASK-P4-04`: Interactive rule builder and test preview UI.
 
 ---
 
