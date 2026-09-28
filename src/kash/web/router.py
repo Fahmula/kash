@@ -15,12 +15,17 @@ from kash.domain.models import (
     Bill,
     BillFrequency,
     CandidateStatus,
+    Category,
     Goal,
+    Rule,
+    RuleAction,
+    RuleCondition,
     Transaction,
     TransactionType,
 )
 from kash.domain.protocols import DataProvider
 from kash.services import DEMO_USER_ID, DemoDataProvider
+from kash.services.rules import preview_rule
 
 router = APIRouter()
 
@@ -403,7 +408,7 @@ async def categories(
     user_id = DEMO_USER_ID
 
     groups = await provider.categories.list_groups(user_id)
-    all_cats = await provider.categories.list_categories(user_id)
+    all_cats = await provider.categories.list_categories(user_id, include_hidden=True)
 
     return templates.TemplateResponse(
         request=request,
@@ -416,6 +421,43 @@ async def categories(
     )
 
 
+@router.post("/categories/new", response_class=HTMLResponse)
+async def create_category(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    group_id: Annotated[UUID, Form()],
+    icon: Annotated[str, Form()] = "tag",
+    color: Annotated[str, Form()] = "#64748b",
+) -> Response:
+    """Create a new category."""
+    user_id = DEMO_USER_ID
+    new_cat = Category(
+        id=uuid4(),
+        user_id=user_id,
+        group_id=group_id,
+        name=name.strip(),
+        icon=icon.strip() or "tag",
+        color=color.strip() or "#64748b",
+    )
+    await provider.categories.create_category(new_cat)
+    return RedirectResponse(url="/categories", status_code=303)
+
+
+@router.post("/categories/{cat_id}/hide", response_class=HTMLResponse)
+async def toggle_hide_category(
+    request: Request,
+    cat_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Toggle visibility (hidden/visible) of a category."""
+    cat = await provider.categories.get_category(cat_id)
+    if cat:
+        cat.is_hidden = not cat.is_hidden
+        await provider.categories.update_category(cat)
+    return RedirectResponse(url="/categories", status_code=303)
+
+
 @router.get("/rules", response_class=HTMLResponse)
 async def rules(
     request: Request,
@@ -426,6 +468,7 @@ async def rules(
     user_id = DEMO_USER_ID
 
     rules_list = await provider.rules.list_rules(user_id)
+    all_cats = await provider.categories.list_categories(user_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -433,8 +476,158 @@ async def rules(
         context={
             "active_page": "rules",
             "rules": rules_list,
+            "categories": all_cats,
         },
     )
+
+
+@router.post("/rules/preview", response_class=HTMLResponse)
+async def live_preview_rule(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> HTMLResponse:
+    """Live preview of rule matching and actions against existing transactions."""
+    templates = get_templates(request)
+    user_id = DEMO_USER_ID
+
+    form = await request.form()
+    conditions_op = str(form.get("conditions_op") or "and")
+    fields = form.getlist("field[]") or [str(form.get("field") or "description")]
+    ops = form.getlist("op[]") or [str(form.get("op") or "contains")]
+    vals = form.getlist("val[]") or [str(form.get("val") or "")]
+
+    conditions = []
+    for f, o, v in zip(fields, ops, vals, strict=False):
+        if str(v).strip():
+            conditions.append({"field": f, "op": o, "value": v})
+
+    action_ops = form.getlist("action_op[]") or [str(form.get("action_op") or "set_category")]
+    action_vals = form.getlist("action_val[]") or [str(form.get("action_val") or "")]
+
+    actions = []
+    for ao, av in zip(action_ops, action_vals, strict=False):
+        if str(av).strip():
+            actions.append({"op": ao, "value": av})
+
+    transactions = await provider.transactions.list_transactions(user_id, limit=200)
+    all_categories = await provider.categories.list_categories(user_id)
+
+    res = preview_rule(
+        transactions=transactions,
+        categories=all_categories,
+        conditions_op=conditions_op,
+        conditions=conditions,
+        actions=actions,
+        is_active=True,
+        apply_to_existing=True,
+        overwrite_existing_categories=bool(form.get("overwrite_existing")),
+        limit=20,
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="components/rule_preview.html",
+        context={"result": res},
+    )
+
+
+@router.post("/rules/new", response_class=HTMLResponse)
+async def create_rule(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Create a new categorization rule and optionally apply to existing ledger."""
+    user_id = DEMO_USER_ID
+    form = await request.form()
+
+    name = str(form.get("name") or "New Rule").strip()
+    priority = int(form.get("priority") or 10)
+    conditions_op = str(form.get("conditions_op") or "and")
+
+    fields = form.getlist("field[]") or [str(form.get("field") or "description")]
+    ops = form.getlist("op[]") or [str(form.get("op") or "contains")]
+    vals = form.getlist("val[]") or [str(form.get("val") or "")]
+
+    conditions = []
+    for f, o, v in zip(fields, ops, vals, strict=False):
+        if str(v).strip():
+            conditions.append(RuleCondition(field=f, op=o, value=v))
+
+    action_ops = form.getlist("action_op[]") or [str(form.get("action_op") or "set_category")]
+    action_vals = form.getlist("action_val[]") or [str(form.get("action_val") or "")]
+
+    actions = []
+    for ao, av in zip(action_ops, action_vals, strict=False):
+        if str(av).strip():
+            actions.append(RuleAction(op=ao, value=av))
+
+    if not conditions:
+        return RedirectResponse(url="/rules", status_code=303)
+
+    new_rule = Rule(
+        id=uuid4(),
+        user_id=user_id,
+        name=name,
+        priority=priority,
+        is_active=True,
+        conditions_op=conditions_op if conditions_op in ("and", "or") else "and",
+        conditions=conditions,
+        actions=actions,
+    )
+    await provider.rules.create_rule(new_rule)
+
+    if form.get("apply_to_existing"):
+        await provider.rules.apply_all_rules(user_id)
+
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/{rule_id}/toggle", response_class=HTMLResponse)
+async def toggle_rule_status(
+    request: Request,
+    rule_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Toggle rule between active and paused status."""
+    rule = await provider.rules.get_rule(rule_id)
+    if rule:
+        rule.is_active = not rule.is_active
+        await provider.rules.update_rule(rule)
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/{rule_id}/delete", response_class=HTMLResponse)
+async def delete_rule(
+    request: Request,
+    rule_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Delete a categorization rule."""
+    await provider.rules.delete_rule(rule_id)
+    if request.headers.get("hx-request"):
+        return Response(content="", status_code=200)
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/apply-all", response_class=HTMLResponse)
+async def run_all_rules(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Manually trigger application of all active rules across existing transactions."""
+    user_id = DEMO_USER_ID
+    changed = await provider.rules.apply_all_rules(user_id)
+    if request.headers.get("hx-request"):
+        alert_html = (
+            '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 '
+            "text-xs py-2 px-3 border border-emerald-500/20 rounded-xl flex items-center "
+            'justify-between">'
+            f"<span>Successfully evaluated rules: <strong>{changed}</strong> "
+            "transactions updated!</span>"
+            "</div>"
+        )
+        return HTMLResponse(alert_html)
+    return RedirectResponse(url="/rules", status_code=303)
 
 
 @router.get("/reports", response_class=HTMLResponse)

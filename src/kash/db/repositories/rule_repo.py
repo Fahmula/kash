@@ -73,3 +73,73 @@ class SqlRuleRepository:
             result = await session.execute(stmt)
             await session.commit()
             return bool(result.rowcount and result.rowcount > 0)
+
+    async def apply_all_rules(self, user_id: UUID) -> int:
+        """Apply all active rules across the user's transaction ledger.
+
+        Returns the number of transactions that were modified.
+        """
+        from kash.db.models import CategoryModel, TransactionModel
+        from kash.db.repositories.mappers import transaction_to_domain
+        from kash.services.rules.engine import apply_rules_to_transaction
+
+        async with self._session_factory() as session:
+            # 1. Fetch active rules ordered by priority ASC, id ASC
+            rule_stmt = (
+                select(RuleModel)
+                .where(RuleModel.user_id == user_id, RuleModel.is_active.is_(True))
+                .order_by(RuleModel.priority.asc(), RuleModel.id.asc())
+            )
+            rules_res = await session.execute(rule_stmt)
+            rules = [rule_to_domain(r) for r in rules_res.scalars().all()]
+            if not rules:
+                return 0
+
+            # 2. Fetch hidden categories
+            hidden_stmt = select(CategoryModel.id).where(
+                CategoryModel.user_id == user_id, CategoryModel.is_hidden.is_(True)
+            )
+            hidden_res = await session.execute(hidden_stmt)
+            hidden_cat_ids = set(hidden_res.scalars().all())
+
+            # 3. Fetch all user transactions
+            tx_stmt = select(TransactionModel).where(TransactionModel.user_id == user_id)
+            tx_res = await session.execute(tx_stmt)
+            tx_models = tx_res.scalars().all()
+
+            changed_count = 0
+            for tx_m in tx_models:
+                tx_domain = transaction_to_domain(tx_m)
+                before = (
+                    tx_domain.category_id,
+                    tx_domain.clean_description,
+                    tx_domain.merchant_name,
+                    tx_domain.notes,
+                    tx_domain.is_ignored,
+                )
+
+                apply_rules_to_transaction(
+                    rules,
+                    tx_domain,
+                    hidden_category_ids=hidden_cat_ids,
+                )
+
+                after = (
+                    tx_domain.category_id,
+                    tx_domain.clean_description,
+                    tx_domain.merchant_name,
+                    tx_domain.notes,
+                    tx_domain.is_ignored,
+                )
+
+                if before != after:
+                    tx_m.category_id = tx_domain.category_id
+                    tx_m.clean_description = tx_domain.clean_description
+                    tx_m.merchant_name = tx_domain.merchant_name
+                    tx_m.notes = tx_domain.notes
+                    tx_m.is_ignored = tx_domain.is_ignored
+                    changed_count += 1
+
+            if changed_count > 0:
+                await session.commit()
+            return changed_count

@@ -4,38 +4,62 @@
 {% block header_title %}Categories{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-4xl mx-auto">
+<div class="space-y-6 max-w-5xl mx-auto">
 
+  <!-- Header Banner -->
   <div class="flex items-center justify-between">
     <div>
-      <h2 class="text-2xl font-bold tracking-tight">Categories</h2>
-      <p class="text-sm text-base-content/60">Organize and classify your spending hierarchy</p>
+      <h2 class="text-2xl font-bold tracking-tight text-base-content">Categories</h2>
+      <p class="text-sm text-base-content/60">Organize and classify your spending and income envelopes</p>
     </div>
-    <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
+    <button
+      onclick="document.getElementById('new_category_modal').showModal()"
+      class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2 shadow-sm"
+    >
       {{ icon("plus", "w-4 h-4") }}
       <span>Add Category</span>
     </button>
   </div>
 
   <!-- Groups & Categories List -->
-  <div class="space-y-4">
+  <div class="space-y-5">
     {% for group in groups %}
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5">
-      <div class="flex items-center justify-between mb-3 pb-2 border-b border-base-200">
+      <div class="flex items-center justify-between mb-4 pb-2 border-b border-base-200">
         <h3 class="font-bold text-base text-base-content">{{ group.name }}</h3>
-        <span class="text-xs text-base-content/50 font-medium">Group</span>
+        <span class="text-xs text-base-content/50 font-medium">Category Group</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
         {% for cat in categories if cat.group_id == group.id %}
-        <div class="p-3 bg-base-200/50 rounded-xl flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white" style="background-color: {{ cat.color }};">
+        <div class="p-3.5 bg-base-200/50 hover:bg-base-200/80 transition-colors border border-base-300/40 rounded-2xl flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm" style="background-color: {{ cat.color }};">
               {{ icon(cat.icon, "w-4 h-4") }}
             </div>
-            <span class="text-sm font-semibold text-base-content">{{ cat.name }}</span>
+            <div class="min-w-0">
+              <span class="text-sm font-semibold text-base-content block truncate {% if cat.is_hidden %}line-through text-base-content/40{% endif %}">
+                {{ cat.name }}
+              </span>
+              {% if cat.is_hidden %}
+                <span class="text-[10px] text-amber-600 font-medium block">Hidden from pickers</span>
+              {% endif %}
+            </div>
           </div>
-          <span class="badge badge-xs badge-ghost text-[10px]">Active</span>
+
+          <form action="/categories/{{ cat.id }}/hide" method="POST" class="shrink-0">
+            <button
+              type="submit"
+              class="btn btn-xs btn-ghost text-base-content/50 hover:text-base-content"
+              title="{% if cat.is_hidden %}Unhide category{% else %}Hide category{% endif %}"
+            >
+              {% if cat.is_hidden %}
+                {{ icon("eye", "w-3.5 h-3.5 text-amber-600") }}
+              {% else %}
+                {{ icon("eye-off", "w-3.5 h-3.5") }}
+              {% endif %}
+            </button>
+          </form>
         </div>
         {% endfor %}
       </div>
@@ -44,4 +68,92 @@
   </div>
 
 </div>
+
+<!-- Add Category Modal -->
+<dialog id="new_category_modal" class="modal modal-bottom sm:modal-middle">
+  <div class="modal-box bg-base-100 max-w-md p-6 rounded-3xl border border-base-300 shadow-2xl">
+    <div class="flex items-center justify-between pb-4 border-b border-base-200">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
+          {{ icon("tag", "w-5 h-5") }}
+        </div>
+        <div>
+          <h3 class="font-bold text-lg text-base-content">Add New Category</h3>
+          <p class="text-xs text-base-content/60">Create a classification for transactions</p>
+        </div>
+      </div>
+      <form method="dialog">
+        <button class="btn btn-sm btn-circle btn-ghost">✕</button>
+      </form>
+    </div>
+
+    <form action="/categories/new" method="POST" class="space-y-4 pt-4">
+      <div class="form-control">
+        <label class="label py-1"><span class="label-text text-xs font-semibold">Category Name</span></label>
+        <input
+          type="text"
+          name="name"
+          required
+          placeholder="e.g. Pet Care, Gaming, Coffee"
+          class="input input-bordered input-sm rounded-xl"
+        />
+      </div>
+
+      <div class="form-control">
+        <label class="label py-1"><span class="label-text text-xs font-semibold">Category Group</span></label>
+        <select name="group_id" required class="select select-bordered select-sm rounded-xl">
+          {% for group in groups %}
+          <option value="{{ group.id }}">{{ group.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="form-control">
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Icon</span></label>
+          <select name="icon" class="select select-bordered select-sm rounded-xl">
+            <option value="tag" selected>Tag</option>
+            <option value="shopping-cart">Cart</option>
+            <option value="shopping-bag">Bag</option>
+            <option value="utensils">Food & Dining</option>
+            <option value="home">Home</option>
+            <option value="car">Transport</option>
+            <option value="zap">Utilities</option>
+            <option value="heart">Health</option>
+            <option value="film">Entertainment</option>
+            <option value="credit-card">Subscriptions</option>
+            <option value="dollar-sign">Income</option>
+            <option value="arrow-left-right">Transfer</option>
+          </select>
+        </div>
+
+        <div class="form-control">
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Color</span></label>
+          <select name="color" class="select select-bordered select-sm rounded-xl font-mono text-xs">
+            <option value="#10b981" selected>Emerald (#10b981)</option>
+            <option value="#3b82f6">Blue (#3b82f6)</option>
+            <option value="#f59e0b">Amber (#f59e0b)</option>
+            <option value="#f97316">Orange (#f97316)</option>
+            <option value="#ef4444">Rose (#ef4444)</option>
+            <option value="#8b5cf6">Purple (#8b5cf6)</option>
+            <option value="#06b6d4">Cyan (#06b6d4)</option>
+            <option value="#64748b">Slate (#64748b)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-action pt-2 border-t border-base-200">
+        <form method="dialog">
+          <button class="btn btn-sm btn-ghost">Cancel</button>
+        </form>
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none px-6"
+        >
+          Create Category
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
 {% endblock %}

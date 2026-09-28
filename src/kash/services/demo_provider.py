@@ -156,11 +156,12 @@ class DemoCategoryRepository:
 class DemoRuleRepository:
     """In-memory rule repository."""
 
-    def __init__(self, rules: list[Rule]) -> None:
+    def __init__(self, rules: list[Rule], tx_dict: dict[UUID, Transaction] | None = None) -> None:
         self._rules = {r.id: r for r in rules}
+        self._tx_dict = tx_dict or {}
 
     async def list_rules(self, user_id: UUID) -> list[Rule]:
-        rules = [r for r in self._rules.values() if r.user_id == user_id and r.is_active]
+        rules = [r for r in self._rules.values() if r.user_id == user_id]
         return sorted(rules, key=lambda r: r.priority)
 
     async def get_rule(self, rule_id: UUID) -> Rule | None:
@@ -176,6 +177,39 @@ class DemoRuleRepository:
 
     async def delete_rule(self, rule_id: UUID) -> bool:
         return self._rules.pop(rule_id, None) is not None
+
+    async def apply_all_rules(self, user_id: UUID) -> int:
+        from kash.services.rules.engine import apply_rules_to_transaction
+
+        active_rules = sorted(
+            [r for r in self._rules.values() if r.user_id == user_id and r.is_active],
+            key=lambda r: (r.priority, r.id),
+        )
+        if not active_rules:
+            return 0
+
+        changed = 0
+        for tx in self._tx_dict.values():
+            if tx.user_id != user_id:
+                continue
+            before = (
+                tx.category_id,
+                tx.clean_description,
+                tx.merchant_name,
+                tx.notes,
+                tx.is_ignored,
+            )
+            apply_rules_to_transaction(active_rules, tx)
+            after = (
+                tx.category_id,
+                tx.clean_description,
+                tx.merchant_name,
+                tx.notes,
+                tx.is_ignored,
+            )
+            if before != after:
+                changed += 1
+        return changed
 
 
 class DemoBillRepository:
@@ -959,7 +993,7 @@ class DemoDataProvider:
         self.accounts = DemoAccountRepository(all_accounts)
         self.transactions = DemoTransactionRepository(all_tx)
         self.categories = DemoCategoryRepository(all_groups, all_categories)
-        self.rules = DemoRuleRepository(all_rules)
+        self.rules = DemoRuleRepository(all_rules, self.transactions._transactions)
         self.bills = DemoBillRepository(all_bills, all_occurrences, all_candidates)
         self.budgets = DemoBudgetRepository(budgets, budget_progress)
         self.goals = DemoGoalRepository(demo_goals)

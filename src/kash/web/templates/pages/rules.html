@@ -4,50 +4,261 @@
 {% block header_title %}Rules{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-4xl mx-auto">
+<div class="space-y-6 max-w-5xl mx-auto">
 
-  <div class="flex items-center justify-between">
+  <!-- Header Banner -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h2 class="text-2xl font-bold tracking-tight">Transaction Rules</h2>
-      <p class="text-sm text-base-content/60">Automate categorization and normalize merchant names</p>
+      <h2 class="text-2xl font-bold tracking-tight text-base-content">Transaction Rules</h2>
+      <p class="text-sm text-base-content/60">Automate transaction categorization, clean merchant descriptions, and apply tags</p>
     </div>
-    <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
-      {{ icon("plus", "w-4 h-4") }}
-      <span>Create Rule</span>
-    </button>
+    <div class="flex items-center gap-2 self-start sm:self-auto">
+      <button
+        hx-post="/rules/apply-all"
+        hx-target="#rule-alert-container"
+        hx-indicator="#apply-spinner"
+        class="btn btn-sm btn-outline border-base-300 hover:bg-base-200 text-base-content gap-2"
+      >
+        <span id="apply-spinner" class="loading loading-spinner loading-xs htmx-indicator"></span>
+        {{ icon("refresh-cw", "w-4 h-4") }}
+        <span>Run All Rules</span>
+      </button>
+
+      <button
+        onclick="document.getElementById('new_rule_modal').showModal()"
+        class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2 shadow-sm"
+      >
+        {{ icon("plus", "w-4 h-4") }}
+        <span>New Rule</span>
+      </button>
+    </div>
   </div>
 
-  <!-- Rules List -->
+  <!-- Notification Alert Container -->
+  <div id="rule-alert-container"></div>
+
+  <!-- Rules List Card -->
   <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
+    {% if rules|length == 0 %}
+    <div class="p-12 text-center space-y-3">
+      <div class="w-12 h-12 rounded-full bg-base-200 mx-auto flex items-center justify-center text-base-content/40">
+        {{ icon("filter", "w-6 h-6") }}
+      </div>
+      <h3 class="font-bold text-base text-base-content">No rules defined yet</h3>
+      <p class="text-sm text-base-content/60 max-w-sm mx-auto">Create rules to automatically categorize paychecks, subscriptions, and regular expenses.</p>
+      <button onclick="document.getElementById('new_rule_modal').showModal()" class="btn btn-sm btn-primary bg-emerald-600 text-white border-none">
+        Create Your First Rule
+      </button>
+    </div>
+    {% else %}
     {% for rule in rules %}
-    <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div class="space-y-1">
+    <div class="rule-row p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-base-200/30">
+      <div class="space-y-1.5 flex-1 min-w-0">
         <div class="flex items-center gap-2">
-          <span class="badge badge-sm badge-neutral font-mono text-xs">Priority {{ rule.priority }}</span>
-          <h4 class="font-bold text-sm text-base-content">{{ rule.name }}</h4>
+          <span class="badge badge-sm badge-neutral font-mono text-[11px] px-2 py-0.5">Priority {{ rule.priority }}</span>
+          <h4 class="font-bold text-sm text-base-content truncate">{{ rule.name }}</h4>
+          {% if rule.is_active %}
+            <span class="badge badge-xs badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">Active</span>
+          {% else %}
+            <span class="badge badge-xs badge-ghost text-base-content/40 border-none font-medium">Paused</span>
+          {% endif %}
         </div>
-        <div class="text-xs text-base-content/60 flex flex-wrap gap-2 pt-1">
+
+        <div class="text-xs text-base-content/70 flex flex-wrap items-center gap-1.5 pt-1">
+          <span class="text-base-content/40 font-mono text-[11px]">{{ rule.conditions_op|upper }}</span>
           {% for cond in rule.conditions %}
-          <span class="bg-base-200 px-2 py-0.5 rounded font-mono">
-            if {{ cond.field }} {{ cond.op }} "{{ cond.value }}"
+          <span class="bg-base-200/80 border border-base-300/50 px-2 py-0.5 rounded-md font-mono text-[11px]">
+            {{ cond.field }} <strong>{{ cond.op }}</strong> "{{ cond.value }}"
           </span>
           {% endfor %}
-          <span class="text-base-content/40">➔</span>
+          <span class="text-base-content/40 mx-1">➔</span>
           {% for action in rule.actions %}
-          <span class="bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded font-mono">
+          <span class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 px-2 py-0.5 rounded-md font-mono text-[11px] font-medium">
             {{ action.op }}: {{ action.value }}
           </span>
           {% endfor %}
         </div>
       </div>
 
-      <div class="flex items-center gap-2 self-end sm:self-auto">
-        <span class="badge badge-sm badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">Active</span>
-        <button class="btn btn-xs btn-ghost text-base-content/60">Edit</button>
+      <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+        <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
+          <button type="submit" class="btn btn-xs {% if rule.is_active %}btn-outline border-base-300 text-base-content/70{% else %}btn-success bg-emerald-600 text-white border-none{% endif %}">
+            {% if rule.is_active %}Pause{% else %}Activate{% endif %}
+          </button>
+        </form>
+
+        <button
+          hx-post="/rules/{{ rule.id }}/delete"
+          hx-target="closest .rule-row"
+          hx-swap="outerHTML"
+          hx-confirm="Are you sure you want to delete this rule?"
+          class="btn btn-xs btn-ghost text-rose-500 hover:bg-rose-500/10"
+          title="Delete rule"
+        >
+          {{ icon("trash-2", "w-3.5 h-3.5") }}
+        </button>
       </div>
     </div>
     {% endfor %}
+    {% endif %}
   </div>
 
 </div>
+
+<!-- Interactive Create Rule Modal -->
+<dialog id="new_rule_modal" class="modal modal-bottom sm:modal-middle">
+  <div class="modal-box bg-base-100 max-w-2xl p-6 rounded-3xl border border-base-300 shadow-2xl">
+    <div class="flex items-center justify-between pb-4 border-b border-base-200">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
+          {{ icon("sliders", "w-5 h-5") }}
+        </div>
+        <div>
+          <h3 class="font-bold text-lg text-base-content">Create Categorization Rule</h3>
+          <p class="text-xs text-base-content/60">Define conditions and actions to evaluate automatically</p>
+        </div>
+      </div>
+      <form method="dialog">
+        <button class="btn btn-sm btn-circle btn-ghost">✕</button>
+      </form>
+    </div>
+
+    <form
+      id="rule-builder-form"
+      action="/rules/new"
+      method="POST"
+      class="space-y-5 pt-4"
+      hx-post="/rules/preview"
+      hx-trigger="input from:input delay:300ms, change from:select"
+      hx-target="#preview-container"
+    >
+      <!-- Rule Name & Priority -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2 form-control">
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Rule Name</span></label>
+          <input
+            type="text"
+            name="name"
+            required
+            placeholder="e.g. Netflix Streaming"
+            class="input input-bordered input-sm rounded-xl"
+          />
+        </div>
+        <div class="form-control">
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Priority</span></label>
+          <input
+            type="number"
+            name="priority"
+            value="10"
+            min="1"
+            max="1000"
+            class="input input-bordered input-sm rounded-xl"
+          />
+        </div>
+      </div>
+
+      <!-- Match Operator (AND / OR) -->
+      <div class="flex items-center gap-4 bg-base-200/50 p-2.5 rounded-xl text-xs font-medium">
+        <span class="text-base-content/60">Evaluation logic:</span>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" name="conditions_op" value="and" checked class="radio radio-xs radio-primary" />
+          <span>Match ALL conditions (AND)</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" name="conditions_op" value="or" class="radio radio-xs radio-primary" />
+          <span>Match ANY condition (OR)</span>
+        </label>
+      </div>
+
+      <!-- Condition Row -->
+      <div class="space-y-2">
+        <label class="label py-0"><span class="label-text text-xs font-bold text-base-content/70 uppercase tracking-wider">Conditions</span></label>
+        <div class="grid grid-cols-12 gap-2 items-center">
+          <select name="field[]" class="select select-bordered select-sm rounded-xl col-span-4 text-xs">
+            <option value="description" selected>Description</option>
+            <option value="original_description">Original Description</option>
+            <option value="merchant">Merchant Name</option>
+            <option value="amount">Amount</option>
+            <option value="type">Type (debit/credit)</option>
+            <option value="date">Date</option>
+          </select>
+
+          <select name="op[]" class="select select-bordered select-sm rounded-xl col-span-3 text-xs">
+            <option value="contains" selected>contains</option>
+            <option value="starts_with">starts with</option>
+            <option value="ends_with">ends with</option>
+            <option value="equals">equals</option>
+            <option value="regex">regex match</option>
+            <option value="not_contains">does not contain</option>
+            <option value="gt">greater than</option>
+            <option value="lt">less than</option>
+          </select>
+
+          <input
+            type="text"
+            name="val[]"
+            required
+            placeholder="Keyword or pattern"
+            class="input input-bordered input-sm rounded-xl col-span-5 text-xs font-mono"
+          />
+        </div>
+      </div>
+
+      <!-- Action Row -->
+      <div class="space-y-2">
+        <label class="label py-0"><span class="label-text text-xs font-bold text-base-content/70 uppercase tracking-wider">Actions</span></label>
+        <div class="grid grid-cols-12 gap-2 items-center">
+          <select name="action_op[]" class="select select-bordered select-sm rounded-xl col-span-5 text-xs">
+            <option value="set_category" selected>Set Category</option>
+            <option value="set_description">Clean Description</option>
+            <option value="set_merchant">Set Merchant</option>
+            <option value="append_notes">Append Tags / Notes</option>
+            <option value="ignore">Ignore Transaction</option>
+          </select>
+
+          <select name="action_val[]" class="select select-bordered select-sm rounded-xl col-span-7 text-xs">
+            <option value="" disabled selected>Select category...</option>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Apply to existing toggle -->
+      <div class="flex items-center justify-between pt-1">
+        <label class="flex items-center gap-2 cursor-pointer text-xs">
+          <input type="checkbox" name="apply_to_existing" value="true" checked class="checkbox checkbox-xs checkbox-primary rounded" />
+          <span class="font-medium text-base-content/80">Apply rule to existing transactions immediately</span>
+        </label>
+      </div>
+
+      <!-- Live Test Preview Container -->
+      <div class="space-y-2 pt-2 border-t border-base-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-base-content/70 uppercase tracking-wider">Live Preview</span>
+          <span class="text-[11px] text-base-content/40">Updates as you edit conditions</span>
+        </div>
+        <div id="preview-container">
+          <div class="p-3 bg-base-200/40 rounded-xl text-center text-xs text-base-content/50 italic">
+            Enter a condition keyword above to test matching transactions in real-time.
+          </div>
+        </div>
+      </div>
+
+      <!-- Form Buttons -->
+      <div class="modal-action pt-2 border-t border-base-200">
+        <form method="dialog">
+          <button class="btn btn-sm btn-ghost">Cancel</button>
+        </form>
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none px-6"
+        >
+          Save & Apply Rule
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
 {% endblock %}
