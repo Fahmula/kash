@@ -67,16 +67,26 @@ class SimpleFINProvider:
         """
         token_str = setup_token.strip()
 
-        # Step 1: Base64 decode setup token to extract claim URL
-        try:
-            # Handle potential missing base64 padding
-            padded_token = token_str + "=" * (-len(token_str) % 4)
-            claim_url = base64.b64decode(padded_token).decode("utf-8").strip()
-        except Exception as e:
-            raise BankInvalidTokenError(
-                "Failed to decode SimpleFIN setup token: invalid base64 string.",
-                provider_name=self.provider_name,
-            ) from e
+        # Case 1: Direct Access URL provided (already claimed)
+        if token_str.startswith(("http://", "https://")) and "@" in token_str:
+            split = urlsplit(token_str)
+            institution_name = f"SimpleFIN ({split.hostname or 'Bridge'})"
+            return institution_name, token_str
+
+        # Case 2: Direct Claim URL provided
+        if token_str.startswith(("http://", "https://")):
+            claim_url = token_str
+        else:
+            # Case 3: Base64 decode setup token to extract claim URL
+            try:
+                # Handle potential missing base64 padding
+                padded_token = token_str + "=" * (-len(token_str) % 4)
+                claim_url = base64.b64decode(padded_token).decode("utf-8").strip()
+            except Exception as e:
+                raise BankInvalidTokenError(
+                    "Failed to decode SimpleFIN setup token: invalid base64 string.",
+                    provider_name=self.provider_name,
+                ) from e
 
         if not claim_url.startswith(("http://", "https://")):
             raise BankInvalidTokenError(
@@ -173,11 +183,23 @@ class SimpleFINProvider:
         if until is not None:
             params["end-date"] = str(int(until.timestamp()))
 
+        # Extract basic auth credentials if embedded in access URL
+        auth = None
+        clean_endpoint = endpoint
+        if split_url.username and split_url.password:
+            auth = (split_url.username, split_url.password)
+            host = split_url.hostname or ""
+            if split_url.port:
+                host = f"{host}:{split_url.port}"
+            clean_endpoint = split_url._replace(netloc=host).geturl().rstrip("/")
+            if not clean_endpoint.endswith("/accounts"):
+                clean_endpoint = f"{clean_endpoint}/accounts"
+
         client = self._client or httpx.AsyncClient(timeout=30.0)
         close_client = self._client is None
         try:
             # SimpleFIN access URL contains HTTP Basic Auth credentials
-            resp = await client.get(endpoint, params=params)
+            resp = await client.get(clean_endpoint, params=params, auth=auth)
 
             if resp.status_code in (401, 403):
                 raise BankAuthenticationError(

@@ -132,6 +132,14 @@ async def test_simplefin_token_exchange_success():
         assert "SimpleFIN" in institution
         assert access_url == expected_access_url
 
+    # Direct Access URL
+    provider_direct = SimpleFINProvider()
+    direct_inst, direct_url = await provider_direct.exchange_token(
+        "https://direct_user:direct_pass@bridge.simplefin.org/simplefin"
+    )
+    assert "SimpleFIN" in direct_inst
+    assert direct_url == "https://direct_user:direct_pass@bridge.simplefin.org/simplefin"
+
 
 async def test_simplefin_token_exchange_invalid():
     """Test invalid setup token handling."""
