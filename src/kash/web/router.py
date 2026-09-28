@@ -1092,6 +1092,10 @@ async def create_connection(
         sync_service = BankSyncService(provider)
         sync_result = await sync_service.sync_connection(saved_conn.id, DEMO_USER_ID)
 
+        # Automatically clear pre-seeded demo accounts when a real bank provider is connected
+        if provider_name != "mock" and hasattr(provider, "clear_demo_data"):
+            provider.clear_demo_data()
+
         if sync_result.errors:
             err_msg = "; ".join(sync_result.errors)
             return RedirectResponse(url=f"/connections?error={err_msg}", status_code=303)
@@ -1104,6 +1108,16 @@ async def create_connection(
         return RedirectResponse(
             url=f"/connections?error=Connection+failed:+{str(e)}", status_code=303
         )
+
+
+@router.post("/demo/clear")
+async def clear_demo_endpoint(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> RedirectResponse:
+    """Clear pre-seeded demo data leaving only real linked accounts and transactions."""
+    if hasattr(provider, "clear_demo_data"):
+        provider.clear_demo_data()
+    return RedirectResponse(url="/accounts", status_code=303)
 
 
 @router.post("/connections/{connection_id}/sync")

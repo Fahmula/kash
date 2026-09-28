@@ -101,3 +101,15 @@ def test_sync_and_delete_connection_endpoint(client):
     del_resp = client.post(f"/connections/{target_id}/delete", follow_redirects=False)
     assert del_resp.status_code == 303
     assert "/connections" in del_resp.headers["location"]
+
+
+def test_clear_demo_endpoint(client):
+    """POST /demo/clear purges mock demo accounts and redirects to /accounts."""
+    resp = client.post("/demo/clear", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/accounts"
+
+    # Confirm accounts are now cleared
+    accounts_resp = client.get("/accounts")
+    assert accounts_resp.status_code == 200
+    assert "Chase Checking" not in accounts_resp.text

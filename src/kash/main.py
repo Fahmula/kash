@@ -1,5 +1,6 @@
 """Kash main FastAPI application entry point."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -12,12 +13,28 @@ from kash.config import get_settings
 
 settings = get_settings()
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context manager for database connection management."""
+    curr_settings = get_settings()
+    if curr_settings.data_provider == "database":
+        from kash.db.session import close_db, init_db
+
+        await init_db()
+        yield
+        await close_db()
+    else:
+        yield
+
+
 app = FastAPI(
     title=settings.app_name,
     description="Independent self-hosted personal finance and budgeting application",
     version="0.1.0",
     docs_url="/api/docs" if settings.debug else None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 BASE_DIR = Path(__file__).resolve().parent

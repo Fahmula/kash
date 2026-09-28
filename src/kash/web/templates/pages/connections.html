@@ -18,11 +18,41 @@
       <p class="text-sm text-slate-500 mt-0.5">Secure automated account synchronization via SimpleFIN Bridge or Mock Provider</p>
     </div>
 
-    <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border-none shadow-sm gap-2">
-      {{ icon("plus", "w-4 h-4") }}
-      <span>Connect Institution</span>
-    </button>
+    <div class="flex items-center gap-2">
+      {% set has_demo = accounts | selectattr('name', 'in', ['Chase Checking', 'Chase Savings', 'Chase Credit Card', 'PayPal', 'Investment Account']) | list | length > 0 %}
+      {% if has_demo %}
+      <form action="/demo/clear" method="POST" class="inline">
+        <button type="submit" class="btn btn-sm bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl border-none shadow-xs">
+          Clear Demo Data
+        </button>
+      </form>
+      {% endif %}
+      <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border-none shadow-sm gap-2">
+        {{ icon("plus", "w-4 h-4") }}
+        <span>Connect Institution</span>
+      </button>
+    </div>
   </div>
+
+  {% set has_demo = accounts | selectattr('name', 'in', ['Chase Checking', 'Chase Savings', 'Chase Credit Card', 'PayPal', 'Investment Account']) | list | length > 0 %}
+  {% if has_demo and connections | selectattr('provider_name', 'equalto', 'simplefin') | list | length > 0 %}
+  <div class="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+        ℹ
+      </div>
+      <div>
+        <div class="text-sm font-bold text-amber-900">Sample Demo Data is Active</div>
+        <div class="text-xs text-amber-700">You have linked SimpleFIN accounts! Click "Clear Demo Data" to remove the fake sample accounts and show only your real bank data.</div>
+      </div>
+    </div>
+    <form action="/demo/clear" method="POST" class="inline">
+      <button type="submit" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
+        Clear Demo Data
+      </button>
+    </form>
+  </div>
+  {% endif %}
 
   <!-- Sync Status Banner if synced -->
   {% if request.query_params.get('synced') %}
