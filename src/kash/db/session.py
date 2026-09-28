@@ -184,7 +184,10 @@ async def seed_initial_defaults(
         UserModel,
         UserSettingsModel,
     )
-    from kash.services.rules.default_rules import DEFAULT_CATEGORY_GROUPS
+    from kash.services.rules.default_rules import (
+        DEFAULT_CATEGORY_GROUPS,
+        DEFAULT_TRANSFER_CATEGORY_NAMES,
+    )
 
     factory = session_factory or get_session_factory()
     async with factory() as session:
@@ -243,10 +246,18 @@ async def seed_initial_defaults(
                             color=cat_data.get("color", "#6366f1"),
                             sort_order=cat_data["sort_order"],
                             is_hidden=False,
+                            is_transfer=cat_data.get("is_transfer", False),
                         )
                     )
                     category_name_map[cat_data["name"]] = cat_id
             await session.flush()
+        elif not any(c.is_transfer for c in existing_cats):
+            # Older installs seeded the transfer categories without the "treat as
+            # transfer" flag, so transfers counted as income. Flag them once, but
+            # only if the user has not flagged any category themselves.
+            for cat in existing_cats:
+                if cat.name in DEFAULT_TRANSFER_CATEGORY_NAMES:
+                    cat.is_transfer = True
 
         # 3. Default rules (only on a fresh install)
         rules_res = await session.execute(

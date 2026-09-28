@@ -2,6 +2,9 @@
 
 from typing import Any
 
+# Categories that mean "money moved between my own accounts" (never income/spending).
+DEFAULT_TRANSFER_CATEGORY_NAMES = ("Transfers", "Credit Card Payment")
+
 DEFAULT_CATEGORY_GROUPS: list[dict[str, Any]] = [
     {
         "name": "Essentials & Living",
@@ -56,12 +59,14 @@ DEFAULT_CATEGORY_GROUPS: list[dict[str, Any]] = [
                 "icon": "arrow-left-right",
                 "color": "#64748b",
                 "sort_order": 1,
+                "is_transfer": True,
             },
             {
                 "name": "Credit Card Payment",
                 "icon": "credit-card",
                 "color": "#475569",
                 "sort_order": 2,
+                "is_transfer": True,
             },
             {"name": "Taxes & Fees", "icon": "receipt", "color": "#94a3b8", "sort_order": 3},
         ],
@@ -298,10 +303,10 @@ DEFAULT_MATCHING_RULES: list[dict[str, Any]] = [
         "is_active": True,
         "action_mode": "links",
         "config": {
-            "different_account": True,
-            "amount_match": "exact",
-            "window_days": 2,
-            "tie_break": "closest_date",
+            "different_accounts": True,
+            "amount_match_mode": "exact",
+            "days_early": 2,
+            "days_late": 2,
             "unique_candidate": True,
         },
     },

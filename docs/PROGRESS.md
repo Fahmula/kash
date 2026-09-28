@@ -60,6 +60,14 @@ Removed everything fake and fixed bugs found in a full code review.
 - Transactions CSV export (`/transactions/export.csv`), next-due-date field on manual bills, global error banner, MIT `LICENSE`.
 - Tests run against a fresh temporary SQLite DB per test; 105 passing.
 
+**Follow-up fixes**
+- Transfers no longer count as income or spending (ADR-011): transfer categories are flagged, transfer legs are paired automatically after sync and on "apply all rules", and the transaction modal has a "Transfer between my accounts" checkbox.
+- Dashboard: period selector (this month, last month, last 3 months) on web and mobile, replacing the link to Reports; income/expense/surplus cards link to the matching transactions; recent transactions open the detail modal (category, transfer flag, create rule); net worth removed from the balance card.
+- Transaction modal moved to `components/tx_modal.html`; its "create rule" section now opens (duplicate element ids) and "apply to existing" re-categorizes all matches.
+- Transactions page accepts `start`/`end` date filters; budget progress queries only the current month.
+- Bank Synchronization card removed from Settings (managed under Accounts).
+- Alembic `env.py` URL priority fixed so the migration test uses its own database. 115 tests passing.
+
 ---
 
 ## Decision Log
@@ -70,6 +78,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-28 | Demo data provider retired; app runs only on the database. | ADR-002 |
 | 2026-09-28 | Bank balance is authoritative for linked accounts. | ADR-009 |
 | 2026-09-28 | Single fixed owner id until authentication. | ADR-010 |
+| 2026-09-28 | Transfers (paired or by category) are never income or spending. | ADR-011 |
 
 ---
 

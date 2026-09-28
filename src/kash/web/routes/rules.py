@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from kash.db.session import reset_rules_to_defaults
 from kash.domain.models import Rule, RuleAction, RuleCondition
 from kash.services.rules import preview_rule
+from kash.services.transfers import link_transfers
 from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
 router = APIRouter()
@@ -358,6 +359,7 @@ async def reset_to_defaults(provider: Provider) -> RedirectResponse:
     """Replace all rules with the built-in defaults, then re-run them."""
     await reset_rules_to_defaults(user_id=OWNER_USER_ID)
     await provider.rules.apply_all_rules(OWNER_USER_ID)
+    await link_transfers(provider, OWNER_USER_ID)
     return redirect_to("/rules")
 
 
@@ -384,11 +386,13 @@ async def delete_rule(request: Request, rule_id: UUID, provider: Provider) -> Re
 async def run_all_rules(request: Request, provider: Provider) -> Response:
     """Re-run all active rules over existing transactions."""
     changed = await provider.rules.apply_all_rules(OWNER_USER_ID)
+    linked = await link_transfers(provider, OWNER_USER_ID)
     if request.headers.get("hx-request"):
         return HTMLResponse(
             '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 text-xs py-2 px-3 '
             'border border-emerald-500/20 rounded-xl flex items-center justify-between">'
-            f"<span>Rules applied: <strong>{changed}</strong> transactions updated.</span>"
+            f"<span>Rules applied: <strong>{changed}</strong> transactions updated, "
+            f"<strong>{linked}</strong> transfers paired.</span>"
             "</div>"
         )
     return redirect_to("/rules")

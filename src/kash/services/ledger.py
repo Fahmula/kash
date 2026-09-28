@@ -10,7 +10,7 @@ Strictly enforces:
 - Automatic transfer pair detection heuristics
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 from uuid import UUID
@@ -78,34 +78,44 @@ def calculate_net_worth(accounts: Sequence[Account]) -> Decimal:
     return quantize_currency(total)
 
 
+def counts_as_cash_flow(
+    tx: Transaction, transfer_category_ids: Collection[UUID] = frozenset()
+) -> bool:
+    """Whether a transaction is real income or spending.
+
+    Money moving between your own accounts is not income or spending. A
+    transaction is left out when it is ignored, marked as a transfer (or paired
+    with the other leg of a transfer), or sits in a category flagged
+    "treat as transfer" (e.g. Transfers, Credit Card Payment).
+    """
+    if tx.is_transfer or tx.is_ignored or tx.matched_transfer_id is not None:
+        return False
+    return tx.category_id is None or tx.category_id not in transfer_category_ids
+
+
 def calculate_cashflow(
     transactions: Sequence[Transaction],
     month_prefix: str | None = None,
     include_pending: bool = False,
+    transfer_category_ids: Collection[UUID] = frozenset(),
 ) -> CashFlowSummary:
-    """Compute monthly income, expenses, and surplus/deficit.
+    """Compute income, expenses, and surplus/deficit.
 
-    Rules:
-    - Excludes transfers (`is_transfer=True`) so money moved between accounts
-      does not artificially inflate income or expenses.
-    - Excludes ignored transactions (`is_ignored=True`).
-    - Excludes pending transactions unless `include_pending=True`.
-    - If `month_prefix` ('YYYY-MM') is provided, filters transactions by matching date.
-    - Positive amount is income / credit.
-    - Negative amount is expense / debit.
+    - Only transactions where ``counts_as_cash_flow`` is true are counted.
+    - Pending transactions are skipped unless ``include_pending=True``.
+    - If ``month_prefix`` ('YYYY-MM') is given, only that month is counted.
+    - Positive amounts are income, negative amounts are expenses.
     """
     income = Decimal("0.0000")
     expenses = Decimal("0.0000")
 
     for tx in transactions:
-        if tx.is_transfer or tx.is_ignored:
+        if not counts_as_cash_flow(tx, transfer_category_ids):
             continue
         if tx.is_pending and not include_pending:
             continue
-        if month_prefix is not None:
-            tx_month = tx.date.strftime("%Y-%m")
-            if tx_month != month_prefix:
-                continue
+        if month_prefix is not None and tx.date.strftime("%Y-%m") != month_prefix:
+            continue
 
         if tx.amount > 0:
             income += tx.amount

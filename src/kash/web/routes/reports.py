@@ -8,7 +8,14 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType, Category, Transaction
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, month_window
+from kash.services.ledger import counts_as_cash_flow
+from kash.web.deps import (
+    OWNER_USER_ID,
+    Provider,
+    get_templates,
+    month_window,
+    transfer_category_ids,
+)
 
 router = APIRouter()
 
@@ -56,14 +63,16 @@ async def reports(request: Request, provider: Provider, period: str | None = Non
     spending_accounts = {
         a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
     }
-    categories = {c.id: c for c in await provider.categories.list_categories(user_id)}
+    category_list = await provider.categories.list_categories(user_id, include_hidden=True)
+    categories = {c.id: c for c in category_list}
+    transfer_cats = transfer_category_ids(category_list)
 
     month_txs = [
         t
         for t in await provider.transactions.list_transactions(
             user_id, start_date=window.start, end_date=window.end, limit=HISTORY_LIMIT
         )
-        if t.account_id in spending_accounts and not t.is_transfer and not t.is_ignored
+        if t.account_id in spending_accounts and counts_as_cash_flow(t, transfer_cats)
     ]
     income_txs = [t for t in month_txs if t.amount > 0]
     expense_txs = [t for t in month_txs if t.amount < 0]

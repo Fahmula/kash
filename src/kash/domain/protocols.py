@@ -148,7 +148,14 @@ class GoalRepository(Protocol):
 class DashboardRepository(Protocol):
     """Protocol for high-level dashboard summaries and metric cards."""
 
-    async def get_summary(self, user_id: UUID) -> DashboardSummary: ...
+    async def get_summary(
+        self,
+        user_id: UUID,
+        start: date | None = None,
+        end: date | None = None,
+        compare_start: date | None = None,
+        compare_end: date | None = None,
+    ) -> DashboardSummary: ...
 
 
 class BankConnectionRepository(Protocol):

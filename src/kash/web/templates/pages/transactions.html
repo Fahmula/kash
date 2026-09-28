@@ -80,91 +80,7 @@
 
 </div>
 
-<!-- Transaction Detail, Manual Category & Rule Creation Modal -->
-<dialog id="tx_modal" class="modal">
-  <div class="modal-box rounded-3xl bg-white border border-slate-100 shadow-2xl max-w-lg p-6">
-    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-      <div>
-        <h3 class="font-extrabold text-base text-slate-900">Transaction Details</h3>
-        <p class="text-[11px] text-slate-400 font-medium mt-0.5" id="tx_modal_meta">Account & Date</p>
-      </div>
-      <button type="button" onclick="tx_modal.close()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center font-bold text-sm transition-colors">✕</button>
-    </div>
-
-    <!-- Amount and Description Hero Header -->
-    <div class="py-5 text-center border-b border-slate-100">
-      <div class="text-3xl font-black text-slate-900 tracking-tight" id="tx_modal_amount">$0.00</div>
-      <div class="font-bold text-sm text-slate-800 mt-1.5" id="tx_modal_description">Description</div>
-      <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-sm mx-auto" id="tx_modal_raw_desc"></div>
-    </div>
-
-    <!-- 1. Quick Category Assignment -->
-    <form id="tx_category_form" method="post" class="space-y-3 pt-4">
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1.5">Assigned Category</label>
-        <div class="flex gap-2">
-          <select id="tx_modal_category_id" name="category_id" class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
-            <option value="">Uncategorized</option>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}">{{ cat.name }}</option>
-            {% endfor %}
-          </select>
-          <button type="submit" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors">
-            Save
-          </button>
-        </div>
-      </div>
-    </form>
-
-    <!-- 2. Create a categorization rule from this transaction -->
-    <div class="mt-5 pt-4 border-t border-slate-100">
-      <button type="button" onclick="document.getElementById('tx_rule_section').classList.toggle('hidden')" class="w-full py-2.5 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl flex items-center justify-between transition-colors">
-        <span class="flex items-center gap-2">
-          <span>⚡</span>
-          <span>Create Categorization Rule from This</span>
-        </span>
-        <span class="text-[11px] text-emerald-600">Configure Rule ▼</span>
-      </button>
-
-      <form id="tx_create_rule_form" method="post" class="hidden mt-3 space-y-3 p-4 bg-slate-50 rounded-2xl border border-slate-200" id="tx_rule_section">
-        <div>
-          <label class="block text-[11px] font-bold text-slate-700 mb-1">Rule Name</label>
-          <input type="text" id="tx_rule_name" name="name" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[11px] font-bold text-slate-700 mb-1">Condition Match</label>
-            <select name="op" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-              <option value="contains">Description Contains</option>
-              <option value="starts_with">Description Starts With</option>
-              <option value="regex">Regular Expression</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[11px] font-bold text-slate-700 mb-1">Match Text</label>
-            <input type="text" id="tx_rule_value" name="value" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
-          </div>
-        </div>
-        <div>
-          <label class="block text-[11px] font-bold text-slate-700 mb-1">Target Category</label>
-          <select id="tx_rule_category_id" name="category_id" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500" required>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}">{{ cat.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="flex items-center gap-2 pt-1">
-          <input type="checkbox" id="tx_apply_existing" name="apply_to_existing" value="true" checked class="checkbox checkbox-xs checkbox-primary rounded" />
-          <label for="tx_apply_existing" class="text-xs font-medium text-slate-700 cursor-pointer">Apply to all existing matching transactions immediately</label>
-        </div>
-        <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors">
-          Create & Apply Rule
-        </button>
-      </form>
-    </div>
-
-  </div>
-</dialog>
+{% include "components/tx_modal.html" %}
 
 <!-- Add Transaction Modal -->
 <dialog id="add_tx_modal" class="modal">
@@ -173,7 +89,7 @@
     <form hx-post="/transactions/new" hx-target="#tx-table-container" hx-swap="outerHTML" onsubmit="add_tx_modal.close()" class="space-y-4">
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Date</label>
-        <input type="date" name="date" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" value="2025-04-01" required />
+        <input type="date" name="date" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" value="{{ today }}" required />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Description / Merchant</label>
@@ -209,37 +125,4 @@
   </div>
 </dialog>
 
-<script>
-function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName) {
-  const modal = document.getElementById('tx_modal');
-  document.getElementById('tx_modal_meta').textContent = `${accName} • ${dateStr}`;
-  const amtNum = parseFloat(amount);
-  const amtEl = document.getElementById('tx_modal_amount');
-  if (amtNum < 0) {
-    amtEl.textContent = `-$${Math.abs(amtNum).toFixed(2)}`;
-    amtEl.className = 'text-3xl font-black text-slate-900 tracking-tight';
-  } else {
-    amtEl.textContent = `+$${amtNum.toFixed(2)}`;
-    amtEl.className = 'text-3xl font-black text-emerald-600 tracking-tight';
-  }
-  document.getElementById('tx_modal_description').textContent = cleanDesc;
-  document.getElementById('tx_modal_raw_desc').textContent = rawDesc && rawDesc !== cleanDesc ? rawDesc : '';
-  
-  // Set form actions
-  document.getElementById('tx_category_form').action = `/transactions/${id}/category`;
-  document.getElementById('tx_create_rule_form').action = `/transactions/${id}/create-rule`;
-  
-  // Set category dropdowns
-  const catSelect = document.getElementById('tx_modal_category_id');
-  if (catSelect) catSelect.value = catId;
-  const ruleCatSelect = document.getElementById('tx_rule_category_id');
-  if (ruleCatSelect && catId) ruleCatSelect.value = catId;
-  
-  // Pre-fill rule form
-  document.getElementById('tx_rule_name').value = `${cleanDesc.slice(0, 25)} Rule`;
-  document.getElementById('tx_rule_value').value = cleanDesc;
-  
-  modal.showModal();
-}
-</script>
 {% endblock %}

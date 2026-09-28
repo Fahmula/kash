@@ -8,7 +8,7 @@
 
   <div>
     <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">Instance info, bank connections, and data export</p>
+    <p class="text-sm text-base-content/60">Instance info and data export. Bank connections live under Accounts.</p>
   </div>
 
   <div class="space-y-6">
@@ -29,40 +29,6 @@
       </dl>
     </div>
 
-    <!-- Bank Connections (SimpleFIN Bridge) -->
-    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h3 class="font-bold text-lg">Bank Synchronization</h3>
-          <p class="text-xs text-base-content/60">Connect financial institutions securely via SimpleFIN Bridge</p>
-        </div>
-      </div>
-
-      <div class="p-4 bg-base-200/50 rounded-xl space-y-3">
-        <p class="text-xs text-base-content/70">
-          To link real banks, obtain a Setup Token from your SimpleFIN Bridge account (rate limited to 24 requests/day). All credentials are AES-GCM encrypted.
-        </p>
-
-        <form action="/connections/create" method="POST" class="flex flex-col sm:flex-row gap-2">
-          <input type="hidden" name="provider_type" value="simplefin">
-          <input 
-            type="text" 
-            name="token"
-            placeholder="Paste SimpleFIN Setup Token (base64 URL)..." 
-            class="input input-sm input-bordered flex-1 rounded-xl text-sm" 
-            required
-          />
-          <button type="submit" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">
-            Connect SimpleFIN
-          </button>
-        </form>
-        <div class="flex items-center justify-between text-[11px] text-base-content/60 pt-1">
-          <span>Manage all linked institutions, credentials, and manual sync schedules.</span>
-          <a href="/connections" class="text-emerald-600 font-semibold hover:underline">View All Connections →</a>
-        </div>
-      </div>
-    </div>
-
     <!-- Data Backup & Export -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
       <h3 class="font-bold text-lg mb-2">Data Management & Backup</h3>
@@ -77,7 +43,6 @@
           {{ icon("download", "w-4 h-4") }}
           <span>Export Rules (JSON)</span>
         </a>
-      </div>
       </div>
     </div>
 

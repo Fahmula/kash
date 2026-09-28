@@ -1,6 +1,6 @@
 """Dashboard screen."""
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -8,12 +8,32 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, month_window
+from kash.services.ledger import counts_as_cash_flow
+from kash.web.deps import (
+    DATE_RANGES,
+    OWNER_USER_ID,
+    Provider,
+    date_range,
+    get_templates,
+    transfer_category_ids,
+)
 
 router = APIRouter()
 
 DONUT_CIRCUMFERENCE = Decimal("238.76")  # 2 * pi * r for the r=38 SVG ring
 DONUT_MAX_SLICES = 6
+RECENT_COUNT = 5
+
+COMPARE_LABELS = {
+    "this_month": "vs same days last month",
+    "last_month": "vs the month before",
+    "last_3_months": "vs previous 3 months",
+}
+PERIOD_PHRASES = {
+    "this_month": "this month",
+    "last_month": "last month",
+    "last_3_months": "in the last 3 months",
+}
 
 
 def greeting(now: datetime | None = None) -> str:
@@ -27,30 +47,40 @@ def greeting(now: datetime | None = None) -> str:
 
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request, provider: Provider) -> HTMLResponse:
-    """Main personal finance dashboard."""
+async def dashboard(
+    request: Request, provider: Provider, period: str | None = None
+) -> HTMLResponse:
+    """Main dashboard. ``period`` is one of this_month, last_month, last_3_months."""
     user_id = OWNER_USER_ID
-    month = month_window(None, date.today())
+    rng = date_range(period)
 
-    summary = await provider.dashboard.get_summary(user_id)
-    recent_txs = await provider.transactions.list_transactions(user_id, limit=5)
+    summary = await provider.dashboard.get_summary(
+        user_id,
+        start=rng.start,
+        end=rng.end,
+        compare_start=rng.compare_start,
+        compare_end=rng.compare_end,
+    )
+    recent_txs = await provider.transactions.list_transactions(user_id, limit=RECENT_COUNT)
     upcoming_bills = await provider.bills.list_upcoming_occurrences(user_id, days_ahead=7)
 
-    # Spending by category for this month (donut chart)
-    month_txs = await provider.transactions.list_transactions(
-        user_id, start_date=month.start, end_date=month.end, limit=10_000
-    )
-    categories = {c.id: c for c in await provider.categories.list_categories(user_id)}
+    all_categories = await provider.categories.list_categories(user_id, include_hidden=True)
+    categories = {c.id: c for c in all_categories}
+    transfer_cats = transfer_category_ids(all_categories)
     accounts = await provider.accounts.list_accounts(user_id)
     spending_account_ids = {
         a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
     }
 
+    # Spending by category for the selected period (donut chart)
+    period_txs = await provider.transactions.list_transactions(
+        user_id, start_date=rng.start, end_date=rng.end, limit=100_000
+    )
     spending: dict[str, dict[str, Any]] = {}
-    for tx in month_txs:
-        if tx.amount >= 0 or tx.is_transfer or tx.is_ignored:
+    for tx in period_txs:
+        if tx.amount >= 0 or tx.is_pending or tx.account_id not in spending_account_ids:
             continue
-        if tx.account_id not in spending_account_ids:
+        if not counts_as_cash_flow(tx, transfer_cats):
             continue
         cat = categories.get(tx.category_id) if tx.category_id else None
         name = cat.name if cat else "Uncategorized"
@@ -72,6 +102,7 @@ async def dashboard(request: Request, provider: Provider) -> HTMLResponse:
             )
             offset -= length
 
+    range_query = f"start={rng.start.isoformat()}&end={rng.end.isoformat()}"
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/dashboard.html",
@@ -81,10 +112,16 @@ async def dashboard(request: Request, provider: Provider) -> HTMLResponse:
             "summary": summary,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
-            "date_range_label": (
-                f"{month.start.strftime('%b %d, %Y')} - {month.end.strftime('%b %d, %Y')}"
-            ),
+            "period": rng,
+            "period_options": DATE_RANGES,
+            "range_query": range_query,
+            "compare_label": COMPARE_LABELS[rng.key],
+            "period_phrase": PERIOD_PHRASES[rng.key],
             "dashboard_categories": donut,
             "spending_total": total_spending,
+            # For the transaction detail modal
+            "categories": [c for c in all_categories if not c.is_hidden],
+            "accounts": accounts,
+            "account_names": {a.id: a.name for a in accounts},
         },
     )

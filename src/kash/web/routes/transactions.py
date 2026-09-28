@@ -18,7 +18,18 @@ from kash.domain.models import (
     Transaction,
     TransactionType,
 )
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, month_window, redirect_to
+from kash.services.ledger import counts_as_cash_flow
+from kash.services.rules.engine import apply_rules_to_transaction
+from kash.services.transfers import unlink_transfer
+from kash.web.deps import (
+    OWNER_USER_ID,
+    Provider,
+    get_templates,
+    month_window,
+    redirect_to,
+    safe_local_path,
+    transfer_category_ids,
+)
 
 router = APIRouter()
 
@@ -33,6 +44,13 @@ def _uuid_or_none(value: str | None) -> UUID | None:
         return None
 
 
+def _date_or_none(value: str | None) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
 @router.get("/transactions", response_class=HTMLResponse)
 async def transactions(
     request: Request,
@@ -43,8 +61,13 @@ async def transactions(
     type: str | None = None,
     month: str | None = None,
     account_type: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
 ) -> HTMLResponse:
-    """Search and filter transactions. HTMX requests get only the table fragment."""
+    """Search and filter transactions. HTMX requests get only the table fragment.
+
+    ``start``/``end`` (YYYY-MM-DD) take precedence over ``month``.
+    """
     user_id = OWNER_USER_ID
     templates = get_templates(request)
 
@@ -55,6 +78,9 @@ async def transactions(
     elif month and len(month) == 7:
         window = month_window(month)
         start_date, end_date = window.start, window.end
+    range_start, range_end = _date_or_none(start), _date_or_none(end)
+    if range_start or range_end:
+        start_date, end_date = range_start, range_end
 
     tx_list = await provider.transactions.list_transactions(
         user_id,
@@ -76,21 +102,30 @@ async def transactions(
             tx for tx in tx_list if active_accounts[tx.account_id].account_type in BANKING_TYPES
         ]
 
+    if range_start or range_end:
+        lo = range_start.strftime("%b %d") if range_start else "…"
+        hi = range_end.strftime("%b %d, %Y") if range_end else "today"
+        period_text = f"{lo} – {hi}"
+    elif month == "current":
+        period_text = "This month"
+    else:
+        period_text = ""
+
     filter_label = None
-    this_month = month == "current"
     if type in ("income", "expense"):
         wants_income = type == "income"
+        transfer_cats = transfer_category_ids(all_categories)
         tx_list = [
             tx
             for tx in tx_list
             if (tx.amount > 0 if wants_income else tx.amount < 0)
-            and not tx.is_transfer
-            and not tx.is_ignored
+            and counts_as_cash_flow(tx, transfer_cats)
         ]
         noun = "Income" if wants_income else "Expenses"
-        filter_label = f"{'Monthly ' if this_month else ''}{noun} ({len(tx_list)} transactions)"
-    elif this_month:
-        filter_label = f"Current Month ({len(tx_list)} transactions)"
+        prefix = f"{period_text}: " if period_text else ""
+        filter_label = f"{prefix}{noun} ({len(tx_list)} transactions)"
+    elif period_text:
+        filter_label = f"{period_text} ({len(tx_list)} transactions)"
 
     context = {
         "transactions": tx_list,
@@ -115,6 +150,9 @@ async def transactions(
             "current_type": type,
             "current_month": month,
             "current_account_type": account_type,
+            "today": date.today().isoformat(),
+            "current_start": start or "",
+            "current_end": end or "",
         },
     )
 
@@ -123,14 +161,26 @@ async def transactions(
 async def update_transaction_category(
     transaction_id: UUID,
     provider: Provider,
-    category_id: Annotated[UUID, Form()],
+    category_id: Annotated[str, Form()] = "",
+    is_transfer: Annotated[str, Form()] = "",
+    next: Annotated[str, Form()] = "/transactions",
 ) -> RedirectResponse:
-    """Manually set a transaction's category."""
+    """Set a transaction's category and whether it is a transfer (not income/spending)."""
+    target = safe_local_path(next, "/transactions")
     tx = await provider.transactions.get_transaction(transaction_id)
-    if tx:
-        tx.category_id = category_id
+    if tx is None:
+        return redirect_to(target)
+
+    tx.category_id = _uuid_or_none(category_id)
+    wants_transfer = is_transfer in ("true", "1", "on")
+    if wants_transfer:
+        tx.is_transfer = True
         await provider.transactions.update_transaction(tx)
-    return redirect_to("/transactions")
+    elif tx.is_transfer or tx.matched_transfer_id:
+        await unlink_transfer(provider, tx)  # also saves the category change
+    else:
+        await provider.transactions.update_transaction(tx)
+    return redirect_to(target)
 
 
 @router.post("/transactions/{transaction_id}/create-rule")
@@ -143,12 +193,19 @@ async def create_rule_from_transaction(
     op: Annotated[str, Form()] = "contains",
     value: Annotated[str, Form()] = "",
     apply_to_existing: Annotated[str, Form()] = "false",
+    next: Annotated[str, Form()] = "/transactions",
 ) -> RedirectResponse:
-    """Create a categorization rule from a transaction, optionally re-running all rules."""
+    """Create a categorization rule from a transaction.
+
+    The transaction itself always gets the rule's category. With
+    ``apply_to_existing``, every existing match is re-categorized too, even if it
+    already had a category (that is what the user is asking for here).
+    """
     user_id = OWNER_USER_ID
+    target = safe_local_path(next, "/transactions")
     if not value.strip():
-        return redirect_to("/transactions", error="A rule needs something to match.")
-    await provider.rules.create_rule(
+        return redirect_to(target, error="A rule needs something to match.")
+    rule = await provider.rules.create_rule(
         Rule(
             id=uuid4(),
             user_id=user_id,
@@ -161,9 +218,19 @@ async def create_rule_from_transaction(
             actions=[RuleAction(op="set_category", value=str(category_id))],
         )
     )
+
+    tx = await provider.transactions.get_transaction(transaction_id)
+    if tx is not None and tx.category_id != category_id:
+        tx.category_id = category_id
+        await provider.transactions.update_transaction(tx)
+
     if apply_to_existing in ("true", "1", "on"):
-        await provider.rules.apply_all_rules(user_id)
-    return redirect_to("/transactions")
+        for other in await provider.transactions.list_transactions(user_id, limit=1_000_000):
+            before = other.category_id
+            apply_rules_to_transaction([rule], other, overwrite_existing_category=True)
+            if other.category_id != before:
+                await provider.transactions.update_transaction(other)
+    return redirect_to(target)
 
 
 @router.post("/transactions/new", response_class=HTMLResponse)

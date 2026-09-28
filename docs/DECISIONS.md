@@ -88,7 +88,7 @@ This document records the foundational architectural and design decisions made f
 - **Decision**:
   1. License Kash under MIT.
   2. Other apps may be studied for ideas and expected behaviour, but Kash's code is written for Kash: no copying of other projects' source files.
-  3. Local reference material stays out of the repository (ignored via `.git/info/exclude`).
+  3. Local reference material stays out of the repository (ignored in `.gitignore`).
 - **Consequences**: Simple licensing; the codebase stays consistent with Kash's own stack and conventions.
 
 ---
@@ -106,3 +106,11 @@ This document records the foundational architectural and design decisions made f
 - **Context**: There is no login yet, but every table is keyed by `user_id`.
 - **Decision**: All records belong to a fixed `OWNER_USER_ID` (`src/kash/owner.py`, same UUID as before so existing data is kept). Authentication and real users come in Phase 8.
 - **Consequences**: No multi-user support yet; the switch later only needs to replace where the user id comes from.
+
+---
+
+## ADR-011: What Counts as Income and Spending
+- **Status**: Accepted (2026-09-28)
+- **Context**: Money moved between your own accounts (checking to savings, card payments) showed up as income on one side and spending on the other.
+- **Decision**: Income is every credit and spending every debit, except: ignored transactions, transactions marked as transfers (paired legs or manually flagged), and transactions in a category flagged "treat as transfer". Salary/income rules only set categories; they do not decide what is income. Active transfer matching rules in "links" mode pair a debit and a credit with the same amount in different accounts within a few days; this runs after every sync and on "apply all rules". The "Transfers" and "Credit Card Payment" default categories are flagged as transfers (existing installs are backfilled on startup if no category is flagged yet).
+- **Consequences**: Cash-flow numbers match real earning and spending. A payment from someone else that lands in a transfer category is also excluded, so pick the category accordingly, or untick "Transfer between my accounts" in the transaction modal.

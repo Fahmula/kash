@@ -1,5 +1,6 @@
 """Database Budget and Progress tracking repository."""
 
+from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -88,17 +89,18 @@ class SqlBudgetRepository:
 
             # 3. Fetch transactions for the month
             # Period is formatted 'YYYY-MM'
+            year, month = (int(part) for part in period.split("-", 1))
+            first_day = date(year, month, 1)
+            next_first = date(year + (month == 12), month % 12 + 1, 1)
             t_stmt = select(TransactionModel).where(
                 TransactionModel.user_id == user_id,
                 TransactionModel.is_transfer.is_(False),
                 TransactionModel.is_ignored.is_(False),
+                TransactionModel.date >= first_day,
+                TransactionModel.date < next_first,
             )
             t_res = await session.execute(t_stmt)
-            transactions = [
-                transaction_to_domain(t)
-                for t in t_res.scalars().all()
-                if t.date.strftime("%Y-%m") == period
-            ]
+            transactions = [transaction_to_domain(t) for t in t_res.scalars().all()]
 
             return calculate_budget_progress(
                 budgets=budgets,

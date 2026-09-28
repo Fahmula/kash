@@ -12,6 +12,7 @@ from kash.db.models import (
     BillModel,
     BillOccurrenceModel,
     BudgetModel,
+    CategoryModel,
     TransactionModel,
 )
 from kash.db.repositories.mappers import account_to_domain, transaction_to_domain
@@ -38,9 +39,28 @@ class SqlDashboardRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]):
         self._session_factory = session_factory
 
-    async def get_summary(self, user_id: UUID) -> DashboardSummary:
+    async def get_summary(
+        self,
+        user_id: UUID,
+        start: date | None = None,
+        end: date | None = None,
+        compare_start: date | None = None,
+        compare_end: date | None = None,
+    ) -> DashboardSummary:
+        """Balances, cash flow for ``start``..``end`` (vs. the compare range), and budget.
+
+        Defaults to month-to-date compared with the same days last month.
+        Budget figures always describe the current calendar month.
+        """
         today = date.today()
         current_month = today.strftime("%Y-%m")
+        month_start = today.replace(day=1)
+        start = start or month_start
+        end = end or today
+        if compare_start is None or compare_end is None:
+            prev_month_end = month_start - timedelta(days=1)
+            compare_start = prev_month_end.replace(day=1)
+            compare_end = min(compare_start + timedelta(days=today.day - 1), prev_month_end)
 
         async with self._session_factory() as session:
             # 1. Accounts & Balance Breakdowns
@@ -85,11 +105,15 @@ class SqlDashboardRepository:
             active_consumer_ids = [
                 a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
             ]
-            month_start = today.replace(day=1)
-            prev_month_end = month_start - timedelta(days=1)
-            prev_month_start = prev_month_end.replace(day=1)
-            prev_same_day = min(prev_month_start + timedelta(days=today.day - 1), prev_month_end)
+            transfer_cat_res = await session.execute(
+                select(CategoryModel.id).where(
+                    CategoryModel.user_id == user_id, CategoryModel.is_transfer.is_(True)
+                )
+            )
+            transfer_cats = set(transfer_cat_res.scalars().all())
 
+            window_start = min(start, compare_start, month_start)
+            window_end = max(end, compare_end, today)
             transactions: list[Transaction] = []
             if active_consumer_ids:
                 tx_stmt = select(TransactionModel).where(
@@ -97,16 +121,18 @@ class SqlDashboardRepository:
                     TransactionModel.account_id.in_(active_consumer_ids),
                     TransactionModel.is_transfer.is_(False),
                     TransactionModel.is_ignored.is_(False),
-                    TransactionModel.date >= prev_month_start,
-                    TransactionModel.date <= today,
+                    TransactionModel.date >= window_start,
+                    TransactionModel.date <= window_end,
                 )
                 tx_res = await session.execute(tx_stmt)
                 transactions = [transaction_to_domain(t) for t in tx_res.scalars().all()]
 
-            cashflow = calculate_cashflow(transactions, month_prefix=current_month)
+            def between(lo: date, hi: date) -> list[Transaction]:
+                return [t for t in transactions if lo <= t.date <= hi]
+
+            cashflow = calculate_cashflow(between(start, end), transfer_category_ids=transfer_cats)
             prev_cashflow = calculate_cashflow(
-                [t for t in transactions if t.date <= prev_same_day],
-                month_prefix=prev_month_start.strftime("%Y-%m"),
+                between(compare_start, compare_end), transfer_category_ids=transfer_cats
             )
 
             # 3. Budget totals for current month

@@ -20,15 +20,20 @@ from kash.services.bank import SimpleFINProvider
 __all__ = [
     "OWNER_USER_ID",
     "BankProviders",
+    "DATE_RANGES",
+    "DateRange",
     "MonthWindow",
     "Provider",
     "get_bank_providers",
     "get_data_provider",
     "get_templates",
     "income_category_ids",
+    "date_range",
     "month_window",
     "redirect_to",
     "safe_local_path",
+    "shift_months",
+    "transfer_category_ids",
 ]
 
 
@@ -111,3 +116,71 @@ def income_category_ids(
     """Categories that belong to a group named "Income" (not treated as spending)."""
     income_groups = {g.id for g in groups if g.name.strip().lower() == "income"}
     return {c.id for c in categories if c.group_id in income_groups}
+
+
+def transfer_category_ids(categories: Sequence[Category]) -> set[UUID]:
+    """Categories flagged "treat as transfer" (never income or spending)."""
+    return {c.id for c in categories if c.is_transfer}
+
+
+def shift_months(day: date, months: int) -> date:
+    """Move ``day`` by whole months, clamping to the last day of the target month."""
+    index = day.year * 12 + day.month - 1 + months
+    year, month = divmod(index, 12)
+    first = date(year, month + 1, 1)
+    last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    return first.replace(day=min(day.day, last.day))
+
+
+@dataclass(frozen=True)
+class DateRange:
+    """A reporting period plus the earlier period it is compared with."""
+
+    key: str
+    label: str
+    start: date
+    end: date
+    compare_start: date
+    compare_end: date
+
+    @property
+    def span_label(self) -> str:
+        return f"{self.start.strftime('%b %d, %Y')} - {self.end.strftime('%b %d, %Y')}"
+
+
+DATE_RANGES: dict[str, str] = {
+    "this_month": "This month",
+    "last_month": "Last month",
+    "last_3_months": "Last 3 months",
+}
+
+
+def date_range(key: str | None, today: date | None = None) -> DateRange:
+    """Resolve a period key from the dashboard selector (defaults to this month).
+
+    - this_month: 1st of this month to today, vs. the same days last month.
+    - last_month: all of last month, vs. the month before.
+    - last_3_months: 1st of the month two months ago to today, vs. the same span
+      three months earlier.
+    """
+    today = today or date.today()
+    key = key if key in DATE_RANGES else "this_month"
+    month_start = today.replace(day=1)
+
+    if key == "last_month":
+        start = shift_months(month_start, -1)
+        end = month_start - timedelta(days=1)
+        compare_start = shift_months(start, -1)
+        compare_end = start - timedelta(days=1)
+    elif key == "last_3_months":
+        start = shift_months(month_start, -2)
+        end = today
+        compare_start = shift_months(start, -3)
+        compare_end = shift_months(today, -3)
+    else:
+        start = month_start
+        end = today
+        compare_start = shift_months(month_start, -1)
+        compare_end = shift_months(today, -1)
+
+    return DateRange(key, DATE_RANGES[key], start, end, compare_start, compare_end)

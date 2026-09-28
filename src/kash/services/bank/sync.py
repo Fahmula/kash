@@ -26,6 +26,7 @@ from kash.services.bank.exceptions import (
 from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
+from kash.services.transfers import link_transfers
 
 
 def generate_transaction_fingerprint(
@@ -248,11 +249,18 @@ class BankSyncService:
                 imported_txs.append(created_tx)
                 result.new_transactions_count += 1
 
-            # 7. Bill Recurrence Trigger Hook
+            # 7. Pair transfer legs (e.g. checking -> savings) so they are not income/spending
+            if imported_txs:
+                earliest = min(t.date for t in imported_txs)
+                await link_transfers(
+                    self.data_provider, user_id, since=earliest - timedelta(days=7)
+                )
+
+            # 8. Bill Recurrence Trigger Hook
             if imported_txs and self.on_transactions_imported:
                 await self.on_transactions_imported(user_id, imported_txs)
 
-            # 8. Mark connection as active and update timestamp
+            # 9. Mark connection as active and update timestamp
             connection.last_synced_at = now
             connection.status = BankConnectionStatus.ACTIVE
             connection.last_error_message = None

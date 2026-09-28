@@ -21,11 +21,12 @@ def test_more_page_links_to_connections(client):
     assert 'href="/connections"' in resp.text
 
 
-def test_settings_page_has_bank_sync_form(client):
+def test_settings_page_has_no_bank_sync_form(client):
+    """Bank connections are managed from Accounts, not Settings."""
     resp = client.get("/settings")
     assert resp.status_code == 200
-    assert 'action="/connections/create"' in resp.text
-    assert 'href="/connections"' in resp.text
+    assert 'action="/connections/create"' not in resp.text
+    assert "Bank Synchronization" not in resp.text
     assert 'href="/transactions/export.csv"' in resp.text
 
 
