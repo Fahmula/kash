@@ -133,6 +133,17 @@ class DemoCategoryRepository:
             key=lambda g: g.sort_order,
         )
 
+    async def get_group(self, group_id: UUID) -> CategoryGroup | None:
+        return self._groups.get(group_id)
+
+    async def create_group(self, group: CategoryGroup) -> CategoryGroup:
+        self._groups[group.id] = group
+        return group
+
+    async def update_group(self, group: CategoryGroup) -> CategoryGroup:
+        self._groups[group.id] = group
+        return group
+
     async def list_categories(self, user_id: UUID, include_hidden: bool = False) -> list[Category]:
         cats = [
             c
@@ -160,9 +171,11 @@ class DemoRuleRepository:
         self._rules = {r.id: r for r in rules}
         self._tx_dict = tx_dict or {}
 
-    async def list_rules(self, user_id: UUID) -> list[Rule]:
+    async def list_rules(self, user_id: UUID, rule_type: str | None = None) -> list[Rule]:
         rules = [r for r in self._rules.values() if r.user_id == user_id]
-        return sorted(rules, key=lambda r: r.priority)
+        if rule_type:
+            rules = [r for r in rules if r.rule_type == rule_type]
+        return sorted(rules, key=lambda r: (r.priority, r.id))
 
     async def get_rule(self, rule_id: UUID) -> Rule | None:
         return self._rules.get(rule_id)
@@ -433,31 +446,52 @@ class DemoDataProvider:
             self.invest_acc,
         ]
 
-        # 2. Categories matching concept reference image
-        g_housing = CategoryGroup(user_id=user_id, name="Housing", sort_order=1)
-        g_food = CategoryGroup(user_id=user_id, name="Food & Dining", sort_order=2)
-        g_transport = CategoryGroup(user_id=user_id, name="Transportation", sort_order=3)
-        g_utilities = CategoryGroup(user_id=user_id, name="Utilities", sort_order=4)
-        g_entertain = CategoryGroup(user_id=user_id, name="Entertainment", sort_order=5)
-        g_shopping = CategoryGroup(user_id=user_id, name="Shopping", sort_order=6)
-        g_income = CategoryGroup(user_id=user_id, name="Income", sort_order=7)
+        # 2. Categories matching concept reference image (Screenshot_20260919_190211.png)
+        g_housing = CategoryGroup(
+            user_id=user_id, name="Housing", icon="home", color="#8B5CF6", sort_order=1
+        )
+        g_food = CategoryGroup(
+            user_id=user_id, name="Food & Dining", icon="utensils", color="#F59E0B", sort_order=2
+        )
+        g_transport = CategoryGroup(
+            user_id=user_id, name="Transport", icon="car", color="#3B82F6", sort_order=3
+        )
+        g_lifestyle = CategoryGroup(
+            user_id=user_id, name="Lifestyle", icon="sparkles", color="#EC4899", sort_order=4
+        )
+        g_other = CategoryGroup(
+            user_id=user_id, name="Other", icon="help-circle", color="#6B7280", sort_order=5
+        )
+        g_income = CategoryGroup(
+            user_id=user_id, name="Income", icon="trending-up", color="#16A34A", sort_order=6
+        )
 
         all_groups = [
             g_housing,
             g_food,
             g_transport,
-            g_utilities,
-            g_entertain,
-            g_shopping,
+            g_lifestyle,
+            g_other,
             g_income,
         ]
 
+        # Categories for Housing
         self.cat_rent = Category(
             user_id=user_id,
             group_id=g_housing.id,
-            name="Rent & Housing",
+            name="Housing",
             icon="home",
-            color="#3b82f6",
+            color="#8B5CF6",
+            sort_order=1,
+        )
+
+        # Categories for Food & Dining
+        self.cat_dining = Category(
+            user_id=user_id,
+            group_id=g_food.id,
+            name="Food & Dining",
+            icon="utensils",
+            color="#F59E0B",
             sort_order=1,
         )
         self.cat_groceries = Category(
@@ -465,93 +499,147 @@ class DemoDataProvider:
             group_id=g_food.id,
             name="Groceries",
             icon="shopping-cart",
-            color="#f59e0b",
+            color="#10B981",
             sort_order=2,
         )
-        self.cat_dining = Category(
-            user_id=user_id,
-            group_id=g_food.id,
-            name="Food & Dining",
-            icon="utensils",
-            color="#f97316",
-            sort_order=3,
-        )
+
+        # Categories for Transport
         self.cat_transport = Category(
             user_id=user_id,
             group_id=g_transport.id,
-            name="Transportation",
+            name="Transport",
             icon="car",
-            color="#10b981",
+            color="#3B82F6",
+            sort_order=1,
+        )
+
+        # Categories for Lifestyle
+        self.cat_education = Category(
+            user_id=user_id,
+            group_id=g_lifestyle.id,
+            name="Education",
+            icon="book-open",
+            color="#22C55E",
+            sort_order=1,
+        )
+        self.cat_health = Category(
+            user_id=user_id,
+            group_id=g_lifestyle.id,
+            name="Health",
+            icon="heart",
+            color="#EF4444",
+            sort_order=2,
+        )
+        self.cat_leisure = Category(
+            user_id=user_id,
+            group_id=g_lifestyle.id,
+            name="Leisure",
+            icon="tv",
+            color="#EC4899",
+            sort_order=3,
+        )
+        self.cat_personal_care = Category(
+            user_id=user_id,
+            group_id=g_lifestyle.id,
+            name="Personal Care",
+            icon="sparkles",
+            color="#F472B6",
             sort_order=4,
         )
-        self.cat_electricity = Category(
+
+        # Categories for Other
+        self.cat_donations = Category(
             user_id=user_id,
-            group_id=g_utilities.id,
-            name="Electricity",
-            icon="zap",
-            color="#eab308",
-            sort_order=5,
+            group_id=g_other.id,
+            name="Donations",
+            icon="heart",
+            color="#D946EF",
+            sort_order=1,
         )
-        self.cat_internet = Category(
+        self.cat_investments = Category(
             user_id=user_id,
-            group_id=g_utilities.id,
-            name="Internet",
-            icon="wifi",
-            color="#06b6d4",
-            sort_order=6,
+            group_id=g_other.id,
+            name="Investments",
+            icon="trending-up",
+            color="#0EA5E9",
+            is_transfer=True,
+            sort_order=2,
         )
-        self.cat_cellphone = Category(
+        self.cat_other = Category(
             user_id=user_id,
-            group_id=g_utilities.id,
-            name="Cell Phone",
-            icon="smartphone",
-            color="#8b5cf6",
-            sort_order=7,
-        )
-        self.cat_entertainment = Category(
-            user_id=user_id,
-            group_id=g_entertain.id,
-            name="Entertainment",
-            icon="tv",
-            color="#ec4899",
-            sort_order=8,
+            group_id=g_other.id,
+            name="Other",
+            icon="help-circle",
+            color="#6B7280",
+            sort_order=3,
         )
         self.cat_shopping = Category(
             user_id=user_id,
-            group_id=g_shopping.id,
+            group_id=g_other.id,
             name="Shopping",
             icon="shopping-bag",
-            color="#6366f1",
-            sort_order=9,
+            color="#F97316",
+            sort_order=4,
         )
-        self.cat_gym = Category(
+        self.cat_subscriptions = Category(
             user_id=user_id,
-            group_id=g_entertain.id,
-            name="Fitness & Gym",
-            icon="dumbbell",
-            color="#14b8a6",
-            sort_order=10,
+            group_id=g_other.id,
+            name="Subscriptions",
+            icon="smartphone",
+            color="#6366F1",
+            sort_order=5,
         )
+        self.cat_taxes = Category(
+            user_id=user_id,
+            group_id=g_other.id,
+            name="Taxes & Fees",
+            icon="landmark",
+            color="#78716C",
+            sort_order=6,
+        )
+        self.cat_transfers = Category(
+            user_id=user_id,
+            group_id=g_other.id,
+            name="Transfers",
+            icon="arrow-left-right",
+            color="#64748B",
+            is_transfer=True,
+            sort_order=7,
+        )
+
+        # Categories for Income
         self.cat_salary = Category(
             user_id=user_id,
             group_id=g_income.id,
-            name="Income / Salary",
-            icon="arrow-down-left",
-            color="#22c55e",
-            sort_order=11,
+            name="Salary & Income",
+            icon="dollar-sign",
+            color="#16A34A",
+            sort_order=1,
         )
+
+        # Aliases for compatibility with bills/recurring
+        self.cat_entertainment = self.cat_leisure
+        self.cat_gym = self.cat_health
+        self.cat_electricity = self.cat_other
+        self.cat_internet = self.cat_subscriptions
+        self.cat_cellphone = self.cat_subscriptions
 
         all_categories = [
             self.cat_rent,
-            self.cat_groceries,
             self.cat_dining,
+            self.cat_groceries,
             self.cat_transport,
-            self.cat_electricity,
-            self.cat_internet,
-            self.cat_cellphone,
-            self.cat_entertainment,
+            self.cat_education,
+            self.cat_health,
+            self.cat_leisure,
+            self.cat_personal_care,
+            self.cat_donations,
+            self.cat_investments,
+            self.cat_other,
             self.cat_shopping,
-            self.cat_gym,
+            self.cat_subscriptions,
+            self.cat_taxes,
+            self.cat_transfers,
             self.cat_salary,
         ]
 
@@ -915,28 +1003,259 @@ class DemoDataProvider:
                 )
             )
 
-        # 6. Rules for Auto-Categorization
-        r1 = Rule(
+        # 6. Rules for Auto-Categorization & Matching (matching Screenshot_20260928_110133.png)
+        # 6a. Categorization rules
+        c1 = Rule(
             user_id=user_id,
-            name="Categorize Whole Foods as Groceries",
+            name="Transport",
+            priority=10,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"PILOT|FLYING|PETRO|TA #|LOVE'S|SHEETZ|SHELL|BP#|"
+                        r"TRAVEL PLAZA|NOURIA|RUTTERS|SUPERCHARGE|E-Z\*PASS|UBER"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_transport.id))],
+        )
+        c2 = Rule(
+            user_id=user_id,
+            name="Transfers",
+            priority=10,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"Transfer to|Transfer from|Transfer TO|Transfer FROM|"
+                        r"withdrawal|BARCLAYCARD|AMEX|EPAYMENT|DISCOVER DC|PYMNTS|SYF PAYMNT"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_transfers.id))],
+        )
+        c3 = Rule(
+            user_id=user_id,
+            name="Shopping",
+            priority=10,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"AMAZON|WAL-MART|WALMART|TARGET|DOLLAR TREE|BJS|WHOLESALE|"
+                        r"BURLINGTON|MARSHALLS|ROSS|PRIMARK|HOME DEPOT|WALGREENS|AFFIRM"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_shopping.id))],
+        )
+        c4 = Rule(
+            user_id=user_id,
+            name="Subscriptions",
+            priority=15,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=(
+                        r"YouTubePremium|YOUTUBEPREMIUM|SPOTIFY|Google One|GOOGLE.*ONE|"
+                        r"Workspace|WORKSPACE|GOOGLE.*CLOUD|Twitch|TWITCH"
+                    ),
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_subscriptions.id))],
+        )
+        c5 = Rule(
+            user_id=user_id,
+            name="Groceries",
+            priority=15,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"PRICERITE|FOOD BAZAAR|GALA FOODS|C TOWN|SHOPRITE|WHOLEFDS|TRADER JOE",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_groceries.id))],
+        )
+        c6 = Rule(
+            user_id=user_id,
+            name="Personal Care",
+            priority=20,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"WIG N|HAIR PLUS|SHUBH BEAUTY|SUPER BUBBLES",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_personal_care.id))],
+        )
+        c7 = Rule(
+            user_id=user_id,
+            name="Taxes & Fees",
+            priority=20,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"NSF FEE|International Fee|DISTRICT COURT|PASSPORT|ATI\*",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_taxes.id))],
+        )
+        c8 = Rule(
+            user_id=user_id,
+            name="Salary & Income",
+            priority=20,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"SALARY|PAYROLL|DIRECT DEPOSIT",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_salary.id))],
+        )
+        c9 = Rule(
+            user_id=user_id,
+            name="Health",
+            priority=20,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"NATIONAL INCOME LIFE|EDGE FITNESS|THE EDGE FITNESS",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_health.id))],
+        )
+        c10 = Rule(
+            user_id=user_id,
+            name="Leisure",
+            priority=20,
+            rule_type="categorization",
+            conditions=[
+                RuleCondition(
+                    field="description",
+                    op="regex",
+                    value=r"Merge Cooking|Fishdom|MONOPOLY GO|STEAM GAMES|GWL POCONOS",
+                )
+            ],
+            actions=[RuleAction(op="set_category", value=str(self.cat_leisure.id))],
+        )
+
+        # 6b. Transfer matching rules
+        t1 = Rule(
+            user_id=user_id,
+            name="The description names the other account",
             priority=1,
-            conditions=[RuleCondition(field="description", op="contains", value="WHOLEFDS")],
-            actions=[
-                RuleAction(op="set_category", value=str(self.cat_groceries.id)),
-                RuleAction(op="set_description", value="Whole Foods"),
-            ],
+            is_active=False,
+            rule_type="transfer",
+            action_mode="links",
+            config={
+                "different_accounts": True,
+                "description_names_other_account": True,
+                "amount_match_mode": "exact",
+                "days_early": 2,
+                "days_late": 2,
+                "closest_date_wins": True,
+                "unique_candidate": False,
+                "criteria_summary": [
+                    "two different accounts",
+                    "one description names the other account",
+                    "the amount matches exactly",
+                    "up to 2 days early, 2 days late",
+                    "the closest date wins",
+                ],
+            },
         )
-        r2 = Rule(
+        t2 = Rule(
             user_id=user_id,
-            name="Categorize Netflix as Entertainment",
+            name="Exact amount, nearby date",
             priority=2,
-            conditions=[RuleCondition(field="description", op="contains", value="NETFLIX")],
-            actions=[
-                RuleAction(op="set_category", value=str(self.cat_entertainment.id)),
-                RuleAction(op="set_description", value="Netflix"),
-            ],
+            is_active=True,
+            rule_type="transfer",
+            action_mode="links",
+            config={
+                "different_accounts": True,
+                "amount_match_mode": "exact",
+                "days_early": 2,
+                "days_late": 2,
+                "closest_date_wins": True,
+                "unique_candidate": True,
+                "criteria_summary": [
+                    "two different accounts",
+                    "the amount matches exactly",
+                    "up to 2 days early, 2 days late",
+                    "the closest date wins",
+                    "only one candidate fits",
+                ],
+            },
         )
-        all_rules = [r1, r2]
+        t3 = Rule(
+            user_id=user_id,
+            name="Close amount, wider window",
+            priority=3,
+            is_active=False,
+            rule_type="transfer",
+            action_mode="suggests",
+            config={
+                "different_accounts": True,
+                "amount_match_mode": "within_percent",
+                "amount_tolerance_percent": 1.0,
+                "days_early": 5,
+                "days_late": 5,
+                "closest_date_wins": False,
+                "unique_candidate": False,
+                "criteria_summary": [
+                    "two different accounts",
+                    "the amount is within 1%",
+                    "up to 5 days early, 5 days late",
+                ],
+            },
+        )
+
+        # 6c. Recurring matching rules
+        rec1 = Rule(
+            user_id=user_id,
+            name="Same account, exact amount",
+            priority=1,
+            is_active=True,
+            rule_type="recurring",
+            action_mode="links",
+            config={
+                "direction": "either",
+                "same_account": True,
+                "amount_match_mode": "exact",
+                "days_early": 3,
+                "days_late": 5,
+                "description_similarity": 0.60,
+                "closest_date_wins": False,
+                "criteria_summary": [
+                    "when money comes in or goes out",
+                    "the same account",
+                    "the amount matches exactly",
+                    "up to 3 days early, 5 days late",
+                    "the description is at least 0.60 similar",
+                ],
+            },
+        )
+
+        all_rules = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, t1, t2, t3, rec1]
 
         # 7. Dashboard Summary matching concept reference image
         dashboard_summary = DashboardSummary(

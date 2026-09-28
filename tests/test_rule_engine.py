@@ -7,6 +7,10 @@ from decimal import Decimal
 import pytest
 
 from kash.domain.models import (
+    Account,
+    AccountType,
+    Bill,
+    BillFrequency,
     Category,
     Rule,
     RuleAction,
@@ -18,6 +22,9 @@ from kash.services.rules import (
     apply_rules_to_transaction,
     compile_rule_regex,
     evaluate_conditions,
+    evaluate_recurring_rules,
+    evaluate_transfer_rules,
+    generate_rule_criteria_summary,
     match_condition,
     normalize_text,
     preview_rule,
@@ -288,3 +295,154 @@ def test_rule_preview():
     assert item.new_description == "Chipotle Mexican Grill"
     assert item.new_category_name == "Food"
     assert item.will_change is True
+
+
+def test_transfer_matching_rule_evaluation():
+    """Verify evaluation of transfer rules linking debit and credit legs."""
+    acc_checking = Account(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        name="Chase Checking",
+        account_type=AccountType.CHECKING,
+    )
+    acc_savings = Account(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        name="Chase Savings",
+        account_type=AccountType.SAVINGS,
+    )
+    accounts_by_id = {acc_checking.id: acc_checking, acc_savings.id: acc_savings}
+
+    tx_debit = Transaction(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        account_id=acc_checking.id,
+        date=date(2026, 4, 10),
+        amount=Decimal("-500.00"),
+        type=TransactionType.DEBIT,
+        original_description="Online Transfer to Savings",
+        clean_description="Online Transfer to Savings",
+    )
+    tx_credit = Transaction(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        account_id=acc_savings.id,
+        date=date(2026, 4, 11),
+        amount=Decimal("500.00"),
+        type=TransactionType.CREDIT,
+        original_description="Deposit from Checking",
+        clean_description="Deposit from Checking",
+    )
+
+    transfer_rule = Rule(
+        user_id=USER_ID,
+        name="Exact amount, nearby date",
+        priority=1,
+        is_active=True,
+        rule_type="transfer",
+        action_mode="links",
+        config={
+            "different_accounts": True,
+            "amount_match_mode": "exact",
+            "days_early": 2,
+            "days_late": 2,
+            "closest_date_wins": True,
+            "unique_candidate": True,
+        },
+    )
+
+    matches = evaluate_transfer_rules(
+        rules=[transfer_rule],
+        transactions=[tx_debit, tx_credit],
+        accounts_by_id=accounts_by_id,
+    )
+
+    assert len(matches) == 1
+    m = matches[0]
+    assert m.rule_name == "Exact amount, nearby date"
+    assert m.action_mode == "links"
+    assert m.tx_out.id == tx_debit.id
+    assert m.tx_in.id == tx_credit.id
+    assert "Exact amount match" in m.reasons
+
+
+def test_recurring_matching_rule_evaluation():
+    """Verify evaluation of recurring rules linking expected bills with transactions."""
+    acc_checking = Account(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        name="Chase Checking",
+        account_type=AccountType.CHECKING,
+    )
+    bill = Bill(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        account_id=acc_checking.id,
+        name="Netflix",
+        merchant_name="Netflix",
+        expected_amount=Decimal("15.99"),
+        frequency=BillFrequency.MONTHLY,
+        next_due_date=date(2026, 4, 15),
+    )
+
+    tx = Transaction(
+        id=uuid.uuid4(),
+        user_id=USER_ID,
+        account_id=acc_checking.id,
+        date=date(2026, 4, 16),
+        amount=Decimal("-15.99"),
+        type=TransactionType.DEBIT,
+        original_description="NETFLIX.COM PAYMENT",
+        clean_description="Netflix",
+    )
+
+    rec_rule = Rule(
+        user_id=USER_ID,
+        name="Same account, exact amount",
+        priority=1,
+        is_active=True,
+        rule_type="recurring",
+        action_mode="links",
+        config={
+            "same_account": True,
+            "amount_match_mode": "exact",
+            "days_early": 3,
+            "days_late": 5,
+            "description_similarity": 0.60,
+        },
+    )
+
+    matches = evaluate_recurring_rules(
+        rules=[rec_rule],
+        transactions=[tx],
+        bills=[bill],
+    )
+
+    assert len(matches) == 1
+    m = matches[0]
+    assert m.rule_name == "Same account, exact amount"
+    assert m.transaction.id == tx.id
+    assert m.bill.id == bill.id
+
+
+def test_generate_rule_criteria_summary():
+    """Verify human-readable bullet generation for transfer and recurring rules."""
+    transfer_rule = Rule(
+        user_id=USER_ID,
+        name="Transfer Rule",
+        rule_type="transfer",
+        config={
+            "different_accounts": True,
+            "amount_match_mode": "exact",
+            "days_early": 2,
+            "days_late": 2,
+            "closest_date_wins": True,
+            "unique_candidate": True,
+        },
+    )
+    bullets = generate_rule_criteria_summary(transfer_rule)
+    assert "two different accounts" in bullets
+    assert "the amount matches exactly" in bullets
+    assert "up to 2 days early, 2 days late" in bullets
+    assert "the closest date wins" in bullets
+    assert "only one candidate fits" in bullets

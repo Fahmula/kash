@@ -10,12 +10,17 @@ client = TestClient(app)
 
 
 def test_get_rules_page():
-    """Verify /rules renders properly with list of rules and creation modal."""
+    """Verify /rules renders properly with the 3 distinct visual sections and creation modals."""
     response = client.get("/rules")
     assert response.status_code == 200
-    assert "Transaction Rules" in response.text
-    assert "Create Categorization Rule" in response.text
-    assert "Run All Rules" in response.text
+    # 3 sections from Screenshot_20260928_110133.png
+    assert "Categorization Rules" in response.text
+    assert "Transfer rules" in response.text
+    assert "Recurring rules" in response.text
+    # Modals & toolbar
+    assert "New Rule" in response.text
+    assert "New matching rule" in response.text
+    assert "Reset and reapply" in response.text
 
 
 def test_rule_live_preview_endpoint():
@@ -35,7 +40,7 @@ def test_rule_live_preview_endpoint():
 
 
 def test_create_and_delete_rule():
-    """Verify creating a new rule via form post and subsequent deletion."""
+    """Verify creating a new categorization rule via form post and subsequent deletion."""
     create_payload = {
         "name": "Automated Test Rule",
         "priority": "5",
@@ -43,13 +48,41 @@ def test_create_and_delete_rule():
         "field[]": ["description"],
         "op[]": ["contains"],
         "val[]": ["TestKeyword"],
-        "action_op[]": ["append_notes"],
-        "action_val[]": ["#testnote"],
+        "action_op[]": ["set_description"],
+        "action_val[]": ["CleanedTestDesc"],
         "apply_to_existing": "true",
     }
     response = client.post("/rules/new", data=create_payload, follow_redirects=True)
     assert response.status_code == 200
     assert "Automated Test Rule" in response.text
+
+
+def test_create_matching_rule_and_reorder():
+    """Verify creating a Transfer matching rule and reordering."""
+    payload = {
+        "rule_type": "transfer",
+        "name": "Test Matching Transfer Rule",
+        "action_mode": "links",
+        "direction": "either",
+        "days_early": "2",
+        "days_late": "2",
+        "amount_match_mode": "exact",
+        "different_accounts": "true",
+        "closest_date_wins": "true",
+        "unique_candidate": "true",
+    }
+    response = client.post("/rules/matching/new", data=payload, follow_redirects=True)
+    assert response.status_code == 200
+    assert "Test Matching Transfer Rule" in response.text
+    assert "Links" in response.text
+
+
+def test_export_rules_endpoint():
+    """Verify GET /rules/export provides JSON file download."""
+    response = client.get("/rules/export")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    assert "attachment; filename=" in response.headers.get("content-disposition", "")
 
 
 def test_run_all_rules_endpoint():
@@ -60,21 +93,23 @@ def test_run_all_rules_endpoint():
 
 
 def test_get_categories_page():
-    """Verify /categories renders groups, categories, and Add Category modal."""
+    """Verify /categories renders groups, categories, Transfer badge, and Add Category modal."""
     response = client.get("/categories")
     assert response.status_code == 200
     assert "Categories" in response.text
     assert "Add Category" in response.text
-    assert "Add New Category" in response.text
+    assert "Add Group" in response.text
+    assert "Housing" in response.text
+    assert "Food & Dining" in response.text
+    assert "Transfer" in response.text
 
 
 def test_create_category():
     """Verify creating a new category via form post."""
-    # First get a group id from categories page or provider
     cat_payload = {
         "name": "Special Hobbies",
         "group_id": str(uuid.uuid4()),
-        "icon": "film",
+        "icon": "tv",
         "color": "#8b5cf6",
     }
     response = client.post("/categories/new", data=cat_payload, follow_redirects=True)

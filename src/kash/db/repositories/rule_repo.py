@@ -16,13 +16,12 @@ class SqlRuleRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]):
         self._session_factory = session_factory
 
-    async def list_rules(self, user_id: UUID) -> list[Rule]:
+    async def list_rules(self, user_id: UUID, rule_type: str | None = None) -> list[Rule]:
         async with self._session_factory() as session:
-            stmt = (
-                select(RuleModel)
-                .where(RuleModel.user_id == user_id)
-                .order_by(RuleModel.priority.asc())
-            )
+            stmt = select(RuleModel).where(RuleModel.user_id == user_id)
+            if rule_type:
+                stmt = stmt.where(RuleModel.rule_type == rule_type)
+            stmt = stmt.order_by(RuleModel.priority.asc(), RuleModel.id.asc())
             result = await session.execute(stmt)
             return [rule_to_domain(row) for row in result.scalars().all()]
 
@@ -41,9 +40,14 @@ class SqlRuleRepository:
                 name=rule.name,
                 priority=rule.priority,
                 is_active=rule.is_active,
+                rule_type=rule.rule_type,
+                action_mode=rule.action_mode,
+                config=rule.config,
                 conditions_op=rule.conditions_op,
-                conditions=[c.model_dump() for c in rule.conditions],
-                actions=[a.model_dump() for a in rule.actions],
+                conditions=[
+                    c.model_dump() if hasattr(c, "model_dump") else c for c in rule.conditions
+                ],
+                actions=[a.model_dump() if hasattr(a, "model_dump") else a for a in rule.actions],
             )
             session.add(model)
             await session.commit()
@@ -59,9 +63,16 @@ class SqlRuleRepository:
             model.name = rule.name
             model.priority = rule.priority
             model.is_active = rule.is_active
+            model.rule_type = rule.rule_type
+            model.action_mode = rule.action_mode
+            model.config = rule.config
             model.conditions_op = rule.conditions_op
-            model.conditions = [c.model_dump() for c in rule.conditions]
-            model.actions = [a.model_dump() for a in rule.actions]
+            model.conditions = [
+                c.model_dump() if hasattr(c, "model_dump") else c for c in rule.conditions
+            ]
+            model.actions = [
+                a.model_dump() if hasattr(a, "model_dump") else a for a in rule.actions
+            ]
 
             await session.commit()
             await session.refresh(model)

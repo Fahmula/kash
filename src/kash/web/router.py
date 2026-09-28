@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -16,6 +17,7 @@ from kash.domain.models import (
     BillFrequency,
     CandidateStatus,
     Category,
+    CategoryGroup,
     Goal,
     Rule,
     RuleAction,
@@ -444,6 +446,57 @@ async def create_category(
     return RedirectResponse(url="/categories", status_code=303)
 
 
+@router.post("/categories/groups/new", response_class=HTMLResponse)
+async def create_category_group(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    icon: Annotated[str, Form()] = "folder",
+    color: Annotated[str, Form()] = "#64748b",
+) -> Response:
+    """Create a new category group."""
+    user_id = DEMO_USER_ID
+    groups = await provider.categories.list_groups(user_id)
+    next_sort = max([g.sort_order for g in groups] or [0]) + 1
+    new_group = CategoryGroup(
+        id=uuid4(),
+        user_id=user_id,
+        name=name.strip(),
+        icon=icon.strip() or "folder",
+        color=color.strip() or "#64748b",
+        sort_order=next_sort,
+    )
+    await provider.categories.create_group(new_group)
+    return RedirectResponse(url="/categories", status_code=303)
+
+
+@router.post("/categories/{cat_id}/update", response_class=HTMLResponse)
+async def update_category_endpoint(
+    request: Request,
+    cat_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Update existing category details."""
+    cat = await provider.categories.get_category(cat_id)
+    if not cat:
+        return RedirectResponse(url="/categories", status_code=303)
+
+    form = await request.form()
+    cat.name = str(form.get("name") or cat.name).strip()
+    cat.icon = str(form.get("icon") or cat.icon).strip()
+    cat.color = str(form.get("color") or cat.color).strip()
+    if form.get("group_id"):
+        try:
+            cat.group_id = UUID(str(form.get("group_id")))
+        except ValueError:
+            pass
+    cat.is_transfer = bool(form.get("is_transfer"))
+    cat.is_hidden = bool(form.get("is_hidden"))
+
+    await provider.categories.update_category(cat)
+    return RedirectResponse(url="/categories", status_code=303)
+
+
 @router.post("/categories/{cat_id}/hide", response_class=HTMLResponse)
 async def toggle_hide_category(
     request: Request,
@@ -462,21 +515,111 @@ async def toggle_hide_category(
 async def rules(
     request: Request,
     provider: Annotated[DataProvider, Depends(get_data_provider)],
+    cat_id: str | None = None,
+    status: str | None = None,
+    action: str | None = None,
+    sort: str = "priority",
+    q: str | None = None,
 ) -> HTMLResponse:
-    """Manage categorization rules."""
+    """Manage categorization rules, transfer matching rules, and recurring matching rules."""
     templates = get_templates(request)
     user_id = DEMO_USER_ID
 
-    rules_list = await provider.rules.list_rules(user_id)
+    all_rules = await provider.rules.list_rules(user_id)
     all_cats = await provider.categories.list_categories(user_id)
+    all_accounts = await provider.accounts.list_accounts(user_id)
+
+    cat_rules = [
+        r for r in all_rules if getattr(r, "rule_type", "categorization") == "categorization"
+    ]
+    transfer_rules = [
+        r for r in all_rules if getattr(r, "rule_type", "categorization") == "transfer"
+    ]
+    recurring_rules = [
+        r for r in all_rules if getattr(r, "rule_type", "categorization") == "recurring"
+    ]
+
+    # Filter categorization rules
+    if q:
+        q_clean = q.lower().strip()
+        cat_rules = [
+            r
+            for r in cat_rules
+            if q_clean in r.name.lower()
+            or any(
+                q_clean
+                in str(
+                    c.get("value", "") if isinstance(c, dict) else getattr(c, "value", "")
+                ).lower()
+                for c in r.conditions
+            )
+        ]
+
+    if status == "active":
+        cat_rules = [r for r in cat_rules if r.is_active]
+    elif status == "inactive":
+        cat_rules = [r for r in cat_rules if not r.is_active]
+
+    if cat_id and cat_id != "all":
+        cat_rules = [
+            r
+            for r in cat_rules
+            if any(
+                str(getattr(a, "value", "") if hasattr(a, "value") else a.get("value", ""))
+                == cat_id
+                for a in r.actions
+            )
+        ]
+
+    if action and action != "all":
+        cat_rules = [
+            r
+            for r in cat_rules
+            if any(
+                str(getattr(a, "op", "") if hasattr(a, "op") else a.get("op", "")) == action
+                for a in r.actions
+            )
+        ]
+
+    # Sort categorization rules
+    if sort == "name":
+        cat_rules.sort(key=lambda r: r.name.lower())
+    elif sort == "category":
+        cat_map = {str(c.id): c.name for c in all_cats}
+        cat_rules.sort(
+            key=lambda r: cat_map.get(
+                str(
+                    r.actions[0].value
+                    if hasattr(r.actions[0], "value")
+                    else r.actions[0].get("value")
+                )
+                if r.actions
+                else "",
+                "",
+            ).lower()
+        )
+    else:
+        cat_rules.sort(key=lambda r: (r.priority, r.id))
+
+    transfer_rules.sort(key=lambda r: (r.priority, r.id))
+    recurring_rules.sort(key=lambda r: (r.priority, r.id))
 
     return templates.TemplateResponse(
         request=request,
         name="pages/rules.html",
         context={
             "active_page": "rules",
-            "rules": rules_list,
+            "categorization_rules": cat_rules,
+            "transfer_rules": transfer_rules,
+            "recurring_rules": recurring_rules,
+            "rules": all_rules,
             "categories": all_cats,
+            "accounts": all_accounts,
+            "current_sort": sort,
+            "current_status": status or "all",
+            "current_cat_id": cat_id or "all",
+            "current_action": action or "all",
+            "current_q": q or "",
         },
     )
 
@@ -570,6 +713,8 @@ async def create_rule(
         name=name,
         priority=priority,
         is_active=True,
+        rule_type="categorization",
+        action_mode="links",
         conditions_op=conditions_op if conditions_op in ("and", "or") else "and",
         conditions=conditions,
         actions=actions,
@@ -579,6 +724,127 @@ async def create_rule(
     if form.get("apply_to_existing"):
         await provider.rules.apply_all_rules(user_id)
 
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/matching/new", response_class=HTMLResponse)
+async def create_matching_rule(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Create a new Transfer or Recurring matching rule."""
+    user_id = DEMO_USER_ID
+    form = await request.form()
+
+    rule_type = str(form.get("rule_type") or "transfer")
+    name = str(form.get("name") or "New Matching Rule").strip()
+    action_mode = str(form.get("action_mode") or "links")
+
+    different_accounts = bool(form.get("different_accounts") or rule_type == "transfer")
+    desc_names_account = bool(form.get("desc_names_account"))
+    closest_date_wins = bool(form.get("closest_date_wins"))
+    unique_candidate = bool(form.get("unique_candidate"))
+    amount_match_mode = str(form.get("amount_match_mode") or "exact")
+
+    try:
+        days_early = int(form.get("days_early") or (2 if rule_type == "transfer" else 3))
+    except (ValueError, TypeError):
+        days_early = 2
+
+    try:
+        days_late = int(form.get("days_late") or (2 if rule_type == "transfer" else 5))
+    except (ValueError, TypeError):
+        days_late = 2
+
+    desc_sim = str(form.get("description_similarity") or "off")
+    account_types = form.getlist("account_types[]")
+
+    existing = await provider.rules.list_rules(user_id, rule_type=rule_type)
+    next_p = max([r.priority for r in existing] or [0]) + 1
+
+    config = {
+        "direction": str(form.get("direction") or "either"),
+        "currencies": [
+            c.strip() for c in str(form.get("currencies") or "").split(",") if c.strip()
+        ],
+        "different_accounts": different_accounts,
+        "description_names_other_account": desc_names_account,
+        "closest_date_wins": closest_date_wins,
+        "unique_candidate": unique_candidate,
+        "amount_match_mode": amount_match_mode,
+        "days_early": days_early,
+        "days_late": days_late,
+        "description_similarity": desc_sim,
+        "account_types": account_types,
+    }
+
+    new_rule = Rule(
+        id=uuid4(),
+        user_id=user_id,
+        name=name,
+        priority=next_p,
+        is_active=True,
+        rule_type=rule_type,
+        action_mode=action_mode,
+        config=config,
+    )
+    await provider.rules.create_rule(new_rule)
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/{rule_id}/reorder", response_class=HTMLResponse)
+async def reorder_rule(
+    request: Request,
+    rule_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Move a rule up or down within its section."""
+    user_id = DEMO_USER_ID
+    form = await request.form()
+    direction = str(form.get("direction") or "up")
+
+    rule = await provider.rules.get_rule(rule_id)
+    if not rule:
+        return RedirectResponse(url="/rules", status_code=303)
+
+    section_rules = await provider.rules.list_rules(user_id, rule_type=rule.rule_type)
+    section_rules.sort(key=lambda r: (r.priority, r.id))
+
+    idx = next((i for i, r in enumerate(section_rules) if r.id == rule.id), -1)
+    if idx != -1:
+        target_idx = idx - 1 if direction == "up" else idx + 1
+        if 0 <= target_idx < len(section_rules):
+            other = section_rules[target_idx]
+            rule.priority, other.priority = other.priority, rule.priority
+            await provider.rules.update_rule(rule)
+            await provider.rules.update_rule(other)
+
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.get("/rules/export")
+async def export_rules(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Export all user rules as a JSON file."""
+    user_id = DEMO_USER_ID
+    rules_list = await provider.rules.list_rules(user_id)
+    data = [r.model_dump(mode="json") for r in rules_list]
+    return Response(
+        content=json.dumps(data, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="kash_rules.json"'},
+    )
+
+
+@router.post("/rules/reset-defaults", response_class=HTMLResponse)
+async def reset_rules_to_defaults(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Reset rules to default curated presets and reapply."""
+    user_id = DEMO_USER_ID
+    await provider.rules.apply_all_rules(user_id)
     return RedirectResponse(url="/rules", status_code=303)
 
 
@@ -602,7 +868,7 @@ async def delete_rule(
     rule_id: UUID,
     provider: Annotated[DataProvider, Depends(get_data_provider)],
 ) -> Response:
-    """Delete a categorization rule."""
+    """Delete a rule."""
     await provider.rules.delete_rule(rule_id)
     if request.headers.get("hx-request"):
         return Response(content="", status_code=200)

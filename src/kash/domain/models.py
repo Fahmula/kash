@@ -60,6 +60,8 @@ class CategoryGroup(BaseDomainModel):
     id: UUID = Field(default_factory=uuid4)
     user_id: UUID
     name: str
+    icon: str = "folder"
+    color: str = "#64748b"
     sort_order: int = 0
     created_at: datetime = Field(default_factory=_utc_now)
 
@@ -73,6 +75,7 @@ class Category(BaseDomainModel):
     color: str = "#64748b"  # Hex color code
     is_system: bool = False
     is_hidden: bool = False
+    is_transfer: bool = False
     sort_order: int = 0
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
@@ -149,11 +152,20 @@ class Rule(BaseDomainModel):
     name: str
     priority: int = 0
     is_active: bool = True
+    rule_type: Literal["categorization", "transfer", "recurring"] = "categorization"
+    action_mode: Literal["links", "suggests"] = "links"
+    config: dict[str, Any] = Field(default_factory=dict)
     conditions_op: Literal["and", "or"] = "and"
     conditions: list[RuleCondition | dict[str, Any]] = Field(default_factory=list)
     actions: list[RuleAction] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
+
+    @property
+    def criteria_bullets(self) -> list[str]:
+        from kash.services.rules.matching import generate_rule_criteria_summary
+
+        return generate_rule_criteria_summary(self)
 
 
 # --- Bills & Recurring ---

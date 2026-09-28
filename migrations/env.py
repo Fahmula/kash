@@ -1,14 +1,14 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from alembic import context
+import kash.db.models  # noqa: F401 - Register all models with Base.metadata
 from kash.config import get_settings
 from kash.db.base import Base
-import kash.db.models  # noqa: F401 - Register all models with Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -28,6 +28,7 @@ if cli_url:
     config.set_main_option("sqlalchemy.url", cli_url)
 else:
     import os
+
     env_url = os.environ.get("DATABASE_URL")
     if env_url:
         config.set_main_option("sqlalchemy.url", env_url)

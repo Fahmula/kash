@@ -201,6 +201,8 @@ class CategoryGroupModel(Base):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    icon: Mapped[str] = mapped_column(String(50), default="folder", nullable=False)
+    color: Mapped[str] = mapped_column(String(20), default="#64748b", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -238,6 +240,7 @@ class CategoryModel(Base, TimestampMixin):
     color: Mapped[str] = mapped_column(String(20), default="#64748b", nullable=False)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_transfer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     # Relationships
@@ -369,6 +372,13 @@ class RuleModel(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    rule_type: Mapped[str] = mapped_column(
+        String(50), default="categorization", nullable=False
+    )  # categorization, transfer, recurring
+    action_mode: Mapped[str] = mapped_column(
+        String(50), default="links", nullable=False
+    )  # links, suggests
+    config: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     conditions_op: Mapped[str] = mapped_column(
         String(10), default="and", nullable=False
     )  # 'and', 'or'

@@ -26,6 +26,43 @@ class SqlCategoryRepository:
             result = await session.execute(stmt)
             return [category_group_to_domain(row) for row in result.scalars().all()]
 
+    async def get_group(self, group_id: UUID) -> CategoryGroup | None:
+        async with self._session_factory() as session:
+            stmt = select(CategoryGroupModel).where(CategoryGroupModel.id == group_id)
+            result = await session.execute(stmt)
+            row = result.scalar_one_or_none()
+            return category_group_to_domain(row) if row else None
+
+    async def create_group(self, group: CategoryGroup) -> CategoryGroup:
+        async with self._session_factory() as session:
+            model = CategoryGroupModel(
+                id=group.id,
+                user_id=group.user_id,
+                name=group.name,
+                icon=group.icon,
+                color=group.color,
+                sort_order=group.sort_order,
+            )
+            session.add(model)
+            await session.commit()
+            await session.refresh(model)
+            return category_group_to_domain(model)
+
+    async def update_group(self, group: CategoryGroup) -> CategoryGroup:
+        async with self._session_factory() as session:
+            model = await session.get(CategoryGroupModel, group.id)
+            if not model:
+                raise ValueError(f"CategoryGroup {group.id} not found")
+
+            model.name = group.name
+            model.icon = group.icon
+            model.color = group.color
+            model.sort_order = group.sort_order
+
+            await session.commit()
+            await session.refresh(model)
+            return category_group_to_domain(model)
+
     async def list_categories(self, user_id: UUID, include_hidden: bool = False) -> list[Category]:
         async with self._session_factory() as session:
             stmt = select(CategoryModel).where(CategoryModel.user_id == user_id)
@@ -54,6 +91,7 @@ class SqlCategoryRepository:
                 color=category.color,
                 is_system=category.is_system,
                 is_hidden=category.is_hidden,
+                is_transfer=category.is_transfer,
                 sort_order=category.sort_order,
             )
             session.add(model)
@@ -72,6 +110,7 @@ class SqlCategoryRepository:
             model.icon = category.icon
             model.color = category.color
             model.is_hidden = category.is_hidden
+            model.is_transfer = category.is_transfer
             model.sort_order = category.sort_order
 
             await session.commit()
