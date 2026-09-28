@@ -128,10 +128,23 @@ class DataProvider(Protocol):
     Allows clean swapping between DemoDataProvider and DatabaseDataProvider.
     """
 
-    accounts: AccountRepository
-    transactions: TransactionRepository
-    categories: CategoryRepository
-    rules: RuleRepository
-    bills: BillRepository
-    budgets: BudgetRepository
-    dashboard: DashboardRepository
+    @property
+    def accounts(self) -> AccountRepository: ...
+
+    @property
+    def transactions(self) -> TransactionRepository: ...
+
+    @property
+    def categories(self) -> CategoryRepository: ...
+
+    @property
+    def rules(self) -> RuleRepository: ...
+
+    @property
+    def bills(self) -> BillRepository: ...
+
+    @property
+    def budgets(self) -> BudgetRepository: ...
+
+    @property
+    def dashboard(self) -> DashboardRepository: ...

@@ -23,8 +23,8 @@ Kash is built as an independent, original codebase with its own architectural pr
 |---|---|---|
 | **Phase 0** | Discovery, Reference Inspection, Architecture & Plan Approval | [x] Completed |
 | **Phase 1** | Repository Foundation, Design System, Data Contracts & Environment | [x] Completed |
-| **Phase 2** | Responsive UI Shell & Functional Screens with Centralized Demo Data | [ ] Ready to start |
-| **Phase 3** | PostgreSQL Database, Migrations & Core Financial Logic | [ ] Pending Phase 2 |
+| **Phase 2** | Responsive UI Shell & Functional Screens with Centralized Demo Data | [x] Completed |
+| **Phase 3** | PostgreSQL Database, Migrations & Core Financial Logic | [ ] Ready to start |
 | **Phase 4** | Categories, Rules Engine, Budgets & Automatic Bill Detection Engine | [ ] Pending Phase 3 |
 | **Phase 5** | Bank Synchronization Abstraction (SimpleFIN & Mock Provider) | [ ] Pending Phase 4 |
 | **Phase 6** | Frontend Integration, Reports, General Recurring & Polishing | [ ] Pending Phase 5 |
@@ -94,54 +94,54 @@ Kash is built as an independent, original codebase with its own architectural pr
 ---
 
 ### Phase 2: Responsive UI Shell & Functional Screens with Centralized Demo Data
-- [ ] `TASK-P2-01`: **Centralized Demo Data Provider Implementation**
+- [x] `TASK-P2-01`: **Centralized Demo Data Provider Implementation**
   - *Description*: Implement `DemoDataProvider` implementing all repository interfaces. Generate realistic, internally consistent financial data: 5 accounts, 100+ transactions spanning 90 days, 15 categories, 5 upcoming bills, 2 recurring subscriptions, and a monthly budget.
   - *Dependencies*: `TASK-P1-04`.
   - *Acceptance Criteria*: Zero hardcoded values in templates. All screen queries fulfilled via `DemoDataProvider`.
   - *Verification*: Data provider unit test verifying mathematical consistency (e.g. account balances match transaction sums).
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-02`: **Responsive Application Layout Shell**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-02`: **Responsive Application Layout Shell**
   - *Description*: Build `base.html` template. Mobile: fixed bottom navigation bar with active indicators (Dashboard, Bills, Budget, Accounts, More). Desktop: responsive left sidebar navigation with search bar, notifications, and profile menu.
   - *Dependencies*: `TASK-P1-02`, `TASK-P2-01`.
   - *Acceptance Criteria*: Seamless transition between mobile (<768px) and desktop layouts, matching the UI concept image.
   - *Verification*: Responsive layout rendered and verified at 375px (mobile) and 1440px (desktop) viewports.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-03`: **Dashboard Screen Implementation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-03`: **Dashboard Screen Implementation**
   - *Description*: Implement Dashboard route and Jinja2/HTMX templates: Total Net Worth card with monthly trend, Income/Expense split cards, Budget Progress bar, Recent Transactions list, and Upcoming Bills preview.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Visual layout mirrors the reference concept image. HTMX used for partial refreshes.
   - *Verification*: Render test via FastAPI TestClient verifying all cards and values.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-04`: **Accounts Screen Implementation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-04`: **Accounts Screen Implementation**
   - *Description*: Implement Accounts route and templates: Net worth header, grouped accounts (Checking, Savings, Credit Cards, Investments, Cash), account balance cards, connection status badges, and recent account activity.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Account balances show negative values in red for debt, positive in green/neutral; modal for adding manual account.
   - *Verification*: FastAPI TestClient assertions on HTML output and account lists.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-05`: **Transactions Screen Implementation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-05`: **Transactions Screen Implementation**
   - *Description*: Implement searchable and filterable transaction list: search input (debounce via HTMX), account/category/date filters, debit/credit styling, split transaction indicator, and transaction edit modal.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Instant HTMX filtering without full page reloads.
   - *Verification*: Filter search query tests with mock transactions.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-06`: **Bills Screen Implementation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-06`: **Bills Screen Implementation**
   - *Description*: Implement Bills screen: "Upcoming Bills" section with due dates and countdown badges, "Recurring Subscriptions" section, and "Add Bill" modal. Include the "Detected Bills" review banner.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Direct visual alignment with the "Bills" mobile screen from reference concept image.
   - *Verification*: Render tests for upcoming bills and detected candidate review banners.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-07`: **Budget Screen Implementation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-07`: **Budget Screen Implementation**
   - *Description*: Implement Budget screen: Month selector (`< April 2025 >`), circular progress donut (Spent vs Budgeted vs Remaining), and category progress bars with percentage and status colors.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Visual donut gauge, category bars matching reference image.
   - *Verification*: Render test with various budget utilization levels (under, near limit, overspent).
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P2-08`: **More Screen & Secondary Navigation**
+  - *Status*: [x] Completed.
+- [x] `TASK-P2-08`: **More Screen & Secondary Navigation**
   - *Description*: Implement "More" screen on mobile and secondary pages: Categories manager, Rules manager, Reports preview, Goals placeholder, Settings, Bank Connections, and Data & Backup.
   - *Dependencies*: `TASK-P2-02`.
   - *Acceptance Criteria*: Clean list navigation linking to all system configuration modules.
   - *Verification*: Route tests ensuring all sub-pages resolve with HTTP 200.
-  - *Status*: [ ] Not Started.
+  - *Status*: [x] Completed.
 
 ---
 

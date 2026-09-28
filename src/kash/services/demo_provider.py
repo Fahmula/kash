@@ -1,0 +1,893 @@
+"""Centralized realistic Demo Data Provider for Kash.
+
+Provides mathematically consistent, realistic financial data for all screens,
+implementing all repository protocols defined in `src/kash/domain/protocols.py`.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from kash.domain.models import (
+    Account,
+    AccountType,
+    Bill,
+    BillDetectionCandidate,
+    BillFrequency,
+    BillOccurrence,
+    BillOccurrenceStatus,
+    BillStatus,
+    Budget,
+    CandidateStatus,
+    Category,
+    CategoryBudgetProgress,
+    CategoryGroup,
+    DashboardSummary,
+    Rule,
+    RuleAction,
+    RuleCondition,
+    Transaction,
+    TransactionSource,
+    TransactionType,
+)
+
+# Standard Demo User UUID
+DEMO_USER_ID = UUID("00000000-0000-0000-0000-000000000001")
+
+
+class DemoAccountRepository:
+    """In-memory account repository with realistic account data."""
+
+    def __init__(self, accounts: list[Account]) -> None:
+        self._accounts = {acc.id: acc for acc in accounts}
+
+    async def list_accounts(self, user_id: UUID) -> list[Account]:
+        return [acc for acc in self._accounts.values() if acc.user_id == user_id and acc.is_active]
+
+    async def get_account(self, account_id: UUID) -> Account | None:
+        return self._accounts.get(account_id)
+
+    async def create_account(self, account: Account) -> Account:
+        self._accounts[account.id] = account
+        return account
+
+    async def update_account(self, account: Account) -> Account:
+        self._accounts[account.id] = account
+        return account
+
+    async def delete_account(self, account_id: UUID) -> bool:
+        if account_id in self._accounts:
+            self._accounts[account_id].is_active = False
+            return True
+        return False
+
+
+class DemoTransactionRepository:
+    """In-memory transaction repository supporting filtering and search."""
+
+    def __init__(self, transactions: list[Transaction]) -> None:
+        self._transactions = {tx.id: tx for tx in transactions}
+
+    async def list_transactions(
+        self,
+        user_id: UUID,
+        account_id: UUID | None = None,
+        category_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Transaction]:
+        results = [tx for tx in self._transactions.values() if tx.user_id == user_id]
+
+        if account_id:
+            results = [tx for tx in results if tx.account_id == account_id]
+        if category_id:
+            results = [tx for tx in results if tx.category_id == category_id]
+        if start_date:
+            results = [tx for tx in results if tx.date >= start_date]
+        if end_date:
+            results = [tx for tx in results if tx.date <= end_date]
+        if search:
+            query = search.lower().strip()
+            results = [
+                tx
+                for tx in results
+                if query in tx.clean_description.lower()
+                or query in tx.original_description.lower()
+                or (tx.merchant_name and query in tx.merchant_name.lower())
+                or (tx.notes and query in tx.notes.lower())
+            ]
+
+        # Sort descending by date
+        results.sort(key=lambda t: t.date, reverse=True)
+        return results[offset : offset + limit]
+
+    async def get_transaction(self, tx_id: UUID) -> Transaction | None:
+        return self._transactions.get(tx_id)
+
+    async def create_transaction(self, tx: Transaction) -> Transaction:
+        self._transactions[tx.id] = tx
+        return tx
+
+    async def update_transaction(self, tx: Transaction) -> Transaction:
+        self._transactions[tx.id] = tx
+        return tx
+
+    async def delete_transaction(self, tx_id: UUID) -> bool:
+        return self._transactions.pop(tx_id, None) is not None
+
+
+class DemoCategoryRepository:
+    """In-memory category repository."""
+
+    def __init__(self, groups: list[CategoryGroup], categories: list[Category]) -> None:
+        self._groups = {g.id: g for g in groups}
+        self._categories = {c.id: c for c in categories}
+
+    async def list_groups(self, user_id: UUID) -> list[CategoryGroup]:
+        return sorted(
+            [g for g in self._groups.values() if g.user_id == user_id],
+            key=lambda g: g.sort_order,
+        )
+
+    async def list_categories(self, user_id: UUID, include_hidden: bool = False) -> list[Category]:
+        cats = [
+            c
+            for c in self._categories.values()
+            if c.user_id == user_id and (include_hidden or not c.is_hidden)
+        ]
+        return sorted(cats, key=lambda c: c.sort_order)
+
+    async def get_category(self, category_id: UUID) -> Category | None:
+        return self._categories.get(category_id)
+
+    async def create_category(self, category: Category) -> Category:
+        self._categories[category.id] = category
+        return category
+
+    async def update_category(self, category: Category) -> Category:
+        self._categories[category.id] = category
+        return category
+
+
+class DemoRuleRepository:
+    """In-memory rule repository."""
+
+    def __init__(self, rules: list[Rule]) -> None:
+        self._rules = {r.id: r for r in rules}
+
+    async def list_rules(self, user_id: UUID) -> list[Rule]:
+        rules = [r for r in self._rules.values() if r.user_id == user_id and r.is_active]
+        return sorted(rules, key=lambda r: r.priority)
+
+    async def get_rule(self, rule_id: UUID) -> Rule | None:
+        return self._rules.get(rule_id)
+
+    async def create_rule(self, rule: Rule) -> Rule:
+        self._rules[rule.id] = rule
+        return rule
+
+    async def update_rule(self, rule: Rule) -> Rule:
+        self._rules[rule.id] = rule
+        return rule
+
+    async def delete_rule(self, rule_id: UUID) -> bool:
+        return self._rules.pop(rule_id, None) is not None
+
+
+class DemoBillRepository:
+    """In-memory bill, occurrence, and detection candidate repository."""
+
+    def __init__(
+        self,
+        bills: list[Bill],
+        occurrences: list[BillOccurrence],
+        candidates: list[BillDetectionCandidate],
+    ) -> None:
+        self._bills = {b.id: b for b in bills}
+        self._occurrences = {o.id: o for o in occurrences}
+        self._candidates = {c.id: c for c in candidates}
+
+    async def list_bills(self, user_id: UUID, status: BillStatus | None = None) -> list[Bill]:
+        bills = [
+            b
+            for b in self._bills.values()
+            if b.user_id == user_id and (status is None or b.status == status)
+        ]
+        return sorted(bills, key=lambda b: b.next_due_date)
+
+    async def get_bill(self, bill_id: UUID) -> Bill | None:
+        return self._bills.get(bill_id)
+
+    async def create_bill(self, bill: Bill) -> Bill:
+        self._bills[bill.id] = bill
+        return bill
+
+    async def update_bill(self, bill: Bill) -> Bill:
+        self._bills[bill.id] = bill
+        return bill
+
+    async def delete_bill(self, bill_id: UUID) -> bool:
+        if bill_id in self._bills:
+            self._bills[bill_id].status = BillStatus.ARCHIVED
+            return True
+        return False
+
+    async def list_upcoming_occurrences(
+        self, user_id: UUID, days_ahead: int = 14
+    ) -> list[tuple[Bill, BillOccurrence]]:
+        cutoff = date.today() + timedelta(days=days_ahead)
+        results: list[tuple[Bill, BillOccurrence]] = []
+        for occ in self._occurrences.values():
+            if occ.due_date <= cutoff and occ.status == BillOccurrenceStatus.UPCOMING:
+                bill = self._bills.get(occ.bill_id)
+                if bill and bill.user_id == user_id and bill.status == BillStatus.ACTIVE:
+                    results.append((bill, occ))
+        results.sort(key=lambda item: item[1].due_date)
+        return results
+
+    async def list_detection_candidates(
+        self,
+        user_id: UUID,
+        status: CandidateStatus = CandidateStatus.PENDING_REVIEW,
+    ) -> list[BillDetectionCandidate]:
+        return [c for c in self._candidates.values() if c.user_id == user_id and c.status == status]
+
+    async def update_candidate_status(self, candidate_id: UUID, status: CandidateStatus) -> bool:
+        if candidate_id in self._candidates:
+            self._candidates[candidate_id].status = status
+            return True
+        return False
+
+
+class DemoBudgetRepository:
+    """In-memory budget repository."""
+
+    def __init__(
+        self,
+        budgets: list[Budget],
+        category_progress: list[CategoryBudgetProgress],
+    ) -> None:
+        self._budgets = {b.id: b for b in budgets}
+        self._category_progress = category_progress
+
+    async def get_budget(self, user_id: UUID, period: str) -> list[Budget]:
+        return [b for b in self._budgets.values() if b.user_id == user_id and b.period == period]
+
+    async def set_category_budget(
+        self,
+        user_id: UUID,
+        category_id: UUID,
+        period: str,
+        amount: Decimal,
+        rollover: bool = False,
+    ) -> Budget:
+        for b in self._budgets.values():
+            if b.user_id == user_id and b.category_id == category_id and b.period == period:
+                b.budgeted_amount = amount
+                b.enable_rollover = rollover
+                return b
+        new_budget = Budget(
+            user_id=user_id,
+            category_id=category_id,
+            period=period,
+            budgeted_amount=amount,
+            enable_rollover=rollover,
+        )
+        self._budgets[new_budget.id] = new_budget
+        return new_budget
+
+    async def get_budget_progress(self, user_id: UUID, period: str) -> list[CategoryBudgetProgress]:
+        return self._category_progress
+
+
+class DemoDashboardRepository:
+    """In-memory dashboard summary repository."""
+
+    def __init__(self, summary: DashboardSummary) -> None:
+        self._summary = summary
+
+    async def get_summary(self, user_id: UUID) -> DashboardSummary:
+        return self._summary
+
+
+class DemoDataProvider:
+    """Central unified Demo Data Provider.
+
+    Supplies pre-configured, realistic, mathematically sound data
+    conforming directly to the visual concept image.
+    """
+
+    def __init__(self) -> None:
+        self._init_data()
+
+    def _init_data(self) -> None:
+        user_id = DEMO_USER_ID
+
+        # 1. Accounts matching concept reference image
+        self.checking_acc = Account(
+            user_id=user_id,
+            name="Chase Checking",
+            account_type=AccountType.CHECKING,
+            currency="USD",
+            current_balance=Decimal("3482.1700"),
+            available_balance=Decimal("3482.1700"),
+            mask="4321",
+        )
+        self.savings_acc = Account(
+            user_id=user_id,
+            name="Chase Savings",
+            account_type=AccountType.SAVINGS,
+            currency="USD",
+            current_balance=Decimal("6250.0000"),
+            available_balance=Decimal("6250.0000"),
+            mask="8765",
+        )
+        self.credit_acc = Account(
+            user_id=user_id,
+            name="Chase Credit Card",
+            account_type=AccountType.CREDIT_CARD,
+            currency="USD",
+            current_balance=Decimal("-1248.7500"),
+            available_balance=Decimal("8751.2500"),
+            mask="1203",
+        )
+        self.paypal_acc = Account(
+            user_id=user_id,
+            name="PayPal",
+            account_type=AccountType.CASH,
+            currency="USD",
+            current_balance=Decimal("998.9400"),
+            available_balance=Decimal("998.9400"),
+            mask="5678",
+        )
+        self.invest_acc = Account(
+            user_id=user_id,
+            name="Investment Account",
+            account_type=AccountType.INVESTMENT,
+            currency="USD",
+            current_balance=Decimal("3000.0000"),
+            available_balance=Decimal("3000.0000"),
+            mask="1111",
+        )
+
+        all_accounts = [
+            self.checking_acc,
+            self.savings_acc,
+            self.credit_acc,
+            self.paypal_acc,
+            self.invest_acc,
+        ]
+
+        # 2. Categories matching concept reference image
+        g_housing = CategoryGroup(user_id=user_id, name="Housing", sort_order=1)
+        g_food = CategoryGroup(user_id=user_id, name="Food & Dining", sort_order=2)
+        g_transport = CategoryGroup(user_id=user_id, name="Transportation", sort_order=3)
+        g_utilities = CategoryGroup(user_id=user_id, name="Utilities", sort_order=4)
+        g_entertain = CategoryGroup(user_id=user_id, name="Entertainment", sort_order=5)
+        g_shopping = CategoryGroup(user_id=user_id, name="Shopping", sort_order=6)
+        g_income = CategoryGroup(user_id=user_id, name="Income", sort_order=7)
+
+        all_groups = [
+            g_housing,
+            g_food,
+            g_transport,
+            g_utilities,
+            g_entertain,
+            g_shopping,
+            g_income,
+        ]
+
+        self.cat_rent = Category(
+            user_id=user_id,
+            group_id=g_housing.id,
+            name="Rent & Housing",
+            icon="home",
+            color="#3b82f6",
+            sort_order=1,
+        )
+        self.cat_groceries = Category(
+            user_id=user_id,
+            group_id=g_food.id,
+            name="Groceries",
+            icon="shopping-cart",
+            color="#f59e0b",
+            sort_order=2,
+        )
+        self.cat_dining = Category(
+            user_id=user_id,
+            group_id=g_food.id,
+            name="Food & Dining",
+            icon="utensils",
+            color="#f97316",
+            sort_order=3,
+        )
+        self.cat_transport = Category(
+            user_id=user_id,
+            group_id=g_transport.id,
+            name="Transportation",
+            icon="car",
+            color="#10b981",
+            sort_order=4,
+        )
+        self.cat_electricity = Category(
+            user_id=user_id,
+            group_id=g_utilities.id,
+            name="Electricity",
+            icon="zap",
+            color="#eab308",
+            sort_order=5,
+        )
+        self.cat_internet = Category(
+            user_id=user_id,
+            group_id=g_utilities.id,
+            name="Internet",
+            icon="wifi",
+            color="#06b6d4",
+            sort_order=6,
+        )
+        self.cat_cellphone = Category(
+            user_id=user_id,
+            group_id=g_utilities.id,
+            name="Cell Phone",
+            icon="smartphone",
+            color="#8b5cf6",
+            sort_order=7,
+        )
+        self.cat_entertainment = Category(
+            user_id=user_id,
+            group_id=g_entertain.id,
+            name="Entertainment",
+            icon="tv",
+            color="#ec4899",
+            sort_order=8,
+        )
+        self.cat_shopping = Category(
+            user_id=user_id,
+            group_id=g_shopping.id,
+            name="Shopping",
+            icon="shopping-bag",
+            color="#6366f1",
+            sort_order=9,
+        )
+        self.cat_gym = Category(
+            user_id=user_id,
+            group_id=g_entertain.id,
+            name="Fitness & Gym",
+            icon="dumbbell",
+            color="#14b8a6",
+            sort_order=10,
+        )
+        self.cat_salary = Category(
+            user_id=user_id,
+            group_id=g_income.id,
+            name="Income / Salary",
+            icon="arrow-down-left",
+            color="#22c55e",
+            sort_order=11,
+        )
+
+        all_categories = [
+            self.cat_rent,
+            self.cat_groceries,
+            self.cat_dining,
+            self.cat_transport,
+            self.cat_electricity,
+            self.cat_internet,
+            self.cat_cellphone,
+            self.cat_entertainment,
+            self.cat_shopping,
+            self.cat_gym,
+            self.cat_salary,
+        ]
+
+        # 3. Bills & Occurrences matching concept image
+        today = date.today()
+        b_rent = Bill(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_rent.id,
+            name="Rent",
+            merchant_name="Apartment Leasing",
+            expected_amount=Decimal("1200.0000"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=5,
+            next_due_date=today + timedelta(days=2),
+        )
+        occ_rent = BillOccurrence(
+            bill_id=b_rent.id,
+            due_date=b_rent.next_due_date,
+            expected_amount=b_rent.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        b_electricity = Bill(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_electricity.id,
+            name="Electricity",
+            merchant_name="City Power & Light",
+            expected_amount=Decimal("120.4800"),
+            is_variable_amount=True,
+            frequency=BillFrequency.MONTHLY,
+            due_day=8,
+            next_due_date=today + timedelta(days=5),
+        )
+        occ_electricity = BillOccurrence(
+            bill_id=b_electricity.id,
+            due_date=b_electricity.next_due_date,
+            expected_amount=b_electricity.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        b_internet = Bill(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_internet.id,
+            name="Internet",
+            merchant_name="Fiber Broadband",
+            expected_amount=Decimal("79.9900"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=12,
+            next_due_date=today + timedelta(days=9),
+        )
+        occ_internet = BillOccurrence(
+            bill_id=b_internet.id,
+            due_date=b_internet.next_due_date,
+            expected_amount=b_internet.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        b_phone = Bill(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_cellphone.id,
+            name="Cell Phone",
+            merchant_name="Mobile Wireless",
+            expected_amount=Decimal("64.0000"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=14,
+            next_due_date=today + timedelta(days=11),
+        )
+        occ_phone = BillOccurrence(
+            bill_id=b_phone.id,
+            due_date=b_phone.next_due_date,
+            expected_amount=b_phone.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        b_gym = Bill(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_gym.id,
+            name="Gym",
+            merchant_name="Metro Fitness",
+            expected_amount=Decimal("45.0000"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=18,
+            next_due_date=today + timedelta(days=15),
+        )
+        occ_gym = BillOccurrence(
+            bill_id=b_gym.id,
+            due_date=b_gym.next_due_date,
+            expected_amount=b_gym.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        # Recurring Subscriptions
+        b_netflix = Bill(
+            user_id=user_id,
+            account_id=self.credit_acc.id,
+            category_id=self.cat_entertainment.id,
+            name="Netflix",
+            merchant_name="Netflix.com",
+            expected_amount=Decimal("15.9900"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=23,
+            next_due_date=today + timedelta(days=20),
+        )
+        occ_netflix = BillOccurrence(
+            bill_id=b_netflix.id,
+            due_date=b_netflix.next_due_date,
+            expected_amount=b_netflix.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        b_spotify = Bill(
+            user_id=user_id,
+            account_id=self.credit_acc.id,
+            category_id=self.cat_entertainment.id,
+            name="Spotify",
+            merchant_name="Spotify USA",
+            expected_amount=Decimal("10.9900"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=27,
+            next_due_date=today + timedelta(days=24),
+        )
+        occ_spotify = BillOccurrence(
+            bill_id=b_spotify.id,
+            due_date=b_spotify.next_due_date,
+            expected_amount=b_spotify.expected_amount,
+            status=BillOccurrenceStatus.UPCOMING,
+        )
+
+        all_bills = [
+            b_rent,
+            b_electricity,
+            b_internet,
+            b_phone,
+            b_gym,
+            b_netflix,
+            b_spotify,
+        ]
+        all_occurrences = [
+            occ_rent,
+            occ_electricity,
+            occ_internet,
+            occ_phone,
+            occ_gym,
+            occ_netflix,
+            occ_spotify,
+        ]
+
+        # Detection Candidates for testing review banner
+        c_icloud = BillDetectionCandidate(
+            user_id=user_id,
+            merchant_name="Apple Services",
+            normalized_merchant="APPLE ICLOUD",
+            detected_frequency=BillFrequency.MONTHLY,
+            average_amount=Decimal("2.9900"),
+            last_amount=Decimal("2.9900"),
+            confidence_score=Decimal("98.50"),
+            suggested_category_id=self.cat_internet.id,
+            next_estimated_date=today + timedelta(days=12),
+        )
+        c_insurance = BillDetectionCandidate(
+            user_id=user_id,
+            merchant_name="State Farm Auto Insurance",
+            normalized_merchant="STATE FARM",
+            detected_frequency=BillFrequency.MONTHLY,
+            average_amount=Decimal("135.0000"),
+            last_amount=Decimal("135.0000"),
+            confidence_score=Decimal("94.20"),
+            suggested_category_id=self.cat_transport.id,
+            next_estimated_date=today + timedelta(days=16),
+        )
+        all_candidates = [c_icloud, c_insurance]
+
+        # 4. Budget for Current Period
+        current_period = today.strftime("%Y-%m")
+        budget_progress = [
+            CategoryBudgetProgress(
+                category_id=self.cat_rent.id,
+                category_name="Housing",
+                category_icon="home",
+                category_color="#3b82f6",
+                budgeted=Decimal("1200.0000"),
+                spent=Decimal("1200.0000"),
+                remaining=Decimal("0.0000"),
+                pct_used=Decimal("100.0"),
+            ),
+            CategoryBudgetProgress(
+                category_id=self.cat_dining.id,
+                category_name="Food & Dining",
+                category_icon="utensils",
+                category_color="#f97316",
+                budgeted=Decimal("600.0000"),
+                spent=Decimal("423.0000"),
+                remaining=Decimal("177.0000"),
+                pct_used=Decimal("70.5"),
+            ),
+            CategoryBudgetProgress(
+                category_id=self.cat_transport.id,
+                category_name="Transportation",
+                category_icon="car",
+                category_color="#10b981",
+                budgeted=Decimal("300.0000"),
+                spent=Decimal("189.0000"),
+                remaining=Decimal("111.0000"),
+                pct_used=Decimal("63.0"),
+            ),
+            CategoryBudgetProgress(
+                category_id=self.cat_entertainment.id,
+                category_name="Entertainment",
+                category_icon="tv",
+                category_color="#ec4899",
+                budgeted=Decimal("200.0000"),
+                spent=Decimal("120.0000"),
+                remaining=Decimal("80.0000"),
+                pct_used=Decimal("60.0"),
+            ),
+            CategoryBudgetProgress(
+                category_id=self.cat_shopping.id,
+                category_name="Shopping",
+                category_icon="shopping-bag",
+                category_color="#6366f1",
+                budgeted=Decimal("300.0000"),
+                spent=Decimal("55.0000"),
+                remaining=Decimal("245.0000"),
+                pct_used=Decimal("18.3"),
+            ),
+        ]
+
+        budgets = [
+            Budget(
+                user_id=user_id,
+                category_id=bp.category_id,
+                period=current_period,
+                budgeted_amount=bp.budgeted,
+            )
+            for bp in budget_progress
+        ]
+
+        # 5. Transactions matching concept image & realistic history
+        all_tx: list[Transaction] = []
+
+        # Key Recent Transactions from reference image
+        tx1 = Transaction(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_groceries.id,
+            date=today,
+            amount=Decimal("-86.2400"),
+            type=TransactionType.DEBIT,
+            original_description="WHOLEFDS 10429 AUSTIN TX",
+            clean_description="Whole Foods",
+            merchant_name="Whole Foods",
+            source=TransactionSource.DEMO,
+        )
+        tx2 = Transaction(
+            user_id=user_id,
+            account_id=self.checking_acc.id,
+            category_id=self.cat_salary.id,
+            date=today - timedelta(days=1),
+            amount=Decimal("2500.0000"),
+            type=TransactionType.CREDIT,
+            original_description="PAYROLL DIRECT DEP ACME CORP",
+            clean_description="Direct Deposit",
+            merchant_name="Acme Corp",
+            source=TransactionSource.DEMO,
+        )
+        tx3 = Transaction(
+            user_id=user_id,
+            account_id=self.credit_acc.id,
+            category_id=self.cat_entertainment.id,
+            date=today - timedelta(days=1),
+            amount=Decimal("-15.9900"),
+            type=TransactionType.DEBIT,
+            original_description="NETFLIX.COM 092842",
+            clean_description="Netflix",
+            merchant_name="Netflix",
+            source=TransactionSource.DEMO,
+        )
+        tx4 = Transaction(
+            user_id=user_id,
+            account_id=self.credit_acc.id,
+            category_id=self.cat_transport.id,
+            date=today - timedelta(days=2),
+            amount=Decimal("-42.1700"),
+            type=TransactionType.DEBIT,
+            original_description="SHELL OIL 574422",
+            clean_description="Shell Gas Station",
+            merchant_name="Shell",
+            source=TransactionSource.DEMO,
+        )
+        tx5 = Transaction(
+            user_id=user_id,
+            account_id=self.credit_acc.id,
+            category_id=self.cat_shopping.id,
+            date=today - timedelta(days=3),
+            amount=Decimal("-120.3200"),
+            type=TransactionType.DEBIT,
+            original_description="AMZN MKTP US*2K938",
+            clean_description="Amazon",
+            merchant_name="Amazon",
+            source=TransactionSource.DEMO,
+        )
+        all_tx.extend([tx1, tx2, tx3, tx4, tx5])
+
+        # Generate ~100 additional realistic transactions across past 90 days
+        sample_merchants = [
+            ("Trader Joe's", self.cat_groceries.id, Decimal("-68.4500"), self.checking_acc.id),
+            ("Starbucks", self.cat_dining.id, Decimal("-6.2500"), self.credit_acc.id),
+            ("Chipotle", self.cat_dining.id, Decimal("-14.8000"), self.credit_acc.id),
+            ("Uber", self.cat_transport.id, Decimal("-24.5000"), self.credit_acc.id),
+            ("Target", self.cat_shopping.id, Decimal("-45.9000"), self.checking_acc.id),
+            ("CVS Pharmacy", self.cat_shopping.id, Decimal("-18.2000"), self.credit_acc.id),
+            ("Spotify", self.cat_entertainment.id, Decimal("-10.9900"), self.credit_acc.id),
+            (
+                "City Power & Light",
+                self.cat_electricity.id,
+                Decimal("-115.3000"),
+                self.checking_acc.id,
+            ),
+            ("Fiber Broadband", self.cat_internet.id, Decimal("-79.9900"), self.checking_acc.id),
+            ("Apartment Leasing", self.cat_rent.id, Decimal("-1200.0000"), self.checking_acc.id),
+        ]
+
+        for day_offset in range(4, 90):
+            tx_date = today - timedelta(days=day_offset)
+            # Semi-monthly paycheck
+            if tx_date.day in (1, 15):
+                all_tx.append(
+                    Transaction(
+                        user_id=user_id,
+                        account_id=self.checking_acc.id,
+                        category_id=self.cat_salary.id,
+                        date=tx_date,
+                        amount=Decimal("2125.0000"),
+                        type=TransactionType.CREDIT,
+                        original_description="PAYROLL DIRECT DEP ACME CORP",
+                        clean_description="Direct Deposit",
+                        merchant_name="Acme Corp",
+                        source=TransactionSource.DEMO,
+                    )
+                )
+
+            # 1-2 random daily expenses
+            sample = sample_merchants[day_offset % len(sample_merchants)]
+            all_tx.append(
+                Transaction(
+                    user_id=user_id,
+                    account_id=sample[3],
+                    category_id=sample[1],
+                    date=tx_date,
+                    amount=sample[2],
+                    type=TransactionType.DEBIT,
+                    original_description=f"POS DEBIT {sample[0].upper()}",
+                    clean_description=sample[0],
+                    merchant_name=sample[0],
+                    source=TransactionSource.DEMO,
+                )
+            )
+
+        # 6. Rules for Auto-Categorization
+        r1 = Rule(
+            user_id=user_id,
+            name="Categorize Whole Foods as Groceries",
+            priority=1,
+            conditions=[RuleCondition(field="description", op="contains", value="WHOLEFDS")],
+            actions=[
+                RuleAction(op="set_category", value=str(self.cat_groceries.id)),
+                RuleAction(op="set_description", value="Whole Foods"),
+            ],
+        )
+        r2 = Rule(
+            user_id=user_id,
+            name="Categorize Netflix as Entertainment",
+            priority=2,
+            conditions=[RuleCondition(field="description", op="contains", value="NETFLIX")],
+            actions=[
+                RuleAction(op="set_category", value=str(self.cat_entertainment.id)),
+                RuleAction(op="set_description", value="Netflix"),
+            ],
+        )
+        all_rules = [r1, r2]
+
+        # 7. Dashboard Summary matching concept reference image
+        dashboard_summary = DashboardSummary(
+            total_net_worth=Decimal("12482.3600"),
+            monthly_net_worth_delta=Decimal("342.1700"),
+            monthly_net_worth_delta_pct=Decimal("2.8000"),
+            monthly_income=Decimal("4250.0000"),
+            monthly_income_delta_pct=Decimal("12.0000"),
+            monthly_expenses=Decimal("2987.3200"),
+            monthly_expenses_delta_pct=Decimal("6.0000"),
+            available_funds=Decimal("1012.6800"),
+            budget_total_budgeted=Decimal("3000.0000"),
+            budget_total_spent=Decimal("1987.3200"),
+            budget_pct_used=Decimal("66.2440"),
+            upcoming_bills_count=5,
+            upcoming_bills_total=Decimal("1245.3200"),
+        )
+
+        # Instantiate repositories
+        self.accounts = DemoAccountRepository(all_accounts)
+        self.transactions = DemoTransactionRepository(all_tx)
+        self.categories = DemoCategoryRepository(all_groups, all_categories)
+        self.rules = DemoRuleRepository(all_rules)
+        self.bills = DemoBillRepository(all_bills, all_occurrences, all_candidates)
+        self.budgets = DemoBudgetRepository(budgets, budget_progress)
+        self.dashboard = DemoDashboardRepository(dashboard_summary)

@@ -29,6 +29,12 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Configure Jinja2 templates
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+app.state.templates = templates
+
+# Include Web Router
+from kash.web.router import router as web_router  # noqa: E402
+
+app.include_router(web_router)
 
 
 @app.get("/healthz", response_class=JSONResponse)

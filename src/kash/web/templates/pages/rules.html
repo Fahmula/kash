@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Rules - Kash{% endblock %}
+{% block header_title %}Rules{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl mx-auto">
+
+  <div class="flex items-center justify-between">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight">Transaction Rules</h2>
+      <p class="text-sm text-base-content/60">Automate categorization and normalize merchant names</p>
+    </div>
+    <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
+      {{ icon("plus", "w-4 h-4") }}
+      <span>Create Rule</span>
+    </button>
+  </div>
+
+  <!-- Rules List -->
+  <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
+    {% for rule in rules %}
+    <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <span class="badge badge-sm badge-neutral font-mono text-xs">Priority {{ rule.priority }}</span>
+          <h4 class="font-bold text-sm text-base-content">{{ rule.name }}</h4>
+        </div>
+        <div class="text-xs text-base-content/60 flex flex-wrap gap-2 pt-1">
+          {% for cond in rule.conditions %}
+          <span class="bg-base-200 px-2 py-0.5 rounded font-mono">
+            if {{ cond.field }} {{ cond.op }} "{{ cond.value }}"
+          </span>
+          {% endfor %}
+          <span class="text-base-content/40">➔</span>
+          {% for action in rule.actions %}
+          <span class="bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded font-mono">
+            {{ action.op }}: {{ action.value }}
+          </span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 self-end sm:self-auto">
+        <span class="badge badge-sm badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">Active</span>
+        <button class="btn btn-xs btn-ghost text-base-content/60">Edit</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+{% endblock %}

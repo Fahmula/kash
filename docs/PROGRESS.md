@@ -42,16 +42,24 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P1-05`: Configured `docker-compose.yml`, multi-stage `Dockerfile`, and FastAPI application in `src/kash/main.py` with `/healthz` and `/readyz` health endpoints verified in `tests/test_main.py`.
 
 ### Phase 2: Responsive UI Shell & Functional Screens with Centralized Demo Data
+- **Status**: [x] Completed (2026-09-28)
+- **Completed Tasks**:
+  - `TASK-P2-01`: Built centralized `DemoDataProvider` delivering mathematically sound data (5 accounts totaling $12,482.36, 100+ transactions, 5 upcoming bills, 2 subscriptions, 2 detection candidates, and April 2025 budget). Tested with 100% pass in `tests/test_demo_provider.py`.
+  - `TASK-P2-02`: Created responsive application layout in `src/kash/web/templates/base.html` with fixed mobile bottom navigation bar (`Dashboard`, `Bills`, `Budget`, `Accounts`, `More`) and desktop sidebar navigation. Created `components/icons.html` Lucide SVG macro.
+  - `TASK-P2-03`: Implemented Dashboard screen (`src/kash/web/templates/pages/dashboard.html`) matching concept image (Total Net Worth card with sparkline, split Income/Expense cards, Budget Progress bar, Spending Donut chart, Recent Transactions feed, Upcoming Bills widget, Cash Flow chart).
+  - `TASK-P2-04`: Implemented Accounts screen (`src/kash/web/templates/pages/accounts.html`) with account cards, masked numbers, debit highlights, and recent account activity.
+  - `TASK-P2-05`: Implemented Transactions screen (`src/kash/web/templates/pages/transactions.html`) with HTMX debounced live search and account/category filters.
+  - `TASK-P2-06`: Implemented Bills screen (`src/kash/web/templates/pages/bills.html`) with automatic bill detection review banner, upcoming countdowns, recurring subscriptions, and HTMX accept/dismiss actions.
+  - `TASK-P2-07`: Implemented Budget screen (`src/kash/web/templates/pages/budget.html`) with Month selector, circular progress donut (67% used, $1,012.68 remaining), and category progress bars.
+  - `TASK-P2-08`: Implemented More mobile hub (`src/kash/web/templates/pages/more.html`) and secondary management screens (`categories.html`, `rules.html`, `reports.html`, `settings.html`). Tested all screens with 20/20 passing tests in `tests/test_ui.py`.
+
+### Phase 3: PostgreSQL Database, Migrations & Core Financial Logic
 - **Status**: [READY TO START]
 - **Upcoming Tasks**:
-  - `TASK-P2-01`: Centralized Demo Data Provider Implementation (`DemoDataProvider` with realistic, mathematically consistent balances and transactions).
-  - `TASK-P2-02`: Responsive Application Layout Shell (mobile bottom navigation bar and desktop sidebar navigation).
-  - `TASK-P2-03`: Dashboard Screen Implementation.
-  - `TASK-P2-04`: Accounts Screen Implementation.
-  - `TASK-P2-05`: Transactions Screen Implementation.
-  - `TASK-P2-06`: Bills Screen Implementation (with upcoming countdowns and detection banner).
-  - `TASK-P2-07`: Budget Screen Implementation (donut gauge and category bars).
-  - `TASK-P2-08`: More Screen & Secondary Navigation.
+  - `TASK-P3-01`: SQLAlchemy 2.0 Async Models (`src/kash/db/models.py`).
+  - `TASK-P3-02`: Alembic Database Migration Pipeline (`migrations/`).
+  - `TASK-P3-03`: SQLAlchemy Database Repositories (`DatabaseDataProvider`).
+  - `TASK-P3-04`: Core Financial Ledger & Calculation Engine.
 
 ---
 

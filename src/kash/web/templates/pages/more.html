@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}More - Kash{% endblock %}
+{% block header_title %}More{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-2xl mx-auto">
+
+  <div class="hidden md:block">
+    <h2 class="text-2xl font-bold tracking-tight">More</h2>
+    <p class="text-sm text-base-content/60">Categories, rules, reports, goals, settings, and more</p>
+  </div>
+
+  <!-- Primary Management Section (Concept Image Match) -->
+  <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
+    <a href="/categories" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center">
+          {{ icon("categories", "w-5 h-5") }}
+        </div>
+        <div>
+          <h4 class="font-bold text-sm text-base-content">Categories</h4>
+          <p class="text-xs text-base-content/50">Manage your transaction categories</p>
+        </div>
+      </div>
+      {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+    </a>
+
+    <a href="/rules" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+          {{ icon("rules", "w-5 h-5") }}
+        </div>
+        <div>
+          <h4 class="font-bold text-sm text-base-content">Rules</h4>
+          <p class="text-xs text-base-content/50">Automate categorization</p>
+        </div>
+      </div>
+      {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+    </a>
+
+    <a href="/reports" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+          {{ icon("reports", "w-5 h-5") }}
+        </div>
+        <div>
+          <h4 class="font-bold text-sm text-base-content">Reports</h4>
+          <p class="text-xs text-base-content/50">View detailed financial reports</p>
+        </div>
+      </div>
+      {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+    </a>
+
+    <a href="/settings" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+          {{ icon("settings", "w-5 h-5") }}
+        </div>
+        <div>
+          <h4 class="font-bold text-sm text-base-content">Settings</h4>
+          <p class="text-xs text-base-content/50">App preferences and security</p>
+        </div>
+      </div>
+      {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+    </a>
+  </div>
+
+  <!-- Connections Section (Concept Image Match) -->
+  <div class="space-y-2">
+    <div class="text-xs font-semibold uppercase tracking-wider text-base-content/50 px-2">Connections</div>
+
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
+      <a href="/settings" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+        <div class="flex items-center gap-3.5">
+          <div class="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center">
+            {{ icon("wallet", "w-5 h-5") }}
+          </div>
+          <div>
+            <h4 class="font-bold text-sm text-base-content">Bank Connections</h4>
+            <p class="text-xs text-base-content/50">Manage SimpleFIN and linked banks</p>
+          </div>
+        </div>
+        {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+      </a>
+
+      <a href="/settings" class="p-4 flex items-center justify-between hover:bg-base-200/50 transition-colors">
+        <div class="flex items-center gap-3.5">
+          <div class="w-10 h-10 rounded-xl bg-slate-500/10 text-slate-600 flex items-center justify-center">
+            {{ icon("receipt", "w-5 h-5") }}
+          </div>
+          <div>
+            <h4 class="font-bold text-sm text-base-content">Data & Backup</h4>
+            <p class="text-xs text-base-content/50">Export, backup, and restore</p>
+          </div>
+        </div>
+        {{ icon("chevron-right", "w-5 h-5 text-base-content/30") }}
+      </a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

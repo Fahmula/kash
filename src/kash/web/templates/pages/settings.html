@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Kash{% endblock %}
+{% block header_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl mx-auto">
+
+  <div>
+    <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
+    <p class="text-sm text-base-content/60">Manage your instance preferences, bank connections, and data</p>
+  </div>
+
+  <div class="space-y-6">
+
+    <!-- Instance & Personalization Preferences -->
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
+      <h3 class="font-bold text-lg mb-4">Preferences</h3>
+      
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium text-xs">Primary Currency</span></label>
+          <select class="select select-bordered rounded-xl text-sm">
+            <option selected>USD ($ - US Dollar)</option>
+            <option>EUR (€ - Euro)</option>
+            <option>GBP (£ - British Pound)</option>
+            <option>CAD ($ - Canadian Dollar)</option>
+          </select>
+        </div>
+
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium text-xs">Locale & Date Format</span></label>
+          <select class="select select-bordered rounded-xl text-sm">
+            <option selected>en-US (YYYY-MM-DD)</option>
+            <option>en-GB (DD/MM/YYYY)</option>
+            <option>de-DE (DD.MM.YYYY)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bank Connections (SimpleFIN Bridge) -->
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="font-bold text-lg">Bank Synchronization</h3>
+          <p class="text-xs text-base-content/60">Connect financial institutions securely via SimpleFIN Bridge</p>
+        </div>
+        <span class="badge badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">Demo Provider Active</span>
+      </div>
+
+      <div class="p-4 bg-base-200/50 rounded-xl space-y-3">
+        <p class="text-xs text-base-content/70">
+          To link real banks, obtain a Setup Token from your SimpleFIN Bridge account (rate limited to 24 requests/day). All credentials are AES-GCM encrypted.
+        </p>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input 
+            type="password" 
+            placeholder="Paste SimpleFIN Setup Token (base64 URL)..." 
+            class="input input-sm input-bordered flex-1 rounded-xl text-sm" 
+            disabled
+          />
+          <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl" disabled>
+            Connect SimpleFIN
+          </button>
+        </div>
+        <span class="text-[11px] text-base-content/50">Provider is currently operating in local Demo mode. Phase 5 will enable live sync.</span>
+      </div>
+    </div>
+
+    <!-- Data Backup & Export -->
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
+      <h3 class="font-bold text-lg mb-2">Data Management & Backup</h3>
+      <p class="text-xs text-base-content/60 mb-4">Export ledger backups or restore your instance</p>
+
+      <div class="flex flex-wrap gap-3">
+        <button class="btn btn-sm btn-outline rounded-xl">
+          {{ icon("receipt", "w-4 h-4") }}
+          <span>Export Transactions (CSV)</span>
+        </button>
+        <button class="btn btn-sm btn-outline rounded-xl">
+          {{ icon("wallet", "w-4 h-4") }}
+          <span>Backup JSON Archive</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}

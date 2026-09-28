@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}Bills - Kash{% endblock %}
+{% block header_title %}Bills{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl mx-auto">
+
+  <!-- Desktop Header -->
+  <div class="hidden md:flex items-center justify-between">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight">Bills</h2>
+      <p class="text-sm text-base-content/60">Upcoming and recurring bills with automatic detection</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <button onclick="add_bill_modal.showModal()" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
+        {{ icon("plus", "w-4 h-4") }}
+        <span>Add Bill</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Automatic Bill Detection Review Banner (Flagship Feature) -->
+  {% if candidates %}
+  <div id="detection-banner" class="kash-card p-5 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="p-2 rounded-xl bg-emerald-600 text-white mt-0.5">
+          {{ icon("zap", "w-5 h-5") }}
+        </div>
+        <div>
+          <h4 class="font-bold text-base text-base-content">We detected {{ candidates | length }} new recurring bills</h4>
+          <p class="text-xs text-base-content/70">Our heuristic clustering engine identified these recurring obligations from your recent transaction history.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Candidate Items List -->
+    <div class="space-y-2">
+      {% for c in candidates %}
+      <div id="candidate-{{ c.id }}" class="p-3.5 bg-base-100 rounded-xl border border-base-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm text-base-content">{{ c.merchant_name }}</span>
+            <span class="badge badge-xs badge-success text-[10px] font-semibold">{{ c.confidence_score }}% Confidence</span>
+          </div>
+          <p class="text-xs text-base-content/60">
+            Detected: {{ c.detected_frequency.capitalize() }} • Approx. ${{ "{:,.2f}".format(c.average_amount) }} • Next est. {{ c.next_estimated_date.strftime("%b %d") }}
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 self-end sm:self-auto">
+          <button 
+            class="btn btn-xs btn-outline btn-error rounded-lg"
+            hx-post="/bills/candidates/{{ c.id }}/dismiss"
+            hx-target="#candidate-{{ c.id }}"
+            hx-swap="outerHTML"
+          >
+            Dismiss
+          </button>
+          <button 
+            class="btn btn-xs btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-lg"
+            hx-post="/bills/candidates/{{ c.id }}/accept"
+            hx-target="#candidate-{{ c.id }}"
+            hx-swap="outerHTML"
+          >
+            Add Bill
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Section 1: Upcoming Bills (Concept Image Match) -->
+  <div class="space-y-3">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="font-bold text-lg">Upcoming Bills</h3>
+        <p class="text-xs text-base-content/60">${{ "{:,.2f}".format(total_upcoming) }} Due in the next 7 days</p>
+      </div>
+      <span class="text-xs font-semibold text-emerald-600">View all</span>
+    </div>
+
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl divide-y divide-base-200 overflow-hidden">
+      {% for bill, occ in upcoming_bills %}
+      <div class="p-4 md:p-5 flex items-center justify-between hover:bg-base-200/30 transition-colors">
+        <div class="flex items-center gap-4">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center
+            {% if bill.name == 'Rent' %}bg-blue-500/10 text-blue-600
+            {% elif bill.name == 'Electricity' %}bg-amber-500/10 text-amber-600
+            {% elif bill.name == 'Internet' %}bg-cyan-500/10 text-cyan-600
+            {% elif bill.name == 'Cell Phone' %}bg-purple-500/10 text-purple-600
+            {% elif bill.name == 'Gym' %}bg-teal-500/10 text-teal-600
+            {% else %}bg-base-200 text-base-content/70{% endif %}">
+            {% if bill.name == 'Rent' %}{{ icon("home", "w-6 h-6") }}
+            {% elif bill.name == 'Electricity' %}{{ icon("zap", "w-6 h-6") }}
+            {% elif bill.name == 'Internet' %}{{ icon("wifi", "w-6 h-6") }}
+            {% elif bill.name == 'Cell Phone' %}{{ icon("smartphone", "w-6 h-6") }}
+            {% elif bill.name == 'Gym' %}{{ icon("dumbbell", "w-6 h-6") }}
+            {% else %}{{ icon("calendar", "w-6 h-6") }}{% endif %}
+          </div>
+
+          <div>
+            <h4 class="font-bold text-base text-base-content">{{ bill.name }}</h4>
+            <div class="flex items-center gap-2 text-xs text-base-content/50">
+              <span>{{ occ.due_date.strftime("%b %d") }}</span>
+              <span>•</span>
+              <span class="capitalize">{{ bill.frequency }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-right">
+          <p class="font-bold text-base text-base-content">${{ "{:,.2f}".format(bill.expected_amount) }}</p>
+          <span class="badge badge-xs badge-ghost text-[10px]">Due soon</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Section 2: Recurring Subscriptions (Concept Image Match) -->
+  <div class="space-y-3 pt-2">
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-lg">Recurring Subscriptions</h3>
+      <span class="text-xs font-semibold text-emerald-600">View all</span>
+    </div>
+
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl divide-y divide-base-200 overflow-hidden">
+      {% for bill in recurring_subscriptions %}
+      <div class="p-4 md:p-5 flex items-center justify-between hover:bg-base-200/30 transition-colors">
+        <div class="flex items-center gap-4">
+          <div class="w-11 h-11 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center font-bold text-lg">
+            {% if bill.name == 'Netflix' %}N{% elif bill.name == 'Spotify' %}S{% else %}{{ icon("tv", "w-6 h-6") }}{% endif %}
+          </div>
+          <div>
+            <h4 class="font-bold text-base text-base-content">{{ bill.name }}</h4>
+            <span class="text-xs text-base-content/50 capitalize">{{ bill.frequency }}</span>
+          </div>
+        </div>
+
+        <div class="text-right">
+          <p class="font-bold text-base text-base-content">${{ "{:,.2f}".format(bill.expected_amount) }}</p>
+          <span class="text-[11px] text-base-content/50">Auto-billed</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+
+<!-- Add Bill Modal -->
+<dialog id="add_bill_modal" class="modal">
+  <div class="modal-box rounded-2xl">
+    <h3 class="font-bold text-lg mb-4">Add Bill</h3>
+    <form method="dialog" class="space-y-4">
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium text-xs">Bill Name</span></label>
+        <input type="text" placeholder="e.g. Water Utility" class="input input-bordered rounded-xl text-sm" />
+      </div>
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium text-xs">Expected Amount</span></label>
+        <input type="number" step="0.01" placeholder="0.00" class="input input-bordered rounded-xl text-sm" />
+      </div>
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium text-xs">Frequency</span></label>
+        <select class="select select-bordered rounded-xl text-sm">
+          <option>Monthly</option>
+          <option>Weekly</option>
+          <option>Bi-weekly</option>
+          <option>Quarterly</option>
+          <option>Annual</option>
+        </select>
+      </div>
+      <div class="modal-action">
+        <button class="btn btn-ghost rounded-xl">Cancel</button>
+        <button class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save Bill</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{% endblock %}

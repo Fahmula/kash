@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Categories - Kash{% endblock %}
+{% block header_title %}Categories{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl mx-auto">
+
+  <div class="flex items-center justify-between">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight">Categories</h2>
+      <p class="text-sm text-base-content/60">Organize and classify your spending hierarchy</p>
+    </div>
+    <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
+      {{ icon("plus", "w-4 h-4") }}
+      <span>Add Category</span>
+    </button>
+  </div>
+
+  <!-- Groups & Categories List -->
+  <div class="space-y-4">
+    {% for group in groups %}
+    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3 pb-2 border-b border-base-200">
+        <h3 class="font-bold text-base text-base-content">{{ group.name }}</h3>
+        <span class="text-xs text-base-content/50 font-medium">Group</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        {% for cat in categories if cat.group_id == group.id %}
+        <div class="p-3 bg-base-200/50 rounded-xl flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white" style="background-color: {{ cat.color }};">
+              {{ icon(cat.icon, "w-4 h-4") }}
+            </div>
+            <span class="text-sm font-semibold text-base-content">{{ cat.name }}</span>
+          </div>
+          <span class="badge badge-xs badge-ghost text-[10px]">Active</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+{% endblock %}

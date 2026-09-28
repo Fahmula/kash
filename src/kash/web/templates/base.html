@@ -1,0 +1,193 @@
+{% from "components/icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>{% block title %}Kash - Personal Finance{% endblock %}</title>
+  
+  <link rel="stylesheet" href="/static/css/tailwind.min.css">
+  <link rel="stylesheet" href="/static/css/daisyui.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  
+  <script src="/static/js/htmx.min.js"></script>
+</head>
+<body class="bg-base-200/40 text-base-content antialiased min-h-screen flex flex-col md:flex-row">
+
+  <!-- Desktop Sidebar Navigation -->
+  <aside class="hidden md:flex flex-col w-64 bg-base-100 border-r border-base-300 min-h-screen p-4 sticky top-0 h-screen z-30">
+    <!-- Brand Header -->
+    <div class="flex items-center gap-3 px-2 py-3 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xl shadow-sm">
+        K
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-base-content">Kash</h1>
+        <span class="text-xs text-base-content/60 font-medium">Personal Finance</span>
+      </div>
+    </div>
+
+    <!-- Global Search -->
+    <div class="px-2 mb-6">
+      <div class="relative">
+        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-base-content/40">
+          {{ icon("search", "w-4 h-4") }}
+        </span>
+        <input 
+          type="text" 
+          placeholder="Search ledger..." 
+          class="input input-sm input-bordered w-full pl-9 pr-3 rounded-lg text-sm bg-base-200/50 focus:bg-base-100"
+          hx-get="/transactions"
+          hx-trigger="keyup changed delay:300ms"
+          hx-target="#main-content"
+          name="search"
+        >
+      </div>
+    </div>
+
+    <!-- Navigation Menu Links -->
+    <nav class="flex-1 space-y-1 overflow-y-auto px-2">
+      <div class="text-[11px] font-semibold tracking-wider text-base-content/40 uppercase mb-2">Overview</div>
+      
+      <a href="/" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'dashboard' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("dashboard", "w-5 h-5") }}
+        <span>Dashboard</span>
+      </a>
+
+      <a href="/bills" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'bills' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("bills", "w-5 h-5") }}
+        <span>Bills</span>
+      </a>
+
+      <a href="/budget" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'budget' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("budget", "w-5 h-5") }}
+        <span>Budget</span>
+      </a>
+
+      <a href="/accounts" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'accounts' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("accounts", "w-5 h-5") }}
+        <span>Accounts</span>
+      </a>
+
+      <div class="text-[11px] font-semibold tracking-wider text-base-content/40 uppercase mt-6 mb-2">Management</div>
+
+      <a href="/transactions" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'transactions' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("transactions", "w-5 h-5") }}
+        <span>Transactions</span>
+      </a>
+
+      <a href="/categories" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'categories' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("categories", "w-5 h-5") }}
+        <span>Categories</span>
+      </a>
+
+      <a href="/rules" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'rules' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("rules", "w-5 h-5") }}
+        <span>Rules</span>
+      </a>
+
+      <a href="/reports" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'reports' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("reports", "w-5 h-5") }}
+        <span>Reports</span>
+      </a>
+
+      <a href="/settings" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'settings' %}bg-emerald-500/10 text-emerald-600 font-semibold{% else %}text-base-content/70 hover:bg-base-200 hover:text-base-content{% endif %}">
+        {{ icon("settings", "w-5 h-5") }}
+        <span>Settings</span>
+      </a>
+    </nav>
+
+    <!-- Bottom Sidebar Footer & Theme Toggle -->
+    <div class="pt-4 border-t border-base-300 px-2 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-base-content/60 font-medium">Dark Mode</span>
+        <input 
+          type="checkbox" 
+          class="toggle toggle-sm toggle-success" 
+          id="theme-toggle" 
+          onchange="toggleTheme()"
+        >
+      </div>
+
+      <div class="flex items-center gap-3 p-2 bg-base-200/60 rounded-xl">
+        <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-xs">
+          A
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold truncate">Alex (Self-Hosted)</p>
+          <p class="text-[10px] text-emerald-600 font-medium">Demo Mode</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile Top Header -->
+  <header class="md:hidden flex items-center justify-between px-5 py-4 bg-base-100 border-b border-base-300 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
+        K
+      </div>
+      <div>
+        <h2 class="text-base font-bold leading-tight">{% block header_title %}Kash{% endblock %}</h2>
+        <span class="text-[11px] text-base-content/50">Personal Finance</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button class="btn btn-circle btn-ghost btn-sm text-base-content/70" aria-label="Notifications">
+        {{ icon("bell", "w-5 h-5") }}
+      </button>
+      <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center font-semibold text-xs border border-emerald-500/30">
+        A
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Viewport Content Area -->
+  <main id="main-content" class="flex-1 min-w-0 px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar (Fixed) -->
+  <nav class="kash-bottom-nav md:hidden">
+    <a href="/" class="kash-nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+      {{ icon("dashboard", "w-6 h-6") }}
+      <span>Dashboard</span>
+    </a>
+    <a href="/bills" class="kash-nav-item {% if active_page == 'bills' %}active{% endif %}">
+      {{ icon("bills", "w-6 h-6") }}
+      <span>Bills</span>
+    </a>
+    <a href="/budget" class="kash-nav-item {% if active_page == 'budget' %}active{% endif %}">
+      {{ icon("budget", "w-6 h-6") }}
+      <span>Budget</span>
+    </a>
+    <a href="/accounts" class="kash-nav-item {% if active_page == 'accounts' %}active{% endif %}">
+      {{ icon("accounts", "w-6 h-6") }}
+      <span>Accounts</span>
+    </a>
+    <a href="/more" class="kash-nav-item {% if active_page == 'more' %}active{% endif %}">
+      {{ icon("more", "w-6 h-6") }}
+      <span>More</span>
+    </a>
+  </nav>
+
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      const current = html.getAttribute('data-theme') || 'light';
+      const target = current === 'light' ? 'dark' : 'light';
+      html.setAttribute('data-theme', target);
+      localStorage.setItem('kash-theme', target);
+    }
+
+    // Restore saved theme on load
+    (function() {
+      const saved = localStorage.getItem('kash-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+      const toggle = document.getElementById('theme-toggle');
+      if (toggle) toggle.checked = (saved === 'dark');
+    })();
+  </script>
+</body>
+</html>
