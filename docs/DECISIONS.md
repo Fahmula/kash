@@ -112,5 +112,11 @@ This document records the foundational architectural and design decisions made f
 ## ADR-011: What Counts as Income and Spending
 - **Status**: Accepted (2026-09-28)
 - **Context**: Money moved between your own accounts (checking to savings, card payments) showed up as income on one side and spending on the other.
-- **Decision**: Income is every credit and spending every debit, except: ignored transactions, transactions marked as transfers (paired legs or manually flagged), and transactions in a category flagged "treat as transfer". Salary/income rules only set categories; they do not decide what is income. Active transfer matching rules in "links" mode pair a debit and a credit with the same amount in different accounts within a few days; this runs after every sync and on "apply all rules". The "Transfers" and "Credit Card Payment" default categories are flagged as transfers (existing installs are backfilled on startup if no category is flagged yet).
-- **Consequences**: Cash-flow numbers match real earning and spending. A payment from someone else that lands in a transfer category is also excluded, so pick the category accordingly, or untick "Transfer between my accounts" in the transaction modal.
+- **Decision**: Ignored transactions, transactions marked as transfers (paired legs or manually flagged), and transactions in a category flagged "treat as transfer" are never income or spending. Everything else is classified by category:
+  - Money in, category in the **Income** group → *Salary* (earned income).
+  - Money in, uncategorized → *Other income* (e.g. a Zelle from family).
+  - Money in, any other category → a *refund* that reduces that category's spending (e.g. a payback filed under Groceries).
+  - Money out → spending.
+  Income = Salary + Other. Net cash flow is always all money in minus all money out, whichever buckets it lands in.
+  Payment apps (Zelle, Cash App, Venmo, Xoom) are not transfers by default: money sent goes to a "Person to Person" spending category, money received stays uncategorized. Active transfer matching rules in "links" mode pair a debit and a credit with the same amount in different accounts within a few days; this runs after every sync and on "apply all rules". The "Transfers" and "Credit Card Payment" default categories are flagged as transfers (existing installs are backfilled on startup if no category is flagged yet).
+- **Consequences**: Salary is reliable regardless of other deposits, and paybacks no longer inflate both income and spending. Money you receive for shared costs should be filed under the spending category it covers.

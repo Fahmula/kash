@@ -12,15 +12,15 @@ from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from kash.domain.models import Category, CategoryGroup
+from kash.domain.models import Category
 from kash.domain.protocols import BankProvider, DataProvider
 from kash.owner import OWNER_USER_ID
 from kash.services.bank import SimpleFINProvider
+from kash.services.ledger import income_category_ids
 
 __all__ = [
     "OWNER_USER_ID",
     "BankProviders",
-    "DATE_RANGES",
     "DateRange",
     "MonthWindow",
     "Provider",
@@ -28,7 +28,7 @@ __all__ = [
     "get_data_provider",
     "get_templates",
     "income_category_ids",
-    "date_range",
+    "dashboard_range",
     "month_window",
     "redirect_to",
     "safe_local_path",
@@ -110,14 +110,6 @@ def month_window(period: str | None, today: date | None = None) -> MonthWindow:
     )
 
 
-def income_category_ids(
-    groups: Sequence[CategoryGroup], categories: Sequence[Category]
-) -> set[UUID]:
-    """Categories that belong to a group named "Income" (not treated as spending)."""
-    income_groups = {g.id for g in groups if g.name.strip().lower() == "income"}
-    return {c.id for c in categories if c.group_id in income_groups}
-
-
 def transfer_category_ids(categories: Sequence[Category]) -> set[UUID]:
     """Categories flagged "treat as transfer" (never income or spending)."""
     return {c.id for c in categories if c.is_transfer}
@@ -134,53 +126,36 @@ def shift_months(day: date, months: int) -> date:
 
 @dataclass(frozen=True)
 class DateRange:
-    """A reporting period plus the earlier period it is compared with."""
+    """A month shown on the dashboard plus the earlier span it is compared with."""
 
-    key: str
-    label: str
+    month: MonthWindow
     start: date
     end: date
     compare_start: date
     compare_end: date
-
-    @property
-    def span_label(self) -> str:
-        return f"{self.start.strftime('%b %d, %Y')} - {self.end.strftime('%b %d, %Y')}"
+    compare_label: str
+    is_current: bool
 
 
-DATE_RANGES: dict[str, str] = {
-    "this_month": "This month",
-    "last_month": "Last month",
-    "last_3_months": "Last 3 months",
-}
+def dashboard_range(period: str | None, today: date | None = None) -> DateRange:
+    """The dashboard month (``YYYY-MM``, default this month).
 
-
-def date_range(key: str | None, today: date | None = None) -> DateRange:
-    """Resolve a period key from the dashboard selector (defaults to this month).
-
-    - this_month: 1st of this month to today, vs. the same days last month.
-    - last_month: all of last month, vs. the month before.
-    - last_3_months: 1st of the month two months ago to today, vs. the same span
-      three months earlier.
+    The current month runs to today and is compared with the same days last
+    month; a past month is compared with the whole month before it.
     """
     today = today or date.today()
-    key = key if key in DATE_RANGES else "this_month"
-    month_start = today.replace(day=1)
-
-    if key == "last_month":
-        start = shift_months(month_start, -1)
-        end = month_start - timedelta(days=1)
-        compare_start = shift_months(start, -1)
-        compare_end = start - timedelta(days=1)
-    elif key == "last_3_months":
-        start = shift_months(month_start, -2)
-        end = today
-        compare_start = shift_months(start, -3)
-        compare_end = shift_months(today, -3)
-    else:
-        start = month_start
-        end = today
-        compare_start = shift_months(month_start, -1)
-        compare_end = shift_months(today, -1)
-
-    return DateRange(key, DATE_RANGES[key], start, end, compare_start, compare_end)
+    window = month_window(period, today)
+    if window.start <= today <= window.end:
+        return DateRange(
+            window,
+            window.start,
+            today,
+            shift_months(window.start, -1),
+            shift_months(today, -1),
+            "vs same days last month",
+            True,
+        )
+    prev = month_window(window.prev_period, today)
+    return DateRange(
+        window, window.start, window.end, prev.start, prev.end, f"vs {prev.start:%B}", False
+    )

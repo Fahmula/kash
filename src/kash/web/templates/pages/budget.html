@@ -18,7 +18,7 @@
         {{ icon("chevron-right", "w-4 h-4") }}
       </a>
     </div>
-    <button onclick="add_budget_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Set Category Budget">
+    <button onclick="openBudgetModal('', '', '')" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Set Category Budget">
       {{ icon("plus", "w-4 h-4") }}
     </button>
   </div>
@@ -70,7 +70,10 @@
   <!-- Category Envelopes -->
   <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 md:p-5 space-y-4">
     {% for cp in category_progress %}
-    <div class="space-y-2">
+    <div role="button" tabindex="0" title="Edit budget"
+      onclick="openBudgetModal('{{ cp.category_id }}', {{ cp.category_name | tojson | forceescape }}, '{{ '%.2f' | format(cp.budgeted) if cp.budgeted > 0 else '' }}')"
+      onkeydown="if (event.key === 'Enter') this.click()"
+      class="space-y-2 -mx-2 px-2 py-1.5 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors">
       <div class="flex items-center justify-between text-xs">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white flex-shrink-0" style="background-color: {{ cp.category_color or '#6366f1' }};">
@@ -87,7 +90,7 @@
             {% if cp.effective_budget > 0 %}
             {{ (cp.spent_amount / cp.effective_budget * 100) | round | int }}%
             {% else %}
-            —
+            <span class="text-emerald-600 text-[11px]">+ Set</span>
             {% endif %}
           </span>
         </div>
@@ -110,31 +113,47 @@
 
 </div>
 
-<!-- Set Category Budget Modal -->
+<!-- Set / Edit Category Budget Modal -->
 <dialog id="add_budget_modal" class="modal">
   <div class="modal-box rounded-2xl bg-white border border-slate-200">
-    <h3 class="font-bold text-lg text-slate-900 mb-4">Set Budget for {{ period_label }}</h3>
+    <h3 id="budget_modal_title" class="font-bold text-lg text-slate-900 mb-1">Set Budget</h3>
+    <p class="text-xs text-slate-500 mb-4">Applies to {{ period_label }} and carries forward to later months until you change it.</p>
     <form method="POST" action="/budget/set" class="space-y-4">
       <input type="hidden" name="period" value="{{ period }}" />
       <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-        <select name="category_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <label class="block text-xs font-semibold text-slate-700 mb-1" for="budget_category">Category</label>
+        <select id="budget_category" name="category_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           {% for cat in categories %}
-          {% if not cat.is_transfer and cat.name not in ('Salary & Income', 'Other Income', 'Investments & Dividends') %}
           <option value="{{ cat.id }}">{{ cat.name }}</option>
-          {% endif %}
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Monthly Budget Amount ($)</label>
-        <input type="number" step="10" name="amount" placeholder="500.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+        <label class="block text-xs font-semibold text-slate-700 mb-1" for="budget_amount">Monthly Budget Amount ($)</label>
+        <input id="budget_amount" type="number" step="0.01" min="0" name="amount" placeholder="500.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
       </div>
-      <div class="flex items-center justify-end gap-2 pt-2">
-        <button type="button" onclick="add_budget_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
-        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Budget</button>
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button id="budget_remove_btn" type="submit" name="remove" value="1" formnovalidate class="hidden px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">Remove budget</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="add_budget_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Budget</button>
+        </div>
       </div>
     </form>
   </div>
 </dialog>
+
+<script>
+  function openBudgetModal(categoryId, categoryName, amount) {
+    const editing = Boolean(categoryId && amount);
+    document.getElementById("budget_modal_title").textContent = editing
+      ? "Edit " + categoryName + " budget"
+      : (categoryName ? "Set " + categoryName + " budget" : "Set Budget");
+    if (categoryId) document.getElementById("budget_category").value = categoryId;
+    document.getElementById("budget_amount").value = amount || "";
+    document.getElementById("budget_remove_btn").classList.toggle("hidden", !editing);
+    add_budget_modal.showModal();
+    document.getElementById("budget_amount").focus();
+  }
+</script>
 {% endblock %}

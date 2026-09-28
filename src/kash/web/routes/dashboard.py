@@ -1,6 +1,6 @@
 """Dashboard screen."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -8,12 +8,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
-from kash.services.ledger import counts_as_cash_flow
+from kash.services.ledger import income_category_ids, spending_by_category
 from kash.web.deps import (
-    DATE_RANGES,
     OWNER_USER_ID,
     Provider,
-    date_range,
+    dashboard_range,
     get_templates,
     transfer_category_ids,
 )
@@ -23,17 +22,7 @@ router = APIRouter()
 DONUT_CIRCUMFERENCE = Decimal("238.76")  # 2 * pi * r for the r=38 SVG ring
 DONUT_MAX_SLICES = 6
 RECENT_COUNT = 5
-
-COMPARE_LABELS = {
-    "this_month": "vs same days last month",
-    "last_month": "vs the month before",
-    "last_3_months": "vs previous 3 months",
-}
-PERIOD_PHRASES = {
-    "this_month": "this month",
-    "last_month": "last month",
-    "last_3_months": "in the last 3 months",
-}
+HISTORY_LIMIT = 20_000
 
 
 def greeting(now: datetime | None = None) -> str:
@@ -50,9 +39,9 @@ def greeting(now: datetime | None = None) -> str:
 async def dashboard(
     request: Request, provider: Provider, period: str | None = None
 ) -> HTMLResponse:
-    """Main dashboard. ``period`` is one of this_month, last_month, last_3_months."""
+    """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month)."""
     user_id = OWNER_USER_ID
-    rng = date_range(period)
+    rng = dashboard_range(period)
 
     summary = await provider.dashboard.get_summary(
         user_id,
@@ -64,36 +53,42 @@ async def dashboard(
     recent_txs = await provider.transactions.list_transactions(user_id, limit=RECENT_COUNT)
     upcoming_bills = await provider.bills.list_upcoming_occurrences(user_id, days_ahead=7)
 
+    groups = await provider.categories.list_groups(user_id)
     all_categories = await provider.categories.list_categories(user_id, include_hidden=True)
     categories = {c.id: c for c in all_categories}
     transfer_cats = transfer_category_ids(all_categories)
+    income_cats = income_category_ids(groups, all_categories)
     accounts = await provider.accounts.list_accounts(user_id)
     spending_account_ids = {
         a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
     }
 
-    # Spending by category for the selected period (donut chart)
-    period_txs = await provider.transactions.list_transactions(
-        user_id, start_date=rng.start, end_date=rng.end, limit=100_000
-    )
-    spending: dict[str, dict[str, Any]] = {}
-    for tx in period_txs:
-        if tx.amount >= 0 or tx.is_pending or tx.account_id not in spending_account_ids:
-            continue
-        if not counts_as_cash_flow(tx, transfer_cats):
-            continue
-        cat = categories.get(tx.category_id) if tx.category_id else None
-        name = cat.name if cat else "Uncategorized"
-        slot = spending.setdefault(
-            name, {"name": name, "color": cat.color if cat else "#94a3b8", "total": Decimal("0")}
+    # Net spending by category for the month (donut chart); refunds reduce a category.
+    period_txs = [
+        t
+        for t in await provider.transactions.list_transactions(
+            user_id, start_date=rng.start, end_date=rng.end, limit=100_000
         )
-        slot["total"] += abs(tx.amount)
+        if not t.is_pending and t.account_id in spending_account_ids
+    ]
+    spending: list[dict[str, Any]] = []
+    for cat_id, total in spending_by_category(period_txs, transfer_cats, income_cats).items():
+        if total <= 0:
+            continue
+        cat = categories.get(cat_id) if cat_id else None
+        spending.append(
+            {
+                "name": cat.name if cat else "Uncategorized",
+                "color": cat.color if cat else "#94a3b8",
+                "total": total,
+            }
+        )
 
-    total_spending = sum((s["total"] for s in spending.values()), Decimal("0"))
+    total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut: list[dict[str, Any]] = []
     offset = Decimal("0")
     if total_spending > 0:
-        top = sorted(spending.values(), key=lambda s: s["total"], reverse=True)[:DONUT_MAX_SLICES]
+        top = sorted(spending, key=lambda s: s["total"], reverse=True)[:DONUT_MAX_SLICES]
         for slot in top:
             pct = int((slot["total"] / total_spending * 100).quantize(Decimal("1")))
             length = (Decimal(pct) / 100 * DONUT_CIRCUMFERENCE).quantize(Decimal("0.1"))
@@ -102,7 +97,15 @@ async def dashboard(
             )
             offset -= length
 
-    range_query = f"start={rng.start.isoformat()}&end={rng.end.isoformat()}"
+    # Months with any data, newest first (for the month dropdown), always incl. this month
+    history = await provider.transactions.list_transactions(user_id, limit=HISTORY_LIMIT)
+    months = sorted(
+        {t.date.replace(day=1) for t in history if t.account_id in spending_account_ids}
+        | {date.today().replace(day=1), rng.month.start},
+        reverse=True,
+    )
+    periods = [(m.strftime("%Y-%m"), m.strftime("%b %Y")) for m in months]
+
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/dashboard.html",
@@ -112,11 +115,12 @@ async def dashboard(
             "summary": summary,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
-            "period": rng,
-            "period_options": DATE_RANGES,
-            "range_query": range_query,
-            "compare_label": COMPARE_LABELS[rng.key],
-            "period_phrase": PERIOD_PHRASES[rng.key],
+            "range": rng,
+            "month": rng.month,
+            "available_periods": periods,
+            "range_query": f"start={rng.start.isoformat()}&end={rng.end.isoformat()}",
+            "compare_label": rng.compare_label,
+            "period_phrase": "this month" if rng.is_current else f"in {rng.month.label}",
             "dashboard_categories": donut,
             "spending_total": total_spending,
             # For the transaction detail modal

@@ -12,17 +12,35 @@
   {%- endif -%}
 {%- endmacro %}
 {% set budget_pct = [summary.budget_pct_used | float, 100.0] | min %}
-{% macro period_select(extra_class="") -%}
-<form method="get" action="/" class="{{ extra_class }}">
-  <label class="sr-only" for="period-{{ extra_class | length }}">Period</label>
-  <select id="period-{{ extra_class | length }}" name="period" onchange="this.form.submit()"
-    class="py-2 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
-    {% for key, label in period_options.items() %}
-    <option value="{{ key }}" {% if key == period.key %}selected{% endif %}>{{ label }}</option>
+{% macro month_nav() -%}
+<div class="flex items-center gap-1">
+  <a href="/?period={{ month.prev_period }}" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Previous month">
+    {{ icon("chevron-left", "w-4 h-4") }}
+  </a>
+  <select aria-label="Month" onchange="window.location.href='/?period=' + this.value"
+    class="py-1.5 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
+    {% for value, label in available_periods %}
+    <option value="{{ value }}" {% if value == month.period %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <noscript><button type="submit" class="text-xs">Go</button></noscript>
-</form>
+  <a href="/?period={{ month.next_period }}" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Next month">
+    {{ icon("chevron-right", "w-4 h-4") }}
+  </a>
+</div>
+{%- endmacro %}
+{% macro income_split(extra="") -%}
+{% if summary.monthly_earned or summary.monthly_other_income %}
+<div class="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1 {{ extra }}">
+  <span onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=earned&{{ range_query }}'" class="hover:text-emerald-700 hover:underline" title="Money in Income categories (salary, freelance, dividends)">Salary ${{ "{:,.0f}".format(summary.monthly_earned) }}</span>
+  <span class="text-slate-300">·</span>
+  <span onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=other_income&{{ range_query }}'" class="hover:text-emerald-700 hover:underline" title="Uncategorized money in (Zelle, deposits, interest...)">Other ${{ "{:,.0f}".format(summary.monthly_other_income) }}</span>
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro refund_note(extra="") -%}
+{% if summary.monthly_refunds > 0 %}
+<div class="text-[11px] text-slate-500 mt-1 {{ extra }}" title="Money back in a spending category (refunds, paybacks) reduces spending">after ${{ "{:,.0f}".format(summary.monthly_refunds) }} refunds</div>
+{% endif %}
 {%- endmacro %}
 {% macro tx_click(tx) -%}
 openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date.strftime('%b %d, %Y') }}', '{{ tx.category_id or '' }}', {{ (account_names.get(tx.account_id, '')) | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})
@@ -53,9 +71,8 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     </div>
   </div>
 
-  <div class="flex items-center justify-between -mt-1">
-    <span class="text-[11px] text-slate-400">{{ period.span_label }}</span>
-    {{ period_select() }}
+  <div class="flex items-center justify-end -mt-1">
+    {{ month_nav() }}
   </div>
 
   <!-- Card 1: Total Banking Balance -->
@@ -73,17 +90,6 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
           <span>{% if summary.monthly_net_worth_delta >= 0 %}↑ +{% else %}↓ -{% endif %}${{ "{:,.2f}".format(summary.monthly_net_worth_delta | abs) }}</span>
           <span class="text-slate-400 font-medium">net cash flow {{ period_phrase }}</span>
         </div>
-        {% if summary.total_investments > 0 or summary.total_liabilities > 0 %}
-        <div class="flex items-center gap-2 text-[11px] text-slate-300 mt-2.5 pt-2 border-t border-white/10 flex-wrap">
-          {% if summary.total_investments > 0 %}
-          <span>Investments: <strong class="text-emerald-300">${{ "{:,.2f}".format(summary.total_investments) }}</strong></span>
-          {% endif %}
-          {% if summary.total_liabilities > 0 %}
-          {% if summary.total_investments > 0 %}<span class="text-slate-400">•</span>{% endif %}
-          <span>Debt: <strong class="text-rose-300">-${{ "{:,.2f}".format(summary.total_liabilities) }}</strong></span>
-          {% endif %}
-        </div>
-        {% endif %}
       </div>
 
     </div>
@@ -108,6 +114,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold mt-0.5">
         {{ delta(summary.monthly_income_delta_pct) }}
       </div>
+      {{ income_split() }}
     </a>
 
     <!-- Expenses Card -->
@@ -127,6 +134,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold mt-0.5">
         {{ delta(summary.monthly_expenses_delta_pct, false) }}
       </div>
+      {{ refund_note() }}
     </a>
   </div>
 
@@ -211,11 +219,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <p class="text-xs text-slate-400 mt-0.5">Financial overview, balances, and quick insights</p>
     </div>
     <div class="flex items-center gap-3">
-      <span class="flex items-center gap-1.5 text-xs text-slate-400">
-        {{ icon("calendar", "w-3.5 h-3.5") }}
-        {{ period.span_label }}
-      </span>
-      {{ period_select("desktop") }}
+      {{ month_nav() }}
     </div>
   </div>
 
@@ -224,7 +228,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     <!-- Total Banking Balance Card (Excludes Investments) -->
     <a href="/accounts" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-slate-300 hover:shadow-md transition-all cursor-pointer block group">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">Total Balance</span>
+        <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">Total Banking Balance</span>
         <span class="text-[10px] text-slate-400 group-hover:text-emerald-600 font-semibold transition-colors">Accounts ›</span>
       </div>
       <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1 group-hover:text-emerald-700 transition-colors">
@@ -247,6 +251,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold">
         {{ delta(summary.monthly_income_delta_pct) }}
       </div>
+      {{ income_split() }}
     </a>
 
     <!-- Expenses Card (Filterable) -->
@@ -261,6 +266,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold">
         {{ delta(summary.monthly_expenses_delta_pct, false) }}
       </div>
+      {{ refund_note() }}
     </a>
 
     <!-- Monthly Surplus Card (Filterable) -->

@@ -269,6 +269,65 @@ async def seed_initial_defaults(
         await session.commit()
 
 
+async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Add default categories introduced after the install was seeded.
+
+    Called when rules are reset, so new default rules have their categories.
+    Existing categories (matched by name) are left alone.
+    """
+    from sqlalchemy import select
+
+    from kash.db.models import CategoryGroupModel, CategoryModel
+    from kash.services.rules.default_rules import DEFAULT_CATEGORY_GROUPS
+
+    cat_names = set(
+        (await session.execute(select(CategoryModel.name).where(CategoryModel.user_id == user_id)))
+        .scalars()
+        .all()
+    )
+    groups = {
+        g.name: g
+        for g in (
+            await session.execute(
+                select(CategoryGroupModel).where(CategoryGroupModel.user_id == user_id)
+            )
+        )
+        .scalars()
+        .all()
+    }
+    for grp_data in DEFAULT_CATEGORY_GROUPS:
+        missing = [c for c in grp_data.get("categories", []) if c["name"] not in cat_names]
+        if not missing:
+            continue
+        group = groups.get(grp_data["name"])
+        if group is None:
+            group = CategoryGroupModel(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                name=grp_data["name"],
+                icon="folder",
+                color="#6366f1",
+                sort_order=grp_data["sort_order"],
+            )
+            session.add(group)
+            groups[group.name] = group
+        for cat_data in missing:
+            session.add(
+                CategoryModel(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    group_id=group.id,
+                    name=cat_data["name"],
+                    icon=cat_data.get("icon", "tag"),
+                    color=cat_data.get("color", "#6366f1"),
+                    sort_order=cat_data["sort_order"],
+                    is_hidden=False,
+                    is_transfer=cat_data.get("is_transfer", False),
+                )
+            )
+    await session.flush()
+
+
 async def reset_rules_to_defaults(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     user_id: uuid.UUID = OWNER_USER_ID,
@@ -280,6 +339,7 @@ async def reset_rules_to_defaults(
 
     factory = session_factory or get_session_factory()
     async with factory() as session:
+        await _add_missing_default_categories(session, user_id)
         cat_res = await session.execute(
             select(CategoryModel.name, CategoryModel.id).where(CategoryModel.user_id == user_id)
         )

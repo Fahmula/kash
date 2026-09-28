@@ -18,7 +18,7 @@ from kash.domain.models import (
     Transaction,
     TransactionType,
 )
-from kash.services.ledger import counts_as_cash_flow
+from kash.services.ledger import CashFlowKind, cash_flow_kind, income_category_ids
 from kash.services.rules.engine import apply_rules_to_transaction
 from kash.services.transfers import unlink_transfer
 from kash.web.deps import (
@@ -35,6 +35,14 @@ router = APIRouter()
 
 BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 LEDGER_LIMIT = 500
+
+# ?type= filters, matching how the dashboard counts income and spending
+TYPE_FILTERS: dict[str, tuple[set[CashFlowKind], str]] = {
+    "income": ({CashFlowKind.EARNED, CashFlowKind.OTHER_INCOME}, "Income"),
+    "earned": ({CashFlowKind.EARNED}, "Salary & earned income"),
+    "other_income": ({CashFlowKind.OTHER_INCOME}, "Other income"),
+    "expense": ({CashFlowKind.EXPENSE, CashFlowKind.REFUND}, "Expenses & refunds"),
+}
 
 
 def _uuid_or_none(value: str | None) -> UUID | None:
@@ -112,16 +120,13 @@ async def transactions(
         period_text = ""
 
     filter_label = None
-    if type in ("income", "expense"):
-        wants_income = type == "income"
+    if type in TYPE_FILTERS:
+        kinds, noun = TYPE_FILTERS[type]
         transfer_cats = transfer_category_ids(all_categories)
-        tx_list = [
-            tx
-            for tx in tx_list
-            if (tx.amount > 0 if wants_income else tx.amount < 0)
-            and counts_as_cash_flow(tx, transfer_cats)
-        ]
-        noun = "Income" if wants_income else "Expenses"
+        income_cats = income_category_ids(
+            await provider.categories.list_groups(user_id), all_categories
+        )
+        tx_list = [tx for tx in tx_list if cash_flow_kind(tx, transfer_cats, income_cats) in kinds]
         prefix = f"{period_text}: " if period_text else ""
         filter_label = f"{prefix}{noun} ({len(tx_list)} transactions)"
     elif period_text:

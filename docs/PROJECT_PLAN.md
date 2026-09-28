@@ -56,6 +56,7 @@ Task-level history for these phases is in `docs/PROGRESS.md`. Summary:
 - [x] `TASK-P55-07`: **Rules engine rewrite** — same behaviour and API, cleaner structure, nested-quantifier regex rejection, non-numeric comparison values no longer treated as 0.
 - [x] `TASK-P55-08`: **Small features** — transactions CSV export, `OWNER_NAME` setting, next-due-date on manual bills, global error banner, MIT `LICENSE`.
 - [x] `TASK-P55-09`: **Transfers are not income** — income/spending skip ignored transactions, paired transfers, and categories flagged "treat as transfer" (Transfers, Credit Card Payment by default). Transfer legs across your own accounts are paired on every sync and on "apply all rules" (ADR-011).
+- [x] `TASK-P55-11`: **Income split, refunds, budgets** — income shows Salary vs Other; money in under a spending category nets against it (dashboard, reports, budgets); Zelle/Cash App/Venmo no longer default to Transfers; dashboard is month-based like Reports and shows only the banking balance; budgets are editable/removable and carry forward to later months.
 - [x] `TASK-P55-10`: **Dashboard period + quick edit** — period selector (this month, last month, last 3 months) on web and mobile; recent transactions open the detail modal to set a category, mark as transfer, or create a rule; net worth removed from the dashboard balance (it lives on Accounts); bank sync card removed from Settings (it lives on Accounts/Connections).
 
 ### Phase 6: Automatic Bill Detection (next)

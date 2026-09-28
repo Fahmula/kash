@@ -66,7 +66,11 @@ Removed everything fake and fixed bugs found in a full code review.
 - Transaction modal moved to `components/tx_modal.html`; its "create rule" section now opens (duplicate element ids) and "apply to existing" re-categorizes all matches.
 - Transactions page accepts `start`/`end` date filters; budget progress queries only the current month.
 - Bank Synchronization card removed from Settings (managed under Accounts).
-- Alembic `env.py` URL priority fixed so the migration test uses its own database. 115 tests passing.
+- Alembic `env.py` URL priority fixed so the migration test uses its own database.
+- Income is split into Salary (Income-group categories) and Other (uncategorized money in); money in under a spending category is a refund that reduces spending (dashboard, reports, budgets). `?type=earned|other_income` transaction filters.
+- Default rules: Zelle/Cash App/Venmo/Xoom moved out of Transfers; outgoing payments go to a new "Person to Person" category (added to existing installs on "Reset and reapply").
+- Dashboard: month navigation like Reports (arrows + month list) replaces the preset periods; only Total Banking Balance is shown (no investments, debt, or net worth).
+- Budgets: click a budget to edit or remove it; budgets carry forward to later months until changed. 120 tests passing.
 
 ---
 

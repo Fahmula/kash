@@ -7,7 +7,7 @@ from kash.domain.models import AccountType
 from kash.owner import OWNER_USER_ID
 from kash.services.ledger import calculate_cashflow, counts_as_cash_flow
 from kash.services.transfers import link_transfers
-from kash.web.deps import date_range
+from kash.web.deps import dashboard_range
 from tests.test_ui import _account, _tx
 
 
@@ -67,41 +67,93 @@ def test_same_account_amounts_are_not_paired(client, run, provider) -> None:
     assert run(link_transfers, provider, OWNER_USER_ID) == 0
 
 
-def test_date_ranges() -> None:
+def test_dashboard_range() -> None:
     today = date(2026, 9, 28)
-    this = date_range("this_month", today)
-    assert (this.start, this.end) == (date(2026, 9, 1), today)
+    this = dashboard_range(None, today)
+    assert this.is_current and (this.start, this.end) == (date(2026, 9, 1), today)
     assert (this.compare_start, this.compare_end) == (date(2026, 8, 1), date(2026, 8, 28))
 
-    last = date_range("last_month", today)
-    assert (last.start, last.end) == (date(2026, 8, 1), date(2026, 8, 31))
-    assert (last.compare_start, last.compare_end) == (date(2026, 7, 1), date(2026, 7, 31))
+    past = dashboard_range("2026-07", today)
+    assert not past.is_current
+    assert (past.start, past.end) == (date(2026, 7, 1), date(2026, 7, 31))
+    assert (past.compare_start, past.compare_end) == (date(2026, 6, 1), date(2026, 6, 30))
+    assert past.compare_label == "vs June"
 
-    three = date_range("last_3_months", today)
-    assert (three.start, three.end) == (date(2026, 7, 1), today)
-    assert (three.compare_start, three.compare_end) == (date(2026, 4, 1), date(2026, 6, 28))
-
-    assert date_range("bogus", today).key == "this_month"
-    march = date_range("this_month", date(2026, 3, 31))
-    assert march.compare_end == date(2026, 2, 28)
+    assert dashboard_range("garbage", today).month.period == "2026-09"
+    assert dashboard_range(None, date(2026, 3, 31)).compare_end == date(2026, 2, 28)
 
 
-def test_dashboard_period_selector(client, run, provider) -> None:
+def test_dashboard_month_selector_and_balance_only(client, run, provider) -> None:
     acc = _account(run, provider)
-    older = date.today().replace(day=1) - timedelta(days=40)
-    _tx(run, provider, acc, "Old paycheck", "900.00", when=older)
+    last_month = date.today().replace(day=1) - timedelta(days=5)
+    _tx(run, provider, acc, "Old paycheck", "900.00", when=last_month)
+    _account(run, provider, name="Brokerage", balance="50000", account_type=AccountType.INVESTMENT)
+    _account(run, provider, name="Visa", balance="1200", account_type=AccountType.CREDIT_CARD)
 
     html = client.get("/").text
-    assert 'name="period"' in html
-    assert "Last 3 months" in html
-    assert 'href="/reports"' not in html.split("<main", 1)[-1].split("Total Balance", 1)[0]
-    assert "Net Worth" not in html
+    assert "Total Banking Balance" in html
+    for gone in ("Net Worth", "Investments:", "Debt:", "Last 3 months"):
+        assert gone not in html
+    assert f'value="{last_month:%Y-%m}"' in html  # month dropdown lists months with data
 
-    three = client.get("/?period=last_3_months")
-    assert three.status_code == 200
-    assert '<option value="last_3_months" selected' in three.text
-    assert "$900.00" in three.text
-    assert "start=" in three.text and "in the last 3 months" in three.text
+    past = client.get(f"/?period={last_month:%Y-%m}")
+    assert past.status_code == 200
+    assert f'<option value="{last_month:%Y-%m}" selected' in past.text
+    assert "$900.00" in past.text
+    assert f"start={last_month.replace(day=1).isoformat()}" in past.text
+
+
+def test_income_split_and_refunds(client, run, provider) -> None:
+    """Salary vs other income; paybacks in a spending category reduce spending."""
+    acc = _account(run, provider)
+    salary = _category(run, provider, "Salary & Income")
+    groceries = _category(run, provider, "Groceries")
+    _tx(run, provider, acc, "ACME PAYROLL", "3000.00", category_id=salary.id)
+    _tx(run, provider, acc, "Zelle from brother", "580.00")  # uncategorized -> other income
+    _tx(run, provider, acc, "Grocery run", "-575.00", category_id=groceries.id)
+    _tx(run, provider, acc, "Zelle from roommate", "100.00", category_id=groceries.id)  # payback
+
+    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+    assert summary.monthly_earned == Decimal("3000.00")
+    assert summary.monthly_other_income == Decimal("580.00")
+    assert summary.monthly_income == Decimal("3580.00")
+    assert summary.monthly_refunds == Decimal("100.00")
+    assert summary.monthly_expenses == Decimal("475.00")
+    assert summary.monthly_surplus == Decimal("3105.00")  # same as all money in minus out
+
+    html = client.get("/").text
+    assert "Salary $3,000" in html and "Other $580" in html
+    assert "after $100 refunds" in html
+
+    earned = client.get("/transactions?type=earned").text
+    assert "ACME PAYROLL" in earned and "Zelle from brother" not in earned
+    other = client.get("/transactions?type=other_income").text
+    assert "Zelle from brother" in other and "ACME PAYROLL" not in other
+    expenses = client.get("/transactions?type=expense").text
+    assert "Grocery run" in expenses and "Zelle from roommate" in expenses
+
+
+def test_p2p_payments_are_not_transfers(client, run, provider) -> None:
+    from kash.services.rules.default_rules import UNIVERSAL_DEFAULT_RULES
+
+    transfers = next(r for r in UNIVERSAL_DEFAULT_RULES if r["name"] == "Transfers")
+    assert "Zelle" not in transfers["conditions"][0]["value"]
+
+    acc = _account(run, provider)
+    rules = run(provider.rules.list_rules, OWNER_USER_ID)
+    assert any(r.name == "Person to Person" for r in rules)
+    p2p = _category(run, provider, "Person to Person")
+    assert not p2p.is_transfer
+
+    sent = _tx(run, provider, acc, "Zelle payment to John", "-40.00")
+    received = _tx(run, provider, acc, "Zelle payment from Mike", "580.00")
+    run(provider.rules.apply_all_rules, OWNER_USER_ID)
+    assert run(provider.transactions.get_transaction, sent.id).category_id == p2p.id
+    assert run(provider.transactions.get_transaction, received.id).category_id is None
+
+    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+    assert summary.monthly_other_income == Decimal("580.00")
+    assert summary.monthly_expenses == Decimal("40.00")
 
 
 def test_dashboard_recent_transactions_open_modal(client, run, provider) -> None:

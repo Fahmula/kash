@@ -10,8 +10,9 @@ Strictly enforces:
 - Automatic transfer pair detection heuristics
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
 from typing import NamedTuple
 from uuid import UUID
 
@@ -21,6 +22,7 @@ from kash.domain.models import (
     Budget,
     Category,
     CategoryBudgetProgress,
+    CategoryGroup,
     Transaction,
     TransactionSplit,
 )
@@ -30,11 +32,28 @@ TWO_PLACES = Decimal("0.01")
 
 
 class CashFlowSummary(NamedTuple):
-    """Monthly cash flow metrics."""
+    """Cash flow for a period.
+
+    ``income`` = ``earned`` + ``other_income``. ``expenses`` is net spending:
+    money spent minus ``refunds`` (money back that was put in a spending
+    category, e.g. a store refund or a friend paying you back for groceries).
+    """
 
     income: Decimal
     expenses: Decimal
     surplus: Decimal  # Positive is surplus, negative is deficit
+    earned: Decimal = Decimal("0.0000")  # credits in Income-group categories (salary etc.)
+    other_income: Decimal = Decimal("0.0000")  # uncategorized credits
+    refunds: Decimal = Decimal("0.0000")  # credits in spending categories
+
+
+class CashFlowKind(StrEnum):
+    """How a transaction counts toward cash flow."""
+
+    EARNED = "earned"
+    OTHER_INCOME = "other_income"
+    REFUND = "refund"
+    EXPENSE = "expense"
 
 
 class RunningBalanceEntry(NamedTuple):
@@ -93,40 +112,103 @@ def counts_as_cash_flow(
     return tx.category_id is None or tx.category_id not in transfer_category_ids
 
 
+def cash_flow_kind(
+    tx: Transaction,
+    transfer_category_ids: Collection[UUID] = frozenset(),
+    income_category_ids: Collection[UUID] = frozenset(),
+) -> CashFlowKind | None:
+    """Classify a transaction for income/spending totals (None = not counted).
+
+    - Transfers, ignored transactions and transfer categories: not counted.
+    - Anything in an Income-group category: earned (a debit there, like a
+      reversed paycheck, reduces earned).
+    - Other money in: uncategorized is "other income"; in a spending category it
+      is a refund that reduces that category's spending.
+    - Other money out: spending.
+    """
+    if not counts_as_cash_flow(tx, transfer_category_ids) or tx.amount == 0:
+        return None
+    if tx.category_id is not None and tx.category_id in income_category_ids:
+        return CashFlowKind.EARNED
+    if tx.amount > 0:
+        return CashFlowKind.OTHER_INCOME if tx.category_id is None else CashFlowKind.REFUND
+    return CashFlowKind.EXPENSE
+
+
 def calculate_cashflow(
     transactions: Sequence[Transaction],
     month_prefix: str | None = None,
     include_pending: bool = False,
     transfer_category_ids: Collection[UUID] = frozenset(),
+    income_category_ids: Collection[UUID] | None = None,
 ) -> CashFlowSummary:
-    """Compute income, expenses, and surplus/deficit.
+    """Compute income (earned + other), net spending, and surplus/deficit.
 
-    - Only transactions where ``counts_as_cash_flow`` is true are counted.
     - Pending transactions are skipped unless ``include_pending=True``.
     - If ``month_prefix`` ('YYYY-MM') is given, only that month is counted.
-    - Positive amounts are income, negative amounts are expenses.
+    - Without ``income_category_ids``, every credit counts as income and every
+      debit as spending (no refund netting).
     """
-    income = Decimal("0.0000")
-    expenses = Decimal("0.0000")
+    earned = other = refunds = spent = Decimal("0.0000")
 
     for tx in transactions:
-        if not counts_as_cash_flow(tx, transfer_category_ids):
-            continue
         if tx.is_pending and not include_pending:
             continue
         if month_prefix is not None and tx.date.strftime("%Y-%m") != month_prefix:
             continue
+        if income_category_ids is None:
+            if not counts_as_cash_flow(tx, transfer_category_ids):
+                continue
+            if tx.amount > 0:
+                other += tx.amount
+            else:
+                spent += abs(tx.amount)
+            continue
 
-        if tx.amount > 0:
-            income += tx.amount
-        elif tx.amount < 0:
-            expenses += abs(tx.amount)
+        kind = cash_flow_kind(tx, transfer_category_ids, income_category_ids)
+        if kind is CashFlowKind.EARNED:
+            earned += tx.amount
+        elif kind is CashFlowKind.OTHER_INCOME:
+            other += tx.amount
+        elif kind is CashFlowKind.REFUND:
+            refunds += tx.amount
+        elif kind is CashFlowKind.EXPENSE:
+            spent += abs(tx.amount)
 
-    income = quantize_currency(income)
-    expenses = quantize_currency(expenses)
-    surplus = quantize_currency(income - expenses)
+    income = quantize_currency(earned + other)
+    expenses = quantize_currency(spent - refunds)
+    return CashFlowSummary(
+        income=income,
+        expenses=expenses,
+        surplus=quantize_currency(income - expenses),
+        earned=quantize_currency(earned),
+        other_income=quantize_currency(other),
+        refunds=quantize_currency(refunds),
+    )
 
-    return CashFlowSummary(income=income, expenses=expenses, surplus=surplus)
+
+def spending_by_category(
+    transactions: Iterable[Transaction],
+    transfer_category_ids: Collection[UUID] = frozenset(),
+    income_category_ids: Collection[UUID] = frozenset(),
+) -> dict[UUID | None, Decimal]:
+    """Net spending per category (money out minus refunds). ``None`` = uncategorized."""
+    totals: dict[UUID | None, Decimal] = {}
+    for tx in transactions:
+        kind = cash_flow_kind(tx, transfer_category_ids, income_category_ids)
+        if kind is CashFlowKind.EXPENSE:
+            totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) + abs(tx.amount)
+        elif kind is CashFlowKind.REFUND:
+            totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) - tx.amount
+    return totals
+
+
+def income_category_ids(
+    groups: Sequence[CategoryGroup], categories: Sequence[Category]
+) -> set[UUID]:
+    """Categories in a group named "Income" (salary, freelance, dividends, ...)."""
+    income_groups = {g.id for g in groups if g.name.strip().lower() == "income"}
+    return {c.id for c in categories if c.group_id in income_groups}
 
 
 def calculate_running_balances(
@@ -181,27 +263,21 @@ def calculate_budget_progress(
 ) -> list[CategoryBudgetProgress]:
     """Calculate budget progress for each budgeted category in a given period ('YYYY-MM').
 
-    - Aggregates debits (expenses) per category for non-transfer, non-ignored transactions.
+    - Net spending per category (debits minus refunds), ignoring transfers.
+    - Budgets of 0 are treated as "no budget" and skipped.
     - Rollover balances are incorporated if `enable_rollover` is True.
     - Returns list of CategoryBudgetProgress objects sorted by spent descending.
     """
     cat_map = {c.id: c for c in categories}
 
-    # Pre-aggregate expenses by category_id for the period
-    expenses_by_cat: dict[UUID, Decimal] = {}
-    for tx in transactions:
-        if tx.is_transfer or tx.is_ignored or tx.amount >= 0:
-            continue
-        if tx.date.strftime("%Y-%m") != period:
-            continue
-        if tx.category_id is not None:
-            expenses_by_cat[tx.category_id] = expenses_by_cat.get(
-                tx.category_id, Decimal("0.0000")
-            ) + abs(tx.amount)
+    # Net spending per category for the period (refunds reduce spending)
+    expenses_by_cat = spending_by_category(
+        t for t in transactions if t.date.strftime("%Y-%m") == period and not t.is_pending
+    )
 
     results: list[CategoryBudgetProgress] = []
     for b in budgets:
-        if b.period != period:
+        if b.period != period or b.budgeted_amount <= 0:
             continue
         cat = cat_map.get(b.category_id)
         if not cat:
@@ -212,7 +288,9 @@ def calculate_budget_progress(
             budgeted += b.rollover_balance
         budgeted = quantize_currency(budgeted)
 
-        spent = quantize_currency(expenses_by_cat.get(b.category_id, Decimal("0.0000")))
+        spent = quantize_currency(
+            max(expenses_by_cat.get(b.category_id, Decimal("0")), Decimal("0"))
+        )
         remaining = quantize_currency(budgeted - spent)
 
         if budgeted > 0:

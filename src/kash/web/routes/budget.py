@@ -1,7 +1,6 @@
 """Monthly category budgets."""
 
-from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import AccountType, CategoryBudgetProgress
+from kash.services.ledger import spending_by_category
 from kash.web.deps import (
     OWNER_USER_ID,
     Provider,
@@ -16,6 +16,7 @@ from kash.web.deps import (
     income_category_ids,
     month_window,
     redirect_to,
+    transfer_category_ids,
 )
 
 router = APIRouter()
@@ -36,29 +37,27 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
 
     groups = await provider.categories.list_groups(user_id)
     all_categories = await provider.categories.list_categories(user_id)
-    non_spending = income_category_ids(groups, all_categories) | {
-        c.id for c in all_categories if c.is_transfer
-    }
+    income_ids = income_category_ids(groups, all_categories)
+    transfer_ids = transfer_category_ids(all_categories)
+    non_spending = income_ids | transfer_ids
     accounts = await provider.accounts.list_accounts(user_id)
     spending_accounts = {
         a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
     }
 
     month_txs = await provider.transactions.list_transactions(
-        user_id, start_date=window.start, end_date=window.end, limit=10_000
+        user_id, start_date=window.start, end_date=window.end, limit=100_000
     )
-    unbudgeted: dict[UUID, Decimal] = defaultdict(Decimal)
-    for tx in month_txs:
-        if (
-            tx.amount < 0
-            and not tx.is_transfer
-            and not tx.is_ignored
-            and tx.account_id in spending_accounts
-            and tx.category_id is not None
-            and tx.category_id not in budgeted_ids
-            and tx.category_id not in non_spending
-        ):
-            unbudgeted[tx.category_id] += abs(tx.amount)
+    net_spending = spending_by_category(
+        (t for t in month_txs if t.account_id in spending_accounts and not t.is_pending),
+        transfer_ids,
+        income_ids,
+    )
+    unbudgeted = {
+        cat_id: total
+        for cat_id, total in net_spending.items()
+        if cat_id is not None and cat_id not in budgeted_ids and total > 0
+    }
 
     for cat in all_categories:
         spent = unbudgeted.get(cat.id)
@@ -106,15 +105,24 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
 async def set_budget(
     provider: Provider,
     category_id: Annotated[UUID, Form()],
-    amount: Annotated[Decimal, Form()],
+    amount: Annotated[str, Form()] = "",
     period: Annotated[str, Form()] = "",
+    remove: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Set or update a category's monthly budget."""
+    """Set, change, or remove (amount 0) a category's budget from this month on."""
     window = month_window(period.strip() or None)
+    back = {"month": window.period} if period.strip() else {}
+    if remove:
+        value = Decimal("0")
+    else:
+        try:
+            value = abs(Decimal(amount.strip().replace(",", "")))
+        except (InvalidOperation, ValueError):
+            return redirect_to("/budget", **back, error="Enter a budget amount.")
     await provider.budgets.set_category_budget(
         user_id=OWNER_USER_ID,
         category_id=category_id,
         period=window.period,
-        amount=abs(amount),
+        amount=value,
     )
     return redirect_to("/budget", month=window.period) if period.strip() else redirect_to("/budget")

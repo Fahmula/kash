@@ -69,6 +69,15 @@ DEFAULT_CATEGORY_GROUPS: list[dict[str, Any]] = [
                 "is_transfer": True,
             },
             {"name": "Taxes & Fees", "icon": "receipt", "color": "#94a3b8", "sort_order": 3},
+            {
+                # Money sent to other people (Zelle, Cash App...). Real spending,
+                # unlike Transfers. Money received this way stays uncategorized
+                # ("other income") so you can file it as a payback yourself.
+                "name": "Person to Person",
+                "icon": "smartphone",
+                "color": "#0891b2",
+                "sort_order": 4,
+            },
         ],
     },
 ]
@@ -105,13 +114,28 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
                 "value": (
                     r"Transfer to \*|Transfer from /|Transfer TO / :|Transfer FROM:|Withdrawal,|"
                     r"BARCLAYCARD|AMEX / EPAYMENT|DISCOVER DC / PYMNTS|SYF PAYMNT|"
-                    r"Stewart Oshane Visa Direct|PAYPAL / INSTANT TRANSFER|Zelle|ZELLE|"
-                    r"CASH / APP|CASH APP|XOOM"
+                    r"Stewart Oshane Visa Direct|PAYPAL / INSTANT TRANSFER"
                 ),
             }
         ],
         "actions": [
             {"op": "set_category_named", "value": "Transfers"},
+        ],
+    },
+    {
+        "name": "Person to Person",
+        "priority": 10,
+        "conditions_op": "and",
+        "conditions": [
+            {
+                "field": "description",
+                "op": "regex",
+                "value": r"Zelle|ZELLE|CASH / APP|CASH APP|XOOM|VENMO|Venmo",
+            },
+            {"field": "amount", "op": "lt", "value": "0"},
+        ],
+        "actions": [
+            {"op": "set_category_named", "value": "Person to Person"},
         ],
     },
     {
