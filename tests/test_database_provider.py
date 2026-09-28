@@ -360,3 +360,35 @@ async def test_dashboard_summary(db_provider):
     summary = await provider.dashboard.get_summary(user_id)
     assert summary.total_net_worth == Decimal("3500.0000")
     assert summary.available_funds == Decimal("4000.0000")
+
+
+async def test_seed_initial_defaults_fresh_db():
+    """Verify that seed_initial_defaults creates owner user, default categories, and rules."""
+    from kash.db.session import close_db, create_engine_and_factory, init_db, seed_initial_defaults
+    from kash.services.demo_provider import DEMO_USER_ID
+
+    engine, session_factory = create_engine_and_factory("sqlite+aiosqlite:///:memory:")
+    await init_db(engine)
+    await seed_initial_defaults(session_factory)
+
+    provider = DatabaseDataProvider(session_factory=session_factory)
+
+    # Categories should be seeded
+    categories = await provider.categories.list_categories(DEMO_USER_ID)
+    assert len(categories) > 0
+    cat_names = [c.name for c in categories]
+    assert "Groceries" in cat_names
+    assert "Housing & Rent" in cat_names
+
+    # Rules should be seeded
+    rules = await provider.rules.list_rules(DEMO_USER_ID)
+    assert len(rules) > 0
+
+    # Accounts and transactions should be 0 (no demo mock accounts in DB mode)
+    accounts = await provider.accounts.list_accounts(DEMO_USER_ID)
+    assert len(accounts) == 0
+    txs = await provider.transactions.list_transactions(DEMO_USER_ID)
+    assert len(txs) == 0
+
+    await engine.dispose()
+    await close_db()

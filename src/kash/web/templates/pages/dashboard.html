@@ -408,9 +408,9 @@
         </div>
 
         <!-- Bar representation -->
-        {% set max_cf = [summary.monthly_income, summary.monthly_expenses, 1.0] | max %}
-        {% set inc_h = (summary.monthly_income / max_cf * 85) | round | int if max_cf > 0 else 0 %}
-        {% set exp_h = (summary.monthly_expenses / max_cf * 85) | round | int if max_cf > 0 else 0 %}
+        {% set max_cf = [(summary.monthly_income | float), (summary.monthly_expenses | float), 1.0] | max %}
+        {% set inc_h = ((summary.monthly_income | float) / max_cf * 85) | round | int if max_cf > 0 else 0 %}
+        {% set exp_h = ((summary.monthly_expenses | float) / max_cf * 85) | round | int if max_cf > 0 else 0 %}
         <div class="h-28 flex items-end justify-around gap-2 pt-2 px-4 border-b border-slate-100">
           <div class="flex flex-col items-center gap-1.5 w-1/3">
             <div class="w-full bg-emerald-500 rounded-t-lg transition-all" style="height: {{ [inc_h, 6] | max }}px;"></div>

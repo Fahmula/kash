@@ -19,9 +19,10 @@ async def lifespan(app: FastAPI):
     """Lifespan context manager for database connection management."""
     curr_settings = get_settings()
     if curr_settings.data_provider == "database":
-        from kash.db.session import close_db, init_db
+        from kash.db.session import close_db, init_db, seed_initial_defaults
 
         await init_db()
+        await seed_initial_defaults()
         yield
         await close_db()
     else:
