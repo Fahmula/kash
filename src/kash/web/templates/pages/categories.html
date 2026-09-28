@@ -1,154 +1,179 @@
 {% extends "base.html" %}
 
 {% block title %}Categories - Kash{% endblock %}
-{% block header_title %}Categories{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-5xl mx-auto pb-12">
+<div class="space-y-4 max-w-5xl mx-auto pb-8">
 
-  <!-- Header Banner matching Screenshot_20260919_190211.png -->
-  <div class="space-y-1">
-    <span class="text-xs text-neutral-400 font-medium">Categories</span>
-    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Categories</h1>
-    <p class="text-xs text-neutral-400 max-w-3xl leading-relaxed">
-      Hidden defaults are removed from category pickers and are no longer assigned by rules. Existing transactions, budgets, dashboards, and reports continue to use them.
-    </p>
+  <!-- Top Page Header matching Transactions/Accounts -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
+    <div>
+      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Categories</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Organize spending, income, and transfer categories grouped by budget area</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button 
+        type="button" 
+        id="toggle-all-groups-btn" 
+        onclick="toggleAllGroups()" 
+        class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 select-none"
+      >
+        {{ icon("chevrons-up-down", "w-3.5 h-3.5 text-slate-500") }}
+        <span id="toggle-all-label">Collapse all</span>
+      </button>
+
+      <button 
+        type="button" 
+        onclick="document.getElementById('new_group_modal').showModal()" 
+        class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+      >
+        {{ icon("plus", "w-3.5 h-3.5 text-slate-500") }}
+        <span>Add Group</span>
+      </button>
+
+      <button 
+        type="button" 
+        onclick="document.getElementById('new_category_modal').showModal()" 
+        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+      >
+        {{ icon("plus", "w-3.5 h-3.5") }}
+        <span>Add Category</span>
+      </button>
+    </div>
   </div>
 
-  <!-- Main Card Container -->
-  <div class="kash-card bg-[#15171e] text-neutral-200 border border-[#272a37] shadow-xl rounded-2xl overflow-hidden p-5 sm:p-6 space-y-4">
-    <!-- Card Toolbar -->
-    <div class="flex items-center justify-between pb-3 border-b border-[#232633]">
-      <div class="flex items-center gap-3">
-        <h2 class="font-bold text-sm sm:text-base text-white">Categories</h2>
-        <button
-          type="button"
-          id="toggle-all-groups-btn"
-          onclick="toggleAllGroups()"
-          class="text-xs text-neutral-400 hover:text-white flex items-center gap-1 transition-colors select-none"
-        >
-          {{ icon("chevrons-up-down", "w-3 h-3") }}
-          <span id="toggle-all-label">Collapse all</span>
-        </button>
+  <!-- Main Card Container: Crisp White Card with Rounded Corners & Subtle Border -->
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden divide-y divide-slate-100">
+    {% for group in groups %}
+    {% set group_cats = categories | selectattr("group_id", "equalto", group.id) | list %}
+    <div class="group-container">
+      
+      <!-- Group Header Row -->
+      <div 
+        class="py-3.5 px-5 bg-slate-50/70 hover:bg-slate-50 flex items-center justify-between cursor-pointer select-none transition-colors border-b border-slate-100"
+        onclick="toggleGroup('group-{{ group.id }}')"
+      >
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="chevron-group-{{ group.id }}" class="text-slate-400 transition-transform duration-200">
+            {{ icon("chevron-down", "w-4 h-4") }}
+          </span>
+          <div
+            class="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
+            style="background-color: {{ group.color }};"
+          >
+            {{ icon(group.icon, "w-4 h-4") }}
+          </div>
+          <h3 class="font-bold text-sm text-slate-900 truncate">
+            {{ group.name }}
+          </h3>
+          <span class="text-xs text-slate-400 font-semibold px-2 py-0.5 rounded-full bg-slate-200/60">
+            {{ group_cats|length }}
+          </span>
+        </div>
+
+        <!-- Group Actions -->
+        <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+          <button
+            type="button"
+            onclick="openAddCategoryForGroup('{{ group.id }}')"
+            class="w-7 h-7 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 flex items-center justify-center transition-colors"
+            title="Add category to {{ group.name }}"
+          >
+            {{ icon("plus", "w-3.5 h-3.5") }}
+          </button>
+          <button
+            type="button"
+            onclick="openEditGroupModal('{{ group.id }}', '{{ group.name }}', '{{ group.icon }}', '{{ group.color }}')"
+            class="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors"
+            title="Edit group"
+          >
+            {{ icon("pencil", "w-3.5 h-3.5") }}
+          </button>
+        </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          onclick="document.getElementById('new_group_modal').showModal()"
-          class="btn btn-xs sm:btn-sm bg-[#1e2029] hover:bg-[#282b37] text-neutral-300 border border-[#2e313d] rounded-xl flex items-center gap-1.5"
-        >
-          {{ icon("plus", "w-3.5 h-3.5") }}
-          <span>Add Group</span>
-        </button>
-
-        <button
-          type="button"
-          onclick="document.getElementById('new_category_modal').showModal()"
-          class="btn btn-xs sm:btn-sm bg-[#5c67f2] hover:bg-[#4b55e0] text-white border-none rounded-xl flex items-center gap-1.5 font-medium shadow-sm"
-        >
-          {{ icon("plus", "w-3.5 h-3.5") }}
-          <span>Add Category</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Groups & Categories Accordion -->
-    <div class="divide-y divide-[#232633]">
-      {% for group in groups %}
-      {% set group_cats = categories | selectattr("group_id", "equalto", group.id) | list %}
-      <div class="group-container py-3 space-y-2">
-        <!-- Group Header Row -->
-        <div class="flex items-center justify-between gap-3 group-header cursor-pointer select-none py-1">
-          <div class="flex items-center gap-2.5 min-w-0" onclick="toggleGroup('group-{{ group.id }}')">
-            <span id="chevron-group-{{ group.id }}" class="text-neutral-500 transition-transform">
-              {{ icon("chevron-down", "w-3.5 h-3.5") }}
-            </span>
+      <!-- Group Categories List -->
+      <div id="group-{{ group.id }}" class="group-content divide-y divide-slate-100">
+        {% if group_cats|length == 0 %}
+        <div class="py-4 px-5 text-center text-xs text-slate-400 italic">
+          No categories in this group yet. Click + to add one.
+        </div>
+        {% else %}
+        {% for cat in group_cats %}
+        <div class="py-3 px-5 flex items-center justify-between hover:bg-slate-50/60 transition-colors">
+          <!-- Left: Category Icon, Name, and Badges -->
+          <div class="flex items-center gap-3 min-w-0">
             <div
-              class="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-sm"
-              style="background-color: {{ group.color }};"
+              class="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs"
+              style="background-color: {{ cat.color }};"
             >
-              {{ icon(group.icon, "w-4 h-4") }}
+              {{ icon(cat.icon, "w-3.5 h-3.5") }}
             </div>
-            <h3 class="font-bold text-sm" style="color: {{ group.color }};">
-              {{ group.name }}
-            </h3>
-            <span class="text-xs text-neutral-500 font-medium">({{ group_cats|length }})</span>
+            <span class="font-semibold text-sm text-slate-900 truncate">{{ cat.name }}</span>
+
+            {% if cat.is_transfer %}
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 text-[10px] font-bold tracking-wider uppercase">
+              Transfer
+            </span>
+            {% endif %}
+
+            {% if cat.is_hidden %}
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+              Hidden
+            </span>
+            {% endif %}
           </div>
 
-          <!-- Group Action Controls -->
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              onclick="openEditGroupModal('{{ group.id }}', '{{ group.name }}', '{{ group.icon }}', '{{ group.color }}')"
-              class="p-1.5 rounded-lg text-neutral-500 hover:text-white hover:bg-neutral-800 transition-colors"
-              title="Edit group"
-            >
-              {{ icon("pencil", "w-3.5 h-3.5") }}
-            </button>
-          </div>
-        </div>
+          <!-- Right: Hex Color Chip and Actions -->
+          <div class="flex items-center gap-3">
+            <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 text-xs font-mono font-medium">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-xs" style="background-color: {{ cat.color }};"></span>
+              <span>{{ cat.color }}</span>
+            </span>
 
-        <!-- Group Categories Sub-list -->
-        <div id="group-{{ group.id }}" class="group-content pl-6 space-y-1">
-          {% for cat in group_cats %}
-          <div class="py-2 px-3 hover:bg-[#1a1d26]/60 rounded-xl flex items-center justify-between gap-3 transition-colors">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div
-                class="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-sm"
-                style="background-color: {{ cat.color }};"
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                onclick="openEditCategoryModal('{{ cat.id }}', '{{ cat.name }}', '{{ cat.icon }}', '{{ cat.color }}', '{{ cat.group_id }}', {{ 'true' if cat.is_transfer else 'false' }}, {{ 'true' if cat.is_hidden else 'false' }})"
+                class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                title="Edit category"
               >
-                {{ icon(cat.icon, "w-3.5 h-3.5") }}
-              </div>
-              <span class="text-sm font-semibold text-neutral-200 truncate {% if cat.is_hidden %}line-through text-neutral-500{% endif %}">
-                {{ cat.name }}
-              </span>
-              {% if cat.is_transfer %}
-                <span class="bg-[#242735] text-neutral-400 text-[10px] font-medium px-2 py-0.5 rounded border border-[#343747]">
-                  Transfer
-                </span>
-              {% endif %}
-            </div>
+                {{ icon("pencil", "w-3.5 h-3.5") }}
+              </button>
 
-            <!-- Right: Color tag, Edit & Hide Icons -->
-            <div class="flex items-center gap-3 shrink-0">
-              <div class="flex items-center gap-1.5 text-xs font-mono text-neutral-400">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: {{ cat.color }};"></span>
-                <span>{{ cat.color|upper }}</span>
-              </div>
-
-              <div class="flex items-center gap-1">
+              <form action="/categories/{{ cat.id }}/toggle-hidden" method="POST" class="inline">
                 <button
-                  type="button"
-                  onclick="openEditCategoryModal('{{ cat.id }}', '{{ cat.name }}', '{{ cat.icon }}', '{{ cat.color }}', '{{ cat.group_id }}', {{ 'true' if cat.is_transfer else 'false' }}, {{ 'true' if cat.is_hidden else 'false' }})"
-                  class="p-1.5 rounded-lg text-neutral-500 hover:text-white hover:bg-neutral-800 transition-colors"
-                  title="Edit category"
+                  type="submit"
+                  class="w-8 h-8 rounded-xl transition-colors flex items-center justify-center {% if cat.is_hidden %}text-slate-300 hover:text-slate-600 hover:bg-slate-100{% else %}text-slate-400 hover:text-slate-700 hover:bg-slate-100{% endif %}"
+                  title="{% if cat.is_hidden %}Category is hidden from pickers. Click to show.{% else %}Category visible in pickers. Click to hide.{% endif %}"
                 >
-                  {{ icon("pencil", "w-3.5 h-3.5") }}
+                  {% if cat.is_hidden %}
+                    {{ icon("eye-off", "w-3.5 h-3.5") }}
+                  {% else %}
+                    {{ icon("eye", "w-3.5 h-3.5") }}
+                  {% endif %}
                 </button>
+              </form>
 
-                <form action="/categories/{{ cat.id }}/hide" method="POST" class="inline">
-                  <button
-                    type="submit"
-                    class="p-1.5 rounded-lg transition-colors {% if cat.is_hidden %}text-amber-500/80 hover:bg-amber-500/10{% else %}text-neutral-500 hover:text-white hover:bg-neutral-800{% endif %}"
-                    title="{% if cat.is_hidden %}Unhide category{% else %}Hide category{% endif %}"
-                  >
-                    {% if cat.is_hidden %}
-                      {{ icon("eye-off", "w-3.5 h-3.5") }}
-                    {% else %}
-                      {{ icon("eye", "w-3.5 h-3.5") }}
-                    {% endif %}
-                  </button>
-                </form>
-              </div>
+              <form action="/categories/{{ cat.id }}/delete" method="POST" class="inline">
+                <button
+                  type="submit"
+                  onclick="return confirm('Delete category \'{{ cat.name }}\'? Transactions assigned to it will become uncategorized.')"
+                  class="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
+                  title="Delete category"
+                >
+                  {{ icon("trash-2", "w-3.5 h-3.5") }}
+                </button>
+              </form>
             </div>
           </div>
-          {% endfor %}
         </div>
+        {% endfor %}
+        {% endif %}
       </div>
-      {% endfor %}
+
     </div>
+    {% endfor %}
   </div>
 
 </div>
@@ -157,28 +182,28 @@
 <!-- =================================================================== -->
 <!-- MODAL: ADD CATEGORY                                                 -->
 <!-- =================================================================== -->
-<dialog id="new_category_modal" class="modal modal-bottom sm:modal-middle">
-  <div class="modal-box bg-[#13151b] border border-[#292c3a] text-neutral-200 max-w-md p-6 rounded-2xl shadow-2xl">
-    <div class="flex items-center justify-between pb-3 border-b border-[#232633]">
-      <h3 class="font-bold text-lg text-white">Add New Category</h3>
-      <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost text-neutral-400 hover:text-white">✕</button></form>
+<dialog id="new_category_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-900 max-w-md">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+      <h3 class="font-bold text-lg text-slate-900">Add New Category</h3>
+      <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <form action="/categories/new" method="POST" class="space-y-4 pt-3">
-      <div class="form-control">
-        <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Category Name</span></label>
+    <form action="/categories/new" method="POST" class="space-y-4 pt-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Category Name</label>
         <input
           type="text"
           name="name"
           required
           placeholder="e.g. Pet Care, Coffee, Gaming"
-          class="input input-sm bg-[#191b24] border border-[#2e313e] focus:border-[#5c67f2] focus:outline-none rounded-xl text-xs text-white"
+          class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
         />
       </div>
 
-      <div class="form-control">
-        <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Category Group</span></label>
-        <select name="group_id" required class="select select-sm bg-[#191b24] border border-[#2e313e] rounded-xl text-xs text-neutral-300 focus:outline-none">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Category Group</label>
+        <select id="new_cat_group_select" name="group_id" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           {% for group in groups %}
           <option value="{{ group.id }}">{{ group.name }}</option>
           {% endfor %}
@@ -186,9 +211,9 @@
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Icon</span></label>
-          <select name="icon" class="select select-sm bg-[#191b24] border border-[#2e313e] rounded-xl text-xs text-neutral-300 focus:outline-none">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Icon</label>
+          <select name="icon" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
             <option value="tag" selected>Tag</option>
             <option value="home">Home</option>
             <option value="utensils">Food & Dining</option>
@@ -208,23 +233,23 @@
           </select>
         </div>
 
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Color</span></label>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Color</label>
           <input
             type="color"
             name="color"
             value="#8B5CF6"
-            class="input input-sm bg-[#191b24] border border-[#2e313e] rounded-xl h-8 w-full p-1 cursor-pointer"
+            class="w-full h-9 p-1 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
           />
         </div>
       </div>
 
-      <div class="modal-action pt-2 flex items-center justify-end gap-2 border-t border-[#232633]">
-        <button type="button" onclick="document.getElementById('new_category_modal').close()" class="btn btn-sm bg-[#1e2029] hover:bg-[#282b37] text-neutral-300 border border-[#2e313d] rounded-xl px-4">
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('new_category_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
           Cancel
         </button>
-        <button type="submit" class="btn btn-sm bg-[#5c67f2] hover:bg-[#4b55e0] text-white border-none rounded-xl px-6 font-medium shadow-sm">
-          Save
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
+          Save Category
         </button>
       </div>
     </form>
@@ -235,29 +260,29 @@
 <!-- =================================================================== -->
 <!-- MODAL: ADD CATEGORY GROUP                                           -->
 <!-- =================================================================== -->
-<dialog id="new_group_modal" class="modal modal-bottom sm:modal-middle">
-  <div class="modal-box bg-[#13151b] border border-[#292c3a] text-neutral-200 max-w-md p-6 rounded-2xl shadow-2xl">
-    <div class="flex items-center justify-between pb-3 border-b border-[#232633]">
-      <h3 class="font-bold text-lg text-white">Add Category Group</h3>
-      <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost text-neutral-400 hover:text-white">✕</button></form>
+<dialog id="new_group_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-900 max-w-md">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+      <h3 class="font-bold text-lg text-slate-900">Add Category Group</h3>
+      <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <form action="/categories/groups/new" method="POST" class="space-y-4 pt-3">
-      <div class="form-control">
-        <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Group Name</span></label>
+    <form action="/categories/groups/new" method="POST" class="space-y-4 pt-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Group Name</label>
         <input
           type="text"
           name="name"
           required
           placeholder="e.g. Living Expenses, Discretionary"
-          class="input input-sm bg-[#191b24] border border-[#2e313e] focus:border-[#5c67f2] focus:outline-none rounded-xl text-xs text-white"
+          class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
         />
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Icon</span></label>
-          <select name="icon" class="select select-sm bg-[#191b24] border border-[#2e313e] rounded-xl text-xs text-neutral-300 focus:outline-none">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Icon</label>
+          <select name="icon" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
             <option value="folder" selected>Folder</option>
             <option value="home">Home</option>
             <option value="utensils">Food & Dining</option>
@@ -268,22 +293,22 @@
           </select>
         </div>
 
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Color</span></label>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Color</label>
           <input
             type="color"
             name="color"
-            value="#8B5CF6"
-            class="input input-sm bg-[#191b24] border border-[#2e313e] rounded-xl h-8 w-full p-1 cursor-pointer"
+            value="#64748b"
+            class="w-full h-9 p-1 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
           />
         </div>
       </div>
 
-      <div class="modal-action pt-2 flex items-center justify-end gap-2 border-t border-[#232633]">
-        <button type="button" onclick="document.getElementById('new_group_modal').close()" class="btn btn-sm bg-[#1e2029] hover:bg-[#282b37] text-neutral-300 border border-[#2e313d] rounded-xl px-4">
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('new_group_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
           Cancel
         </button>
-        <button type="submit" class="btn btn-sm bg-[#5c67f2] hover:bg-[#4b55e0] text-white border-none rounded-xl px-6 font-medium shadow-sm">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
           Save Group
         </button>
       </div>
@@ -295,28 +320,28 @@
 <!-- =================================================================== -->
 <!-- MODAL: EDIT CATEGORY                                                -->
 <!-- =================================================================== -->
-<dialog id="edit_category_modal" class="modal modal-bottom sm:modal-middle">
-  <div class="modal-box bg-[#13151b] border border-[#292c3a] text-neutral-200 max-w-md p-6 rounded-2xl shadow-2xl">
-    <div class="flex items-center justify-between pb-3 border-b border-[#232633]">
-      <h3 class="font-bold text-lg text-white">Edit Category</h3>
-      <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost text-neutral-400 hover:text-white">✕</button></form>
+<dialog id="edit_category_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-900 max-w-md">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+      <h3 class="font-bold text-lg text-slate-900">Edit Category</h3>
+      <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <form id="edit-category-form" method="POST" class="space-y-4 pt-3">
-      <div class="form-control">
-        <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Category Name</span></label>
+    <form id="edit-category-form" method="POST" class="space-y-4 pt-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Category Name</label>
         <input
           type="text"
           id="edit_cat_name"
           name="name"
           required
-          class="input input-sm bg-[#191b24] border border-[#2e313e] focus:border-[#5c67f2] focus:outline-none rounded-xl text-xs text-white"
+          class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
         />
       </div>
 
-      <div class="form-control">
-        <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Category Group</span></label>
-        <select id="edit_cat_group" name="group_id" required class="select select-sm bg-[#191b24] border border-[#2e313e] rounded-xl text-xs text-neutral-300 focus:outline-none">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Category Group</label>
+        <select id="edit_cat_group" name="group_id" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           {% for group in groups %}
           <option value="{{ group.id }}">{{ group.name }}</option>
           {% endfor %}
@@ -324,9 +349,9 @@
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Icon</span></label>
-          <select id="edit_cat_icon" name="icon" class="select select-sm bg-[#191b24] border border-[#2e313e] rounded-xl text-xs text-neutral-300 focus:outline-none">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Icon</label>
+          <select id="edit_cat_icon" name="icon" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
             <option value="tag">Tag</option>
             <option value="home">Home</option>
             <option value="utensils">Food & Dining</option>
@@ -346,33 +371,33 @@
           </select>
         </div>
 
-        <div class="form-control">
-          <label class="label py-1"><span class="label-text text-xs font-semibold text-neutral-300">Color</span></label>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Color</label>
           <input
             type="color"
             id="edit_cat_color"
             name="color"
-            class="input input-sm bg-[#191b24] border border-[#2e313e] rounded-xl h-8 w-full p-1 cursor-pointer"
+            class="w-full h-9 p-1 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
           />
         </div>
       </div>
 
-      <div class="space-y-2 pt-1 border-t border-[#232633]">
-        <label class="flex items-center gap-2 cursor-pointer text-xs text-neutral-300">
-          <input type="checkbox" id="edit_cat_transfer" name="is_transfer" value="true" class="checkbox checkbox-xs rounded border-[#3e4252] checked:bg-[#5c67f2]" />
-          <span>Designate as Transfer category (Investments & Transfers)</span>
+      <div class="space-y-2 pt-2 border-t border-slate-100">
+        <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+          <input type="checkbox" id="edit_cat_transfer" name="is_transfer" value="true" class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+          <span class="font-medium">Designate as Transfer category (Investments & Transfers)</span>
         </label>
-        <label class="flex items-center gap-2 cursor-pointer text-xs text-neutral-400">
-          <input type="checkbox" id="edit_cat_hidden" name="is_hidden" value="true" class="checkbox checkbox-xs rounded border-[#3e4252] checked:bg-[#5c67f2]" />
+        <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-500">
+          <input type="checkbox" id="edit_cat_hidden" name="is_hidden" value="true" class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
           <span>Hide from category pickers</span>
         </label>
       </div>
 
-      <div class="modal-action pt-2 flex items-center justify-end gap-2 border-t border-[#232633]">
-        <button type="button" onclick="document.getElementById('edit_category_modal').close()" class="btn btn-sm bg-[#1e2029] hover:bg-[#282b37] text-neutral-300 border border-[#2e313d] rounded-xl px-4">
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('edit_category_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
           Cancel
         </button>
-        <button type="submit" class="btn btn-sm bg-[#5c67f2] hover:bg-[#4b55e0] text-white border-none rounded-xl px-6 font-medium shadow-sm">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
           Save Changes
         </button>
       </div>
@@ -412,6 +437,11 @@
     document.getElementById('toggle-all-label').innerText = allCollapsed ? 'Expand all' : 'Collapse all';
   }
 
+  function openAddCategoryForGroup(groupId) {
+    document.getElementById('new_cat_group_select').value = groupId;
+    document.getElementById('new_category_modal').showModal();
+  }
+
   function openEditCategoryModal(id, name, icon, color, groupId, isTransfer, isHidden) {
     const form = document.getElementById('edit-category-form');
     form.action = '/categories/' + id + '/update';
@@ -425,12 +455,11 @@
   }
 
   function openEditGroupModal(id, name, icon, color) {
-    // Basic prompt or simple dialog
     const newName = prompt('Edit group name:', name);
     if (newName && newName.trim()) {
       const form = document.createElement('form');
       form.method = 'POST';
-      form.action = '/categories/groups/new'; // fallback or group update
+      form.action = '/categories/groups/new';
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = 'name';
