@@ -792,6 +792,104 @@ async def create_matching_rule(
     return RedirectResponse(url="/rules", status_code=303)
 
 
+@router.post("/rules/{rule_id}/update", response_class=HTMLResponse)
+async def update_rule_endpoint(
+    request: Request,
+    rule_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Update an existing categorization rule."""
+    user_id = DEMO_USER_ID
+    rule = await provider.rules.get_rule(rule_id)
+    if not rule:
+        return RedirectResponse(url="/rules", status_code=303)
+
+    form = await request.form()
+    rule.name = str(form.get("name") or rule.name).strip()
+    try:
+        rule.priority = int(form.get("priority") or rule.priority)
+    except (ValueError, TypeError):
+        pass
+
+    conditions_op = str(form.get("conditions_op") or rule.conditions_op)
+    if conditions_op in ("and", "or"):
+        rule.conditions_op = conditions_op
+
+    fields = form.getlist("field[]") or [str(form.get("field") or "description")]
+    ops = form.getlist("op[]") or [str(form.get("op") or "contains")]
+    vals = form.getlist("val[]") or [str(form.get("val") or "")]
+
+    conditions = []
+    for f, o, v in zip(fields, ops, vals, strict=False):
+        if str(v).strip():
+            conditions.append(RuleCondition(field=f, op=o, value=v))
+    if conditions:
+        rule.conditions = conditions
+
+    action_ops = form.getlist("action_op[]") or [str(form.get("action_op") or "set_category")]
+    action_vals = form.getlist("action_val[]") or [str(form.get("action_val") or "")]
+
+    actions = []
+    for ao, av in zip(action_ops, action_vals, strict=False):
+        if str(av).strip():
+            actions.append(RuleAction(op=ao, value=av))
+    if actions:
+        rule.actions = actions
+
+    await provider.rules.update_rule(rule)
+
+    if form.get("apply_to_existing"):
+        await provider.rules.apply_all_rules(user_id)
+
+    return RedirectResponse(url="/rules", status_code=303)
+
+
+@router.post("/rules/{rule_id}/matching/update", response_class=HTMLResponse)
+async def update_matching_rule_endpoint(
+    request: Request,
+    rule_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> Response:
+    """Update an existing transfer or recurring matching rule."""
+    rule = await provider.rules.get_rule(rule_id)
+    if not rule:
+        return RedirectResponse(url="/rules", status_code=303)
+
+    form = await request.form()
+    rule.name = str(form.get("name") or rule.name).strip()
+    rule.action_mode = str(form.get("action_mode") or rule.action_mode)
+
+    try:
+        days_early = int(form.get("days_early") or rule.config.get("days_early", 2))
+    except (ValueError, TypeError):
+        days_early = 2
+
+    try:
+        days_late = int(form.get("days_late") or rule.config.get("days_late", 2))
+    except (ValueError, TypeError):
+        days_late = 2
+
+    config = dict(rule.config)
+    config.update(
+        {
+            "direction": str(form.get("direction") or config.get("direction", "either")),
+            "amount_match_mode": str(
+                form.get("amount_match_mode") or config.get("amount_match_mode", "exact")
+            ),
+            "days_early": days_early,
+            "days_late": days_late,
+            "text_must_contain": str(form.get("text_must_contain") or "").strip(),
+            "description_names_other_account": bool(form.get("desc_names_account")),
+            "closest_date_wins": bool(form.get("closest_date_wins")),
+            "unique_candidate": bool(form.get("unique_candidate")),
+        }
+    )
+    rule.config = config
+
+    await provider.rules.update_rule(rule)
+    return RedirectResponse(url="/rules", status_code=303)
+
+
 @router.post("/rules/{rule_id}/reorder", response_class=HTMLResponse)
 async def reorder_rule(
     request: Request,

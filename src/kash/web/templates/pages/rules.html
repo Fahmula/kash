@@ -128,7 +128,7 @@
     <div class="flex items-center justify-between">
       <div>
         <h3 class="text-base font-bold text-slate-900">Categorization Rules</h3>
-        <p class="text-xs text-slate-500">Automatically assign categories, merchants, and tags based on description patterns.</p>
+        <p class="text-xs text-slate-500">Automatically assign categories, merchants, and tags based on description patterns. Click any rule to edit.</p>
       </div>
       <button
         type="button"
@@ -215,18 +215,22 @@
       </div>
       {% else %}
       {% for rule in categorization_rules %}
-      <div class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors">
+      <div
+        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        onclick="openEditRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', {{ rule.priority }}, '{{ rule.conditions_op }}', {{ rule.conditions_data | tojson | forceescape }}, {{ rule.actions_data | tojson | forceescape }})"
+        title="Click to edit rule"
+      >
         <!-- Left: Priority, Details & Conditions -->
         <div class="flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Priority Badge -->
-          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/80 font-mono text-xs font-bold text-slate-700 shrink-0">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/80 font-mono text-xs font-bold text-slate-700 shrink-0 group-hover:border-slate-300 transition-colors">
             p:{{ rule.priority }}
           </span>
 
           <div class="space-y-1 min-w-0 flex-1">
             <!-- Rule Name & Status -->
             <div class="flex items-center gap-2">
-              <h4 class="font-bold text-sm text-slate-900 truncate">{{ rule.name }}</h4>
+              <h4 class="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition-colors truncate">{{ rule.name }}</h4>
               {% if not rule.is_active %}
                 <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
                   Paused
@@ -261,8 +265,17 @@
           </div>
         </div>
 
-        <!-- Right Side: Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Right Side: Edit, Power Toggle & Delete Action -->
+        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+          <button
+            type="button"
+            onclick="openEditRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', {{ rule.priority }}, '{{ rule.conditions_op }}', {{ rule.conditions_data | tojson | forceescape }}, {{ rule.actions_data | tojson | forceescape }})"
+            class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+            title="Edit rule"
+          >
+            {{ icon("pencil", "w-3.5 h-3.5") }}
+          </button>
+
           <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
             <button
               type="submit"
@@ -299,7 +312,7 @@
     <div class="flex items-center justify-between">
       <div>
         <h3 class="text-base font-bold text-slate-900">Transfer rules</h3>
-        <p class="text-xs text-slate-500">How we decide that two records are one transfer between your accounts.</p>
+        <p class="text-xs text-slate-500">How we decide that two records are one transfer between your accounts. Click any rule to edit.</p>
       </div>
 
       <button
@@ -320,11 +333,15 @@
       </div>
       {% else %}
       {% for rule in transfer_rules %}
-      <div class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors">
+      <div
+        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        onclick="openEditMatchingRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
+        title="Click to edit rule"
+      >
         <!-- Reorder Chevrons, Icon & Details -->
         <div class="flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
-          <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none">
+          <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
             <div class="flex items-center gap-0.5 mt-1">
               <form action="/rules/{{ rule.id }}/reorder" method="POST" class="inline">
@@ -350,7 +367,7 @@
           <!-- Rule Details & Bullets -->
           <div class="space-y-1 min-w-0 flex-1">
             <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 truncate">{{ rule.name }}</h4>
+              <h4 class="font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors truncate">{{ rule.name }}</h4>
 
               {% if rule.action_mode == 'links' %}
                 <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -380,8 +397,17 @@
           </div>
         </div>
 
-        <!-- Right Side: Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Right Side: Edit, Power Toggle & Delete Action -->
+        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+          <button
+            type="button"
+            onclick="openEditMatchingRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
+            class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+            title="Edit rule"
+          >
+            {{ icon("pencil", "w-3.5 h-3.5") }}
+          </button>
+
           <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
             <button
               type="submit"
@@ -418,7 +444,7 @@
     <div class="flex items-center justify-between">
       <div>
         <h3 class="text-base font-bold text-slate-900">Recurring rules</h3>
-        <p class="text-xs text-slate-500">How we decide that a charge is the bill you were already expecting.</p>
+        <p class="text-xs text-slate-500">How we decide that a charge is the bill you were already expecting. Click any rule to edit.</p>
       </div>
 
       <button
@@ -439,11 +465,15 @@
       </div>
       {% else %}
       {% for rule in recurring_rules %}
-      <div class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors">
+      <div
+        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        onclick="openEditMatchingRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
+        title="Click to edit rule"
+      >
         <!-- Reorder Chevrons, Icon & Details -->
         <div class="flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
-          <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none">
+          <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
             <div class="flex items-center gap-0.5 mt-1">
               <form action="/rules/{{ rule.id }}/reorder" method="POST" class="inline">
@@ -469,7 +499,7 @@
           <!-- Rule Details & Bullets -->
           <div class="space-y-1 min-w-0 flex-1">
             <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 truncate">{{ rule.name }}</h4>
+              <h4 class="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors truncate">{{ rule.name }}</h4>
 
               {% if rule.action_mode == 'links' %}
                 <span class="bg-purple-50 text-purple-700 border border-purple-200/60 text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -498,8 +528,17 @@
           </div>
         </div>
 
-        <!-- Right Side: Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Right Side: Edit, Power Toggle & Delete Action -->
+        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+          <button
+            type="button"
+            onclick="openEditMatchingRuleModal('{{ rule.id }}', '{{ rule.name | escape }}', '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
+            class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+            title="Edit rule"
+          >
+            {{ icon("pencil", "w-3.5 h-3.5") }}
+          </button>
+
           <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
             <button
               type="submit"
@@ -679,6 +718,111 @@
 
 
 <!-- =================================================================== -->
+<!-- MODAL: EDIT CATEGORIZATION RULE                                     -->
+<!-- =================================================================== -->
+<dialog id="edit_rule_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-900 max-w-xl">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+      <div>
+        <h3 class="font-bold text-lg text-slate-900">Edit Rule</h3>
+        <p class="text-xs text-slate-400">Modify transaction matching patterns and automated actions</p>
+      </div>
+      <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
+    </div>
+
+    <form
+      id="edit-rule-form"
+      action="/rules/new"
+      method="POST"
+      class="space-y-4 pt-4"
+    >
+      <!-- Name & Priority Row -->
+      <div class="grid grid-cols-12 gap-3 items-end">
+        <div class="col-span-8 sm:col-span-9">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Rule Name</label>
+          <input
+            type="text"
+            id="edit_rule_name"
+            name="name"
+            required
+            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          />
+        </div>
+        <div class="col-span-4 sm:col-span-3">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Priority (0-100)</label>
+          <input
+            type="number"
+            id="edit_rule_priority"
+            name="priority"
+            value="10"
+            min="0"
+            max="1000"
+            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      <!-- Conditions Section -->
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-800">Conditions</span>
+          <!-- AND / OR Toggle -->
+          <div class="bg-slate-100 p-0.5 rounded-lg border border-slate-200 flex items-center text-[11px] font-semibold">
+            <label class="cursor-pointer px-2.5 py-0.5 rounded-md transition-colors has-[:checked]:bg-white has-[:checked]:text-slate-900 has-[:checked]:shadow-xs text-slate-500">
+              <input type="radio" id="edit_cond_op_and" name="conditions_op" value="and" checked class="hidden" />
+              <span>AND</span>
+            </label>
+            <label class="cursor-pointer px-2.5 py-0.5 rounded-md transition-colors has-[:checked]:bg-white has-[:checked]:text-slate-900 has-[:checked]:shadow-xs text-slate-500">
+              <input type="radio" id="edit_cond_op_or" name="conditions_op" value="or" class="hidden" />
+              <span>OR</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="edit-condition-rows" class="space-y-2">
+          <!-- Dynamic Condition Rows injected via JS -->
+        </div>
+
+        <button type="button" onclick="addEditConditionRow()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline pt-0.5 block">
+          + Add condition
+        </button>
+      </div>
+
+      <!-- Actions Section -->
+      <div class="space-y-2 pt-1 border-t border-slate-100">
+        <span class="text-xs font-bold text-slate-800 block pt-1">Actions</span>
+        <div id="edit-action-rows" class="space-y-2">
+          <!-- Dynamic Action Rows injected via JS -->
+        </div>
+
+        <button type="button" onclick="addEditActionRow()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline pt-0.5 block">
+          + Add action
+        </button>
+      </div>
+
+      <!-- Checkboxes -->
+      <div class="space-y-2 pt-2 border-t border-slate-100">
+        <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700 select-none">
+          <input type="checkbox" name="apply_to_existing" value="true" checked class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+          <span class="font-medium">Apply matching actions to existing ledger transactions</span>
+        </label>
+      </div>
+
+      <!-- Modal Bottom Actions -->
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('edit_rule_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
+          Update Rule
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+
+<!-- =================================================================== -->
 <!-- MODAL: NEW MATCHING RULE (Transfers & Recurring)                    -->
 <!-- =================================================================== -->
 <dialog id="new_matching_rule_modal" class="modal">
@@ -825,6 +969,152 @@
 
 
 <!-- =================================================================== -->
+<!-- MODAL: EDIT MATCHING RULE                                           -->
+<!-- =================================================================== -->
+<dialog id="edit_matching_rule_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-900 max-w-xl max-h-[90vh] overflow-y-auto space-y-4">
+    <!-- Header -->
+    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+      <div>
+        <h3 class="font-bold text-lg text-slate-900">Edit Matching Rule</h3>
+        <p class="text-xs text-slate-400">Configure pairing logic for transfers or recurring subscriptions</p>
+      </div>
+      <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
+    </div>
+
+    <form id="edit-matching-rule-form" action="/rules/new" method="POST" class="space-y-4 pt-1">
+      <!-- Step 1: Identification & Action Mode -->
+      <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
+        <h4 class="font-bold text-xs text-slate-800 uppercase tracking-wider">1. What this rule is</h4>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Rule Name</label>
+          <input
+            type="text"
+            id="edit_matching_name"
+            name="name"
+            required
+            class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Action Mode</label>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <label class="cursor-pointer">
+              <input type="radio" id="edit_matching_action_links" name="action_mode" value="links" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-slate-200 text-center text-xs font-semibold peer-checked:bg-emerald-50 peer-checked:text-emerald-700 peer-checked:border-emerald-300 text-slate-600 transition-all flex items-center justify-center gap-1.5 shadow-xs">
+                {{ icon("link", "w-3.5 h-3.5") }} Links Automatically
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" id="edit_matching_action_suggests" name="action_mode" value="suggests" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-slate-200 text-center text-xs font-semibold peer-checked:bg-amber-50 peer-checked:text-amber-700 peer-checked:border-amber-300 text-slate-600 transition-all flex items-center justify-center gap-1.5 shadow-xs">
+                {{ icon("sparkles", "w-3.5 h-3.5") }} Suggests Match
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Scope & Direction -->
+      <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
+        <h4 class="font-bold text-xs text-slate-800 uppercase tracking-wider">2. Transaction Scope</h4>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Money Direction</label>
+            <select id="edit_matching_direction" name="direction" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+              <option value="either">Either (Debit & Credit)</option>
+              <option value="in">Money In (Credits)</option>
+              <option value="out">Money Out (Debits)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount Closeness</label>
+            <select id="edit_matching_amount_mode" name="amount_match_mode" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+              <option value="exact">Exact amount match</option>
+              <option value="within_percent">Within 1% tolerance</option>
+              <option value="within_amount">Within $1.00 tolerance</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Statement Text Filter (Optional)</label>
+          <input
+            type="text"
+            id="edit_matching_text"
+            name="text_must_contain"
+            class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      <!-- Step 3: Match Criteria -->
+      <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
+        <h4 class="font-bold text-xs text-slate-800 uppercase tracking-wider">3. Match Criteria & Tolerances</h4>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Days Early Window</label>
+            <input
+              type="number"
+              id="edit_matching_days_early"
+              name="days_early"
+              value="2"
+              min="0"
+              max="60"
+              class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Days Late Window</label>
+            <input
+              type="number"
+              id="edit_matching_days_late"
+              name="days_late"
+              value="2"
+              min="0"
+              max="60"
+              class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700 select-none">
+            <input type="checkbox" id="edit_matching_desc_names" name="desc_names_account" class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <span class="font-medium">One description names the other account</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700 select-none">
+            <input type="checkbox" id="edit_matching_closest_date" name="closest_date_wins" checked class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <span class="font-medium">Closest date wins when multiple candidates exist</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700 select-none">
+            <input type="checkbox" id="edit_matching_unique_cand" name="unique_candidate" checked class="checkbox checkbox-xs rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <span class="font-medium">Pair only if exactly one candidate fits</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Modal Bottom Actions -->
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('edit_matching_rule_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
+          Update Matching Rule
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+
+<!-- =================================================================== -->
 <!-- MODAL: RULE PACKS                                                   -->
 <!-- =================================================================== -->
 <dialog id="rule_packs_modal" class="modal">
@@ -893,6 +1183,12 @@
 
 <!-- Client JS for tabs, dynamic condition/action rows, and modals -->
 <script>
+  const allCategoriesData = [
+    {% for c in categories %}
+    { id: "{{ c.id }}", name: "{{ c.name | escape }}" },
+    {% endfor %}
+  ];
+
   function switchRuleTab(tab) {
     const sections = {
       'categorization': document.getElementById('section-categorization'),
@@ -971,6 +1267,116 @@
     if (!firstRow) return;
     const clone = firstRow.cloneNode(true);
     container.appendChild(clone);
+  }
+
+  function openEditRuleModal(id, name, priority, condOp, conditions, actions) {
+    const form = document.getElementById('edit-rule-form');
+    form.action = '/rules/' + id + '/update';
+    document.getElementById('edit_rule_name').value = name;
+    document.getElementById('edit_rule_priority').value = priority;
+
+    if (condOp === 'or') {
+      document.getElementById('edit_cond_op_or').checked = true;
+    } else {
+      document.getElementById('edit_cond_op_and').checked = true;
+    }
+
+    // Populate conditions
+    const condContainer = document.getElementById('edit-condition-rows');
+    condContainer.innerHTML = '';
+    const condList = (conditions && conditions.length) ? conditions : [{field: 'description', op: 'contains', value: ''}];
+    condList.forEach(c => {
+      addEditConditionRow(c.field || 'description', c.op || 'contains', c.value || '');
+    });
+
+    // Populate actions
+    const actContainer = document.getElementById('edit-action-rows');
+    actContainer.innerHTML = '';
+    const actList = (actions && actions.length) ? actions : [{op: 'set_category', value: ''}];
+    actList.forEach(a => {
+      addEditActionRow(a.op || 'set_category', a.value || '');
+    });
+
+    document.getElementById('edit_rule_modal').showModal();
+  }
+
+  function addEditConditionRow(field = 'description', op = 'contains', val = '') {
+    const container = document.getElementById('edit-condition-rows');
+    const row = document.createElement('div');
+    row.className = 'condition-row grid grid-cols-12 gap-2 items-center';
+    row.innerHTML = `
+      <select name="field[]" class="col-span-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <option value="description" ${field === 'description' ? 'selected' : ''}>Description</option>
+        <option value="original_description" ${field === 'original_description' ? 'selected' : ''}>Original Description</option>
+        <option value="merchant" ${field === 'merchant' ? 'selected' : ''}>Merchant</option>
+        <option value="amount" ${field === 'amount' ? 'selected' : ''}>Amount</option>
+      </select>
+      <select name="op[]" class="col-span-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <option value="contains" ${op === 'contains' ? 'selected' : ''}>contains</option>
+        <option value="regex" ${op === 'regex' ? 'selected' : ''}>regex</option>
+        <option value="starts_with" ${op === 'starts_with' ? 'selected' : ''}>starts with</option>
+        <option value="ends_with" ${op === 'ends_with' ? 'selected' : ''}>ends with</option>
+        <option value="equals" ${op === 'equals' ? 'selected' : ''}>equals</option>
+      </select>
+      <input
+        type="text"
+        name="val[]"
+        value="${String(val).replace(/"/g, '&quot;')}"
+        placeholder="Pattern..."
+        class="col-span-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+      />
+      <button type="button" onclick="this.closest('.condition-row').remove()" class="col-span-1 text-slate-400 hover:text-rose-600 transition-colors">✕</button>
+    `;
+    container.appendChild(row);
+  }
+
+  function addEditActionRow(op = 'set_category', val = '') {
+    const container = document.getElementById('edit-action-rows');
+    const row = document.createElement('div');
+    row.className = 'action-row grid grid-cols-12 gap-2 items-center';
+    
+    let optionsHtml = '<option value="" disabled>Select category...</option>';
+    allCategoriesData.forEach(c => {
+      const sel = (String(c.id) === String(val)) ? 'selected' : '';
+      optionsHtml += `<option value="${c.id}" ${sel}>${c.name}</option>`;
+    });
+
+    row.innerHTML = `
+      <select name="action_op[]" class="col-span-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <option value="set_category" ${op === 'set_category' ? 'selected' : ''}>Set category</option>
+        <option value="set_description" ${op === 'set_description' ? 'selected' : ''}>Clean description</option>
+        <option value="set_merchant" ${op === 'set_merchant' ? 'selected' : ''}>Set merchant</option>
+      </select>
+      <select name="action_val[]" required class="col-span-7 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        ${optionsHtml}
+      </select>
+      <button type="button" onclick="this.closest('.action-row').remove()" class="col-span-1 text-slate-400 hover:text-rose-600 transition-colors">✕</button>
+    `;
+    container.appendChild(row);
+  }
+
+  function openEditMatchingRuleModal(id, name, actionMode, config) {
+    const form = document.getElementById('edit-matching-rule-form');
+    form.action = '/rules/' + id + '/matching/update';
+    document.getElementById('edit_matching_name').value = name;
+
+    if (actionMode === 'suggests') {
+      document.getElementById('edit_matching_action_suggests').checked = true;
+    } else {
+      document.getElementById('edit_matching_action_links').checked = true;
+    }
+
+    const cfg = config || {};
+    document.getElementById('edit_matching_direction').value = cfg.direction || 'either';
+    document.getElementById('edit_matching_amount_mode').value = cfg.amount_match_mode || 'exact';
+    document.getElementById('edit_matching_days_early').value = cfg.days_early ?? 2;
+    document.getElementById('edit_matching_days_late').value = cfg.days_late ?? 2;
+    document.getElementById('edit_matching_text').value = cfg.text_must_contain || '';
+    document.getElementById('edit_matching_desc_names').checked = !!cfg.description_names_other_account;
+    document.getElementById('edit_matching_closest_date').checked = cfg.closest_date_wins !== false;
+    document.getElementById('edit_matching_unique_cand').checked = cfg.unique_candidate !== false;
+
+    document.getElementById('edit_matching_rule_modal').showModal();
   }
 </script>
 {% endblock %}

@@ -167,6 +167,36 @@ class Rule(BaseDomainModel):
 
         return generate_rule_criteria_summary(self)
 
+    @property
+    def conditions_data(self) -> list[dict[str, Any]]:
+        res = []
+        for c in self.conditions:
+            if hasattr(c, "model_dump"):
+                res.append(c.model_dump())
+            elif isinstance(c, dict):
+                res.append(c)
+            else:
+                res.append(
+                    {
+                        "field": getattr(c, "field", ""),
+                        "op": getattr(c, "op", ""),
+                        "value": getattr(c, "value", ""),
+                    }
+                )
+        return res
+
+    @property
+    def actions_data(self) -> list[dict[str, Any]]:
+        res = []
+        for a in self.actions:
+            if hasattr(a, "model_dump"):
+                res.append(a.model_dump())
+            elif isinstance(a, dict):
+                res.append(a)
+            else:
+                res.append({"op": getattr(a, "op", ""), "value": getattr(a, "value", "")})
+        return res
+
 
 # --- Bills & Recurring ---
 

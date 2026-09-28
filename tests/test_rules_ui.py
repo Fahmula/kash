@@ -77,6 +77,80 @@ def test_create_matching_rule_and_reorder():
     assert "Links" in response.text
 
 
+def test_update_categorization_and_matching_rule():
+    """Verify updating existing categorization rules and matching rules."""
+    # 1. Create a categorization rule
+    create_payload = {
+        "name": "Rule Before Edit",
+        "priority": "12",
+        "conditions_op": "and",
+        "field[]": ["description"],
+        "op[]": ["contains"],
+        "val[]": ["CoffeeShop"],
+        "action_op[]": ["set_description"],
+        "action_val[]": ["Coffee Shop Cleaned"],
+    }
+    res = client.post("/rules/new", data=create_payload, follow_redirects=False)
+    assert res.status_code == 303
+
+    # Fetch rules page to get ID
+    page_res = client.get("/rules")
+    assert page_res.status_code == 200
+    assert "Rule Before Edit" in page_res.text
+
+    # Extract created rule ID from provider
+    from kash.main import app
+    from kash.services import DEMO_USER_ID
+    from kash.web.router import get_data_provider
+
+    provider = app.dependency_overrides.get(get_data_provider, get_data_provider)()
+    import asyncio
+
+    rules = asyncio.run(provider.rules.list_rules(DEMO_USER_ID))
+    target = next((r for r in rules if r.name == "Rule Before Edit"), None)
+    assert target is not None
+
+    # Update categorization rule
+    update_payload = {
+        "name": "Rule After Edit",
+        "priority": "8",
+        "conditions_op": "or",
+        "field[]": ["description"],
+        "op[]": ["regex"],
+        "val[]": ["COFFEE.*"],
+        "action_op[]": ["set_description"],
+        "action_val[]": ["Specialty Coffee"],
+    }
+    update_res = client.post(
+        f"/rules/{target.id}/update", data=update_payload, follow_redirects=True
+    )
+    assert update_res.status_code == 200
+    assert "Rule After Edit" in update_res.text
+
+    # 2. Update matching rule
+    matching_rule = next((r for r in rules if getattr(r, "rule_type", "") == "transfer"), None)
+    assert matching_rule is not None
+
+    match_update_payload = {
+        "name": "Updated Transfer Logic",
+        "action_mode": "suggests",
+        "direction": "out",
+        "amount_match_mode": "within_percent",
+        "days_early": "4",
+        "days_late": "4",
+        "desc_names_account": "true",
+        "closest_date_wins": "true",
+        "unique_candidate": "true",
+    }
+    match_res = client.post(
+        f"/rules/{matching_rule.id}/matching/update",
+        data=match_update_payload,
+        follow_redirects=True,
+    )
+    assert match_res.status_code == 200
+    assert "Updated Transfer Logic" in match_res.text
+
+
 def test_export_rules_endpoint():
     """Verify GET /rules/export provides JSON file download."""
     response = client.get("/rules/export")
