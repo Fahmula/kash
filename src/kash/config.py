@@ -26,8 +26,8 @@ class Settings(BaseSettings):
         description="Secret key for signing sessions and tokens",
     )
 
-    # Data Provider mode: 'demo' uses in-memory realistic demo data; 'database' uses PostgreSQL
-    data_provider: Literal["demo", "database"] = "demo"
+    # Data Provider mode: 'database' uses SQLite/PostgreSQL; 'demo' uses in-memory demo data
+    data_provider: Literal["demo", "database"] = "database"
 
     # Database
     postgres_user: str = "kash_user"
