@@ -21,22 +21,18 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# Set sqlalchemy.url from CLI -x url, env var, or Kash application settings
+# Database URL priority:
+#   1. `alembic -x url=...` on the command line
+#   2. A real URL set programmatically on the Config (e.g. by tests)
+#   3. Kash settings (DATABASE_URL env var / .env)
+# The placeholder in alembic.ini is never used.
 x_args = context.get_x_argument(as_dictionary=True)
 cli_url = x_args.get("url") or x_args.get("sqlalchemy.url")
+current_url = config.get_main_option("sqlalchemy.url") or ""
 if cli_url:
     config.set_main_option("sqlalchemy.url", cli_url)
-else:
-    import os
-
-    env_url = os.environ.get("DATABASE_URL")
-    if env_url:
-        config.set_main_option("sqlalchemy.url", env_url)
-    else:
-        current_url = config.get_main_option("sqlalchemy.url")
-        if not current_url or "driver://user:pass" in current_url:
-            settings = get_settings()
-            config.set_main_option("sqlalchemy.url", settings.database_url)
+elif not current_url or current_url.startswith("driver://"):
+    config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
 
 def run_migrations_offline() -> None:

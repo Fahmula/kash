@@ -1,115 +1,107 @@
-"""UI integration tests for Bank Connections screen and routing."""
+"""Bank connection pages and routes (bank sync uses the in-test fake provider)."""
 
-import pytest
-from fastapi.testclient import TestClient
+from decimal import Decimal
 
-from kash.main import app
-from kash.services import DEMO_USER_ID
-from kash.web.router import get_data_provider
-
-
-@pytest.fixture
-def client():
-    """Create a FastAPI TestClient."""
-    return TestClient(app)
-
-
-@pytest.fixture(autouse=True)
-def reset_provider():
-    get_data_provider.cache_clear()
-    yield
-    get_data_provider.cache_clear()
+from kash.owner import OWNER_USER_ID
 
 
 def test_connections_page_renders(client):
-    """GET /connections returns HTTP 200 with connection list and add modal."""
     resp = client.get("/connections")
     assert resp.status_code == 200
     assert "Bank Connections" in resp.text
     assert "Connect Institution" in resp.text
     assert "add-connection-modal" in resp.text
+    assert "Mock" not in resp.text
+    assert "Demo" not in resp.text
 
 
 def test_more_page_links_to_connections(client):
-    """GET /more contains direct link to /connections."""
     resp = client.get("/more")
     assert resp.status_code == 200
     assert 'href="/connections"' in resp.text
 
 
 def test_settings_page_has_bank_sync_form(client):
-    """GET /settings contains active SimpleFIN connection form and link to /connections."""
     resp = client.get("/settings")
     assert resp.status_code == 200
     assert 'action="/connections/create"' in resp.text
     assert 'href="/connections"' in resp.text
+    assert 'href="/transactions/export.csv"' in resp.text
 
 
-def test_create_connection_mock_flow(client):
-    """POST /connections/create creates mock bank connection, syncs, and redirects."""
+def test_create_connection_and_sync(client, run, provider):
     resp = client.post(
         "/connections/create",
-        data={
-            "token": "mock_token_fidelity",
-            "provider_type": "mock",
-        },
+        data={"token": "mock_token_fidelity", "provider_type": "mock"},
         follow_redirects=False,
     )
-    # Redirects to /connections?synced=1
     assert resp.status_code == 303
-    assert "/connections" in resp.headers["location"]
+    assert resp.headers["location"] == "/connections?synced=1"
+
+    conns = run(provider.bank_connections.list_connections, OWNER_USER_ID)
+    assert len(conns) == 1
+    accounts = run(provider.accounts.list_accounts, OWNER_USER_ID)
+    assert accounts, "sync should have created the linked accounts"
+
+
+def test_synced_balances_are_not_double_counted(client, run, provider):
+    """Linked accounts must show the bank's balance, not bank balance + imported transactions."""
+    client.post("/connections/create", data={"token": "mock_token_chase", "provider_type": "mock"})
+    accounts = {a.name: a for a in run(provider.accounts.list_accounts, OWNER_USER_ID)}
+    checking = accounts["Mock Premier Checking"]
+    assert checking.current_balance == Decimal("5432.1000")
+
+    conn = run(provider.bank_connections.list_connections, OWNER_USER_ID)[0]
+    client.post(f"/connections/{conn.id}/sync")
+    again = run(provider.accounts.get_account, checking.id)
+    assert again.current_balance == Decimal("5432.1000")
 
 
 def test_create_connection_empty_token(client):
-    """POST /connections/create with empty token returns error query param."""
     resp = client.post(
         "/connections/create",
-        data={
-            "token": "",
-            "provider_type": "mock",
-        },
+        data={"token": "", "provider_type": "mock"},
         follow_redirects=False,
     )
     assert resp.status_code == 303
-    assert "error" in resp.headers["location"]
+    assert "error=" in resp.headers["location"]
 
 
-def test_sync_and_delete_connection_endpoint(client):
-    """POST /connections/{id}/sync and POST /connections/{id}/delete workflows."""
-    provider = get_data_provider()
-
-    # Get an existing connection from the provider
-    import asyncio
-
-    conns = asyncio.run(provider.bank_connections.list_connections(DEMO_USER_ID))
-    if not conns:
-        # Create one if not present
-        client.post(
-            "/connections/create",
-            data={"token": "mock_token_chase", "provider_type": "mock"},
-        )
-        conns = asyncio.run(provider.bank_connections.list_connections(DEMO_USER_ID))
-
-    target_id = conns[0].id
-
-    # Test sync
-    sync_resp = client.post(f"/connections/{target_id}/sync", follow_redirects=False)
-    assert sync_resp.status_code == 303
-    assert "/connections" in sync_resp.headers["location"]
-
-    # Test delete
-    del_resp = client.post(f"/connections/{target_id}/delete", follow_redirects=False)
-    assert del_resp.status_code == 303
-    assert "/connections" in del_resp.headers["location"]
-
-
-def test_clear_demo_endpoint(client):
-    """POST /demo/clear purges mock demo accounts and redirects to /accounts."""
-    resp = client.post("/demo/clear", follow_redirects=False)
+def test_error_messages_are_url_encoded(client):
+    resp = client.post(
+        "/connections/create",
+        data={"token": "mock_invalid_token", "provider_type": "mock"},
+        follow_redirects=False,
+    )
     assert resp.status_code == 303
-    assert resp.headers["location"] == "/accounts"
+    location = resp.headers["location"]
+    assert location.startswith("/connections?error=")
+    assert " " not in location
 
-    # Confirm accounts are now cleared
-    accounts_resp = client.get("/accounts")
-    assert accounts_resp.status_code == 200
-    assert "Chase Checking" not in accounts_resp.text
+
+def test_redirect_url_must_be_local(client):
+    resp = client.post(
+        "/connections/create",
+        data={"token": "", "redirect_url": "https://evil.example.com/"},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"].startswith("/connections?")
+
+
+def test_sync_and_delete_connection(client, run, provider):
+    client.post("/connections/create", data={"token": "mock_token_chase", "provider_type": "mock"})
+    conn = run(provider.bank_connections.list_connections, OWNER_USER_ID)[0]
+
+    sync_resp = client.post(f"/connections/{conn.id}/sync", follow_redirects=False)
+    assert sync_resp.status_code == 303
+    assert sync_resp.headers["location"] == "/connections?synced=1"
+
+    del_resp = client.post(f"/connections/{conn.id}/delete", follow_redirects=False)
+    assert del_resp.status_code == 303
+    assert run(provider.bank_connections.list_connections, OWNER_USER_ID) == []
+    # Accounts and history are kept after removing the connection
+    assert run(provider.accounts.list_accounts, OWNER_USER_ID)
+
+
+def test_demo_endpoint_is_gone(client):
+    assert client.post("/demo/clear").status_code in (404, 405)

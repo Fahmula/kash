@@ -1,7 +1,7 @@
 """Abstract repository protocols and data provider interfaces.
 
-Decouples UI routing and business logic from specific persistence engines
-(In-memory Demo Provider vs PostgreSQL Database Provider).
+Decouples UI routing and business logic from the persistence layer
+(SQLite / PostgreSQL via SQLAlchemy) and makes services easy to test with fakes.
 """
 
 from datetime import date, datetime
@@ -83,6 +83,7 @@ class CategoryRepository(Protocol):
     async def get_category(self, category_id: UUID) -> Category | None: ...
     async def create_category(self, category: Category) -> Category: ...
     async def update_category(self, category: Category) -> Category: ...
+    async def delete_category(self, category_id: UUID) -> bool: ...
 
 
 class RuleRepository(Protocol):
@@ -161,7 +162,7 @@ class BankConnectionRepository(Protocol):
 
 
 class BankProvider(Protocol):
-    """Protocol for external bank synchronization providers (SimpleFIN, Mock)."""
+    """Protocol for external bank synchronization providers (e.g. SimpleFIN)."""
 
     @property
     def provider_name(self) -> str: ...
@@ -191,7 +192,7 @@ class BankProvider(Protocol):
 class DataProvider(Protocol):
     """Central unified data provider interface.
 
-    Allows clean swapping between DemoDataProvider and DatabaseDataProvider.
+    Implemented by DatabaseDataProvider; tests can supply their own implementation.
     """
 
     @property

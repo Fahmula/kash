@@ -39,11 +39,10 @@ flowchart TD
 - **Database & Repositories**:
   - Executes against a real PostgreSQL container.
   - Verifies database transactions, foreign key cascades, and unique constraints.
-  - Verifies that `DemoDataProvider` and `DatabaseDataProvider` produce identical results for the same contract queries.
 - **Alembic Migrations**:
   - Automated test verifying a full migration run: `alembic upgrade head` followed by `alembic downgrade base` and re-upgrade.
 - **Bank Synchronization & Deduplication**:
-  - Tests `BankSyncService` against `MockBankProvider`.
+  - Tests `BankSyncService` against the fake provider in `tests/fakes.py`.
   - Simulates initial sync, followed by incremental sync with overlapping dates, verifying zero duplicate transactions are created.
 
 ### 2.3 UI & Template Tests (`tests/ui/`)
@@ -81,3 +80,10 @@ To guarantee the quality of the Automatic Bill Detection Engine, Kash maintains 
 | **Type Checking** | Mypy / Pyright | `mypy src/kash` | Strict mode; zero type errors. |
 | **Test Suite** | Pytest | `pytest -v --cov=src/kash` | 100% passing tests; >85% domain coverage. |
 | **Float Detection** | Ast-Grep / Custom Linter | `python scripts/check_no_floats.py` | Zero `float` usage in ledger and calculation modules. |
+
+---
+
+## Current Setup (2026-09-28)
+- Run everything with `pytest`. `tests/conftest.py` points the app at a fresh temporary SQLite database for each UI test, so your real data is never touched.
+- `client` fixture: app client with the fake bank provider injected. `run` fixture: call async repository methods on the app's event loop. `provider` fixture: the app's data provider.
+- 105 tests passing (migration test excluded from that count; run it separately with `pytest tests/test_migrations.py`).

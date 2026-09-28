@@ -26,8 +26,8 @@ class Settings(BaseSettings):
         description="Secret key for signing sessions and tokens",
     )
 
-    # Data Provider mode: 'database' uses SQLite/PostgreSQL; 'demo' uses in-memory demo data
-    data_provider: Literal["demo", "database"] = "database"
+    # Display name shown in the greeting and sidebar (optional)
+    owner_name: str = ""
 
     # Database
     postgres_user: str = "kash_user"
@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     simplefin_max_requests_per_day: int = 24
     sync_interval_hours: int = 12
 
-    # AI Feature Flags (Phase 8)
+    # AI Feature Flags (Phase 9)
     ai_enabled: bool = False
     ai_api_key: str = ""
 

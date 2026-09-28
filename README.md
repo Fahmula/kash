@@ -1,41 +1,42 @@
 # Kash
 
-**Kash** is an independent, self-hosted personal finance and budgeting application built with Python, FastAPI, Jinja2, HTMX, Tailwind CSS, DaisyUI, and PostgreSQL.
+**Kash** is a self-hosted personal finance and budgeting app built with Python, FastAPI, Jinja2, HTMX, Tailwind CSS, DaisyUI, and SQLite or PostgreSQL. It has a mobile-first layout with a responsive desktop view.
 
-It provides a clean, modern, mobile-first experience with a responsive desktop layout, inspired by the usability and layout of Securo Finance and the mobile navigation and bill-tracking focus of Sure Finance.
-
-## Core Features
-- **Dashboard**: Net worth, cash flow (income vs expenses), budget progress, upcoming bills, and recent transactions.
-- **Accounts**: Multi-account management (checking, savings, credit cards, cash, investments, loans) with reconciliation.
-- **Transactions**: Full ledger search, multi-filter, split transactions, transfer pairing, and duplicate detection.
-- **Categories**: Two-tier taxonomy with icons, colors, and active/hidden states.
-- **Rules Engine**: Automated categorization and description cleanup with ReDoS-safe regex evaluation and live dry-run testing.
-- **Bills (Flagship)**: Explainable automatic bill detection clustering algorithm, candidate review workflow, due date countdowns, and transaction matching.
-- **Budgets**: Category-based monthly envelopes with optional rollover.
-- **Reports**: Spending breakdowns, cash flow history, and net worth charts.
-- **Bank Sync**: Decoupled provider interface supporting both a mock test harness and the SimpleFIN Bridge protocol with AES-GCM encrypted credentials.
+## Features
+- **Dashboard**: Balances, net worth, month-to-date income and expenses (compared with the same point last month), budget progress, upcoming bills, and recent transactions.
+- **Accounts**: Checking, savings, credit cards, cash, investments, and loans. Bank-linked accounts take their balance from the bank; manual accounts keep a running balance.
+- **Transactions**: Search, filters, manual entry, quick "make a rule from this" flow, and CSV export.
+- **Categories**: Two-level groups and categories with icons, colors, and hide/transfer flags.
+- **Rules engine**: Automatic categorization and description cleanup with nested and/or conditions, safe regex, and a live preview before saving.
+- **Bills**: Upcoming due dates and recurring bills. Automatic bill detection is in progress.
+- **Budgets**: Monthly per-category budgets.
+- **Reports**: Monthly income, spending, and savings rate by category.
+- **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM).
 
 ## Documentation
 - [Project Plan & Roadmap](docs/PROJECT_PLAN.md)
 - [Feature Specifications](docs/FEATURES.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Database Schema & Data Model](docs/DATA_MODEL.md)
-- [Architectural Decision Records (ADRs)](docs/DECISIONS.md)
-- [Development Progress Log](docs/PROGRESS.md)
+- [Decision Records](docs/DECISIONS.md)
+- [Progress Log](docs/PROGRESS.md)
 - [Testing Strategy](docs/TESTING.md)
 
-## Quick Start (Development)
+## Quick start (development)
 ```bash
-# Clone the repository
 git clone https://github.com/Fahmula/kash.git
 cd kash
 
-# Create virtual environment and install dependencies
 uv venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 
-# Run in UI-first Demo mode
+cp .env.example .env   # then edit DATABASE_URL, OWNER_NAME, DATA_ENCRYPTION_KEY
 uvicorn kash.main:app --reload --port 8000
 ```
-Open [http://localhost:8000](http://localhost:8000) in your browser.
+Open [http://localhost:8000](http://localhost:8000). On first start Kash creates the database tables and a default set of categories and rules.
+
+Run the tests with `pytest` (they use a throwaway SQLite database, never your real one).
+
+## License
+MIT. See [LICENSE](LICENSE).

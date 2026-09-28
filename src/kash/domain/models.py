@@ -66,7 +66,7 @@ class BankConnectionStatus(StrEnum):
 class BankConnection(BaseDomainModel):
     id: UUID = Field(default_factory=uuid4)
     user_id: UUID
-    provider_name: str  # 'mock', 'simplefin'
+    provider_name: str  # e.g. 'simplefin'
     institution_name: str
     encrypted_credentials: str
     status: BankConnectionStatus = BankConnectionStatus.ACTIVE
@@ -149,7 +149,6 @@ class TransactionSource(StrEnum):
     MANUAL = "manual"
     SYNC = "sync"
     CSV = "csv"
-    DEMO = "demo"
 
 
 class TransactionSplit(BaseDomainModel):
@@ -394,12 +393,12 @@ class Goal(BaseDomainModel):
 
 class DashboardSummary(BaseDomainModel):
     total_net_worth: Decimal
-    monthly_net_worth_delta: Decimal
-    monthly_net_worth_delta_pct: Decimal
+    monthly_net_worth_delta: Decimal  # net cash flow (income - expenses) this month
+    monthly_net_worth_delta_pct: Decimal | None = None
     monthly_income: Decimal
-    monthly_income_delta_pct: Decimal
+    monthly_income_delta_pct: Decimal | None = None  # vs same span of last month
     monthly_expenses: Decimal
-    monthly_expenses_delta_pct: Decimal
+    monthly_expenses_delta_pct: Decimal | None = None  # vs same span of last month
     available_funds: Decimal
     budget_total_budgeted: Decimal
     budget_total_spent: Decimal
@@ -409,6 +408,11 @@ class DashboardSummary(BaseDomainModel):
     total_banking_balance: Decimal = Field(default=Decimal("0.0000"))
     total_investments: Decimal = Field(default=Decimal("0.0000"))
     total_liabilities: Decimal = Field(default=Decimal("0.0000"))
+
+    @property
+    def budget_remaining(self) -> Decimal:
+        """Budgeted minus spent for the current month (never negative)."""
+        return max(Decimal("0.00"), self.budget_total_budgeted - self.budget_total_spent)
 
     @property
     def monthly_surplus(self) -> Decimal:

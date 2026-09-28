@@ -1,0 +1,127 @@
+"""Accounts screen and account management."""
+
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from kash.domain.models import Account, AccountType
+from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+
+router = APIRouter()
+
+BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
+LIABILITY_TYPES = (AccountType.CREDIT_CARD, AccountType.LOAN)
+
+
+def _parse_account_type(value: str) -> AccountType | None:
+    try:
+        return AccountType(value.strip().lower())
+    except ValueError:
+        return None
+
+
+@router.get("/accounts", response_class=HTMLResponse)
+async def accounts(request: Request, provider: Provider) -> HTMLResponse:
+    """Net worth, account groups, and bank connections."""
+    user_id = OWNER_USER_ID
+    account_list = await provider.accounts.list_accounts(user_id, include_inactive=True)
+    conns = await provider.bank_connections.list_connections(user_id)
+
+    banking = [a for a in account_list if a.account_type in BANKING_TYPES]
+    investments = [a for a in account_list if a.account_type == AccountType.INVESTMENT]
+    liabilities = [a for a in account_list if a.account_type in LIABILITY_TYPES]
+
+    def total(items: list[Account], absolute: bool = False) -> Decimal:
+        return sum(
+            (
+                abs(a.current_balance) if absolute else a.current_balance
+                for a in items
+                if a.is_active
+            ),
+            Decimal("0.00"),
+        )
+
+    total_banking = total(banking)
+    total_investments = total(investments)
+    total_liabilities = total(liabilities, absolute=True)
+
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="pages/accounts.html",
+        context={
+            "active_page": "accounts",
+            "accounts": account_list,
+            "banking_accounts": banking,
+            "investment_accounts": investments,
+            "liability_accounts": liabilities,
+            "total_net_worth": total_banking + total_investments - total_liabilities,
+            "total_banking": total_banking,
+            "total_investments": total_investments,
+            "total_liabilities": total_liabilities,
+            "connections": conns,
+        },
+    )
+
+
+@router.post("/accounts/new")
+async def create_account(
+    provider: Provider,
+    name: Annotated[str, Form()],
+    account_type: Annotated[str, Form()],
+    starting_balance: Annotated[Decimal, Form()] = Decimal("0.00"),
+) -> RedirectResponse:
+    """Create a manual (not bank-linked) account."""
+    parsed_type = _parse_account_type(account_type)
+    if parsed_type is None or not name.strip():
+        return redirect_to("/accounts", error="Please enter a name and a valid account type.")
+    await provider.accounts.create_account(
+        Account(
+            id=uuid4(),
+            user_id=OWNER_USER_ID,
+            name=name.strip(),
+            account_type=parsed_type,
+            current_balance=starting_balance,
+        )
+    )
+    return redirect_to("/accounts")
+
+
+@router.post("/accounts/{account_id}/toggle-sync")
+async def toggle_account_sync(account_id: UUID, provider: Provider) -> RedirectResponse:
+    """Include or exclude an account.
+
+    Excluded accounts are skipped by bank sync and hidden from totals and lists.
+    Their transaction history is kept, so re-enabling an account restores it.
+    """
+    acc = await provider.accounts.get_account(account_id)
+    if acc:
+        acc.is_active = not acc.is_active
+        await provider.accounts.update_account(acc)
+    return redirect_to("/accounts")
+
+
+@router.post("/accounts/{account_id}/update")
+async def update_account(
+    account_id: UUID,
+    provider: Provider,
+    name: Annotated[str, Form()],
+    account_type: Annotated[str, Form()],
+) -> RedirectResponse:
+    """Rename an account or change its type."""
+    acc = await provider.accounts.get_account(account_id)
+    parsed_type = _parse_account_type(account_type)
+    if acc and parsed_type is not None:
+        acc.name = name.strip() or acc.name
+        acc.account_type = parsed_type
+        await provider.accounts.update_account(acc)
+    return redirect_to("/accounts")
+
+
+@router.post("/accounts/{account_id}/delete")
+async def delete_account(account_id: UUID, provider: Provider) -> RedirectResponse:
+    """Delete an account and its transactions."""
+    await provider.accounts.delete_account(account_id)
+    return redirect_to("/accounts")

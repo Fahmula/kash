@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import TypeGuard
 from uuid import UUID
 
 from sqlalchemy import delete, or_, select
@@ -10,6 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from kash.db.models import AccountModel, TransactionModel
 from kash.db.repositories.mappers import transaction_to_domain
 from kash.domain.models import Transaction
+
+
+def _tracks_ledger_balance(account: AccountModel | None) -> TypeGuard[AccountModel]:
+    """Whether Kash maintains this account's balance from its transactions.
+
+    Bank-linked accounts get their balance from the bank on every sync, so adding
+    imported transactions on top would count them twice. Only manual accounts
+    (no bank connection) keep a running balance here.
+    """
+    return account is not None and account.connection_id is None
 
 
 class SqlTransactionRepository:
@@ -108,9 +119,8 @@ class SqlTransactionRepository:
             )
             session.add(model)
 
-            # Update account running balance atomically
             account = await session.get(AccountModel, tx.account_id)
-            if account and not tx.is_pending:
+            if _tracks_ledger_balance(account) and not tx.is_pending:
                 account.current_balance += tx.amount
 
             await session.commit()
@@ -125,7 +135,7 @@ class SqlTransactionRepository:
 
             # Balance delta adjustment if amount or pending status changed
             account = await session.get(AccountModel, model.account_id)
-            if account:
+            if _tracks_ledger_balance(account):
                 old_effect = Decimal("0.0000") if model.is_pending else model.amount
                 new_effect = Decimal("0.0000") if tx.is_pending else tx.amount
                 account.current_balance += new_effect - old_effect
@@ -155,7 +165,7 @@ class SqlTransactionRepository:
 
             # Reverse balance impact on account
             account = await session.get(AccountModel, model.account_id)
-            if account and not model.is_pending:
+            if _tracks_ledger_balance(account) and not model.is_pending:
                 account.current_balance -= model.amount
 
             await session.delete(model)

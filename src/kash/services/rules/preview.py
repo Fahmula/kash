@@ -7,7 +7,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from kash.domain.models import Category, Transaction
-from kash.services.rules.engine import apply_rule_actions, evaluate_conditions
+from kash.services.rules.engine import apply_rule_actions, conditions_match
 
 
 @dataclass
@@ -57,15 +57,7 @@ def preview_rule(
     preview_items: list[RulePreviewItem] = []
 
     for tx in transactions:
-        # Check match against clean_description or original_description
-        matches = evaluate_conditions(conditions_op, conditions, tx)
-        has_orig = bool(tx.original_description and tx.original_description != tx.clean_description)
-        if not matches and has_orig:
-            tx_temp = deepcopy(tx)
-            tx_temp.clean_description = tx.original_description
-            matches = evaluate_conditions(conditions_op, conditions, tx_temp)
-
-        if not matches:
+        if not conditions_match(conditions_op, conditions, tx):
             continue
 
         matched_count += 1

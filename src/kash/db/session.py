@@ -1,5 +1,6 @@
 """Database engine, session factory, and transaction management."""
 
+import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import (
 
 from kash.config import get_settings
 from kash.db.base import Base
+from kash.owner import OWNER_USER_ID
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
@@ -117,12 +119,62 @@ async def close_db() -> None:
         _session_factory = None
 
 
+def _default_rule_models(user_id: uuid.UUID, category_name_map: dict[str, uuid.UUID]) -> list[Any]:
+    """Build RuleModel rows for the default categorization and matching rules."""
+    from kash.db.models import RuleModel
+    from kash.services.rules.default_rules import (
+        DEFAULT_MATCHING_RULES,
+        UNIVERSAL_DEFAULT_RULES,
+    )
+
+    rows: list[Any] = []
+    for rule_dict in UNIVERSAL_DEFAULT_RULES:
+        actions = []
+        for act in rule_dict.get("actions", []):
+            if act["op"] == "set_category_named":
+                target_cat_id = category_name_map.get(act["value"])
+                if target_cat_id:
+                    actions.append({"op": "set_category", "value": str(target_cat_id)})
+            else:
+                actions.append(act)
+
+        rows.append(
+            RuleModel(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                name=rule_dict["name"],
+                priority=rule_dict.get("priority", 100),
+                is_active=True,
+                conditions_op=rule_dict.get("conditions_op", "and"),
+                conditions=rule_dict.get("conditions", []),
+                actions=actions,
+            )
+        )
+
+    for mr in DEFAULT_MATCHING_RULES:
+        rows.append(
+            RuleModel(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                name=mr["name"],
+                priority=mr["priority"],
+                is_active=True,
+                rule_type=mr["rule_type"],
+                action_mode=mr["action_mode"],
+                config=mr["config"],
+                conditions_op="and",
+                conditions=[],
+                actions=[],
+            )
+        )
+    return rows
+
+
 async def seed_initial_defaults(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
+    user_id: uuid.UUID = OWNER_USER_ID,
 ) -> None:
-    """Seed base owner user, default categories, and default rules if database is fresh."""
-    import uuid
-
+    """Seed the owner user, default categories, and default rules if the database is fresh."""
     from sqlalchemy import select
 
     from kash.db.models import (
@@ -132,119 +184,98 @@ async def seed_initial_defaults(
         UserModel,
         UserSettingsModel,
     )
-    from kash.services.demo_provider import DEMO_USER_ID
-    from kash.services.rules.default_rules import (
-        DEFAULT_CATEGORY_GROUPS,
-        UNIVERSAL_DEFAULT_RULES,
-    )
+    from kash.services.rules.default_rules import DEFAULT_CATEGORY_GROUPS
 
     factory = session_factory or get_session_factory()
     async with factory() as session:
-        # 1. Ensure user exists
-        stmt = select(UserModel).where(UserModel.id == DEMO_USER_ID)
-        res = await session.execute(stmt)
-        user = res.scalar_one_or_none()
+        # 1. Ensure the owner user exists
+        user = await session.get(UserModel, user_id)
         if not user:
-            user = UserModel(
-                id=DEMO_USER_ID,
-                email="owner@kash.local",
-                hashed_password="kash_local_owner_placeholder",
-                is_active=True,
+            session.add(
+                UserModel(
+                    id=user_id,
+                    email="owner@kash.local",
+                    hashed_password="!",  # no login yet; "!" can never match a hash
+                    is_active=True,
+                )
             )
-            session.add(user)
-            settings = UserSettingsModel(
-                id=uuid.uuid4(),
-                user_id=DEMO_USER_ID,
-                theme="light",
-                currency_code="USD",
-                currency_symbol="$",
-                locale="en_US",
+            session.add(
+                UserSettingsModel(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    theme="light",
+                    currency_code="USD",
+                    currency_symbol="$",
+                    locale="en_US",
+                )
             )
-            session.add(settings)
             await session.flush()
 
-        # 2. Check if categories exist
-        stmt_cat = select(CategoryModel).where(CategoryModel.user_id == DEMO_USER_ID)
-        cat_res = await session.execute(stmt_cat)
+        # 2. Default categories
+        cat_res = await session.execute(
+            select(CategoryModel).where(CategoryModel.user_id == user_id)
+        )
         existing_cats = cat_res.scalars().all()
-
-        category_name_map: dict[str, uuid.UUID] = {}
+        category_name_map: dict[str, uuid.UUID] = {c.name: c.id for c in existing_cats}
 
         if not existing_cats:
             for grp_data in DEFAULT_CATEGORY_GROUPS:
                 grp_id = uuid.uuid4()
-                grp = CategoryGroupModel(
-                    id=grp_id,
-                    user_id=DEMO_USER_ID,
-                    name=grp_data["name"],
-                    icon="folder",
-                    color="#6366f1",
-                    sort_order=grp_data["sort_order"],
+                session.add(
+                    CategoryGroupModel(
+                        id=grp_id,
+                        user_id=user_id,
+                        name=grp_data["name"],
+                        icon="folder",
+                        color="#6366f1",
+                        sort_order=grp_data["sort_order"],
+                    )
                 )
-                session.add(grp)
                 for cat_data in grp_data.get("categories", []):
                     cat_id = uuid.uuid4()
-                    cat = CategoryModel(
-                        id=cat_id,
-                        user_id=DEMO_USER_ID,
-                        group_id=grp_id,
-                        name=cat_data["name"],
-                        icon=cat_data.get("icon", "tag"),
-                        color=cat_data.get("color", "#6366f1"),
-                        sort_order=cat_data["sort_order"],
-                        is_hidden=False,
+                    session.add(
+                        CategoryModel(
+                            id=cat_id,
+                            user_id=user_id,
+                            group_id=grp_id,
+                            name=cat_data["name"],
+                            icon=cat_data.get("icon", "tag"),
+                            color=cat_data.get("color", "#6366f1"),
+                            sort_order=cat_data["sort_order"],
+                            is_hidden=False,
+                        )
                     )
-                    session.add(cat)
-                    category_name_map[cat.name] = cat_id
+                    category_name_map[cat_data["name"]] = cat_id
             await session.flush()
-        else:
-            for cat in existing_cats:
-                category_name_map[cat.name] = cat.id
 
-        # 3. Check if rules exist
-        stmt_rules = select(RuleModel).where(RuleModel.user_id == DEMO_USER_ID)
-        rules_res = await session.execute(stmt_rules)
-        existing_rules = rules_res.scalars().all()
-
-        if not existing_rules and category_name_map:
-            for rule_dict in UNIVERSAL_DEFAULT_RULES:
-                actions = []
-                for act in rule_dict.get("actions", []):
-                    if act["op"] == "set_category_named":
-                        target_cat_id = category_name_map.get(act["value"])
-                        if target_cat_id:
-                            actions.append({"op": "set_category", "value": str(target_cat_id)})
-                    else:
-                        actions.append(act)
-
-                rule_model = RuleModel(
-                    id=uuid.uuid4(),
-                    user_id=DEMO_USER_ID,
-                    name=rule_dict["name"],
-                    priority=rule_dict.get("priority", 100),
-                    is_active=True,
-                    conditions_op=rule_dict.get("conditions_op", "and"),
-                    conditions=rule_dict.get("conditions", []),
-                    actions=actions,
-                )
-                session.add(rule_model)
-
-            from kash.services.rules.default_rules import DEFAULT_MATCHING_RULES
-
-            for mr in DEFAULT_MATCHING_RULES:
-                matching_rule_model = RuleModel(
-                    id=uuid.uuid4(),
-                    user_id=DEMO_USER_ID,
-                    name=mr["name"],
-                    priority=mr["priority"],
-                    is_active=True,
-                    rule_type=mr["rule_type"],
-                    action_mode=mr["action_mode"],
-                    config=mr["config"],
-                    conditions_op="and",
-                    conditions=[],
-                    actions=[],
-                )
-                session.add(matching_rule_model)
+        # 3. Default rules (only on a fresh install)
+        rules_res = await session.execute(
+            select(RuleModel.id).where(RuleModel.user_id == user_id).limit(1)
+        )
+        if rules_res.first() is None and category_name_map:
+            session.add_all(_default_rule_models(user_id, category_name_map))
 
         await session.commit()
+
+
+async def reset_rules_to_defaults(
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+    user_id: uuid.UUID = OWNER_USER_ID,
+) -> int:
+    """Replace all of a user's rules with the default rule set. Returns the new rule count."""
+    from sqlalchemy import delete, select
+
+    from kash.db.models import CategoryModel, RuleModel
+
+    factory = session_factory or get_session_factory()
+    async with factory() as session:
+        cat_res = await session.execute(
+            select(CategoryModel.name, CategoryModel.id).where(CategoryModel.user_id == user_id)
+        )
+        category_name_map = {name: cat_id for name, cat_id in cat_res.all()}  # noqa: C416
+
+        await session.execute(delete(RuleModel).where(RuleModel.user_id == user_id))
+        rows = _default_rule_models(user_id, category_name_map)
+        session.add_all(rows)
+        await session.commit()
+        return len(rows)

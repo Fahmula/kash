@@ -17,7 +17,7 @@ This document records the foundational architectural and design decisions made f
 ---
 
 ## ADR-002: UI-First Development with Centralized Demo Data Provider
-- **Status**: Accepted
+- **Status**: Retired (2026-09-28). The demo provider served its purpose during UI development and was removed once real bank data was connected; the app now runs only against the database. The repository-protocol boundary it introduced remains.
 - **Context**: The project requires establishing the visual design, screen inventory, and responsive shell early, without hardcoding dummy balances or static values inside templates that later have to be ripped out.
 - **Options Evaluated**:
   1. *Database-first*: Build migrations, schemas, seed scripts, and services before any UI can be seen. Delays visual feedback and makes iterative UI refinement slower.
@@ -65,7 +65,7 @@ This document records the foundational architectural and design decisions made f
 - **Context**: Users need flexible rules to categorize and clean up transaction descriptions, including regex patterns. In a self-hosted web server, a malicious or poorly written regex (e.g., `(a+)+$`) can cause Catastrophic Backtracking (ReDoS) and freeze the server thread.
 - **Decision**:
   1. Build a pure functional rule engine: evaluates conditions and produces action payloads without touching the database.
-  2. Implement strict regex guards: reject empty matchers, lint for nested repetition, and execute regex evaluation with a strict timeout (50ms).
+  2. Implement strict regex guards: reject empty or match-everything patterns, reject nested quantifiers such as `(a+)+`, and cap pattern length (Python's `re` has no timeout).
   3. Provide an interactive Rule Tester with live dry-run diffs on past transactions.
 - **Consequences**: High rule performance, resilience against server stalls, and confidence before saving rules.
 
@@ -76,17 +76,33 @@ This document records the foundational architectural and design decisions made f
 - **Context**: Kash must sync with financial institutions without tightly coupling the core ledger to a single third-party provider.
 - **Decision**:
   1. Define an abstract `BankProvider` protocol.
-  2. Implement `MockBankProvider` for offline development and end-to-end integration tests.
+  2. Use a deterministic fake provider for tests only (`tests/fakes.py`); it is not shipped in the app.
   3. Implement `SimpleFINProvider` supporting token setup, access URL claiming, 90-day windowed transaction requests, 24 req/day rate limit throttling, and AES-GCM credential encryption at rest.
 - **Consequences**: Clean separation of concerns; mockable bank sync for CI/CD; zero plaintext bank credentials in database or logs.
 
 ---
 
-## ADR-008: Independent Clean-Room Implementation vs. AGPLv3 Codebase Separation
-- **Status**: Accepted
-- **Context**: The workspace contains a reference directory `securo/` (licensed under GNU AGPLv3). Kash is an original, independent application.
+## ADR-008: Own Codebase, MIT License
+- **Status**: Accepted (2026-09-28)
+- **Context**: Kash is a private project for its owner. Other open-source finance apps are useful references for features, behaviour, and UX.
 - **Decision**:
-  1. Add `securo/` to `.gitignore` to ensure no reference code or assets are tracked in Kash's repository.
-  2. Inspect reference projects solely for functional requirements, API protocol behaviors (e.g. SimpleFIN protocol shapes), and data modeling best practices.
-  3. Write 100% original code, UI components, and test suites.
-- **Consequences**: Clean legal boundary, full intellectual property independence, tailored architecture suited specifically to Kash's tech stack.
+  1. License Kash under MIT.
+  2. Other apps may be studied for ideas and expected behaviour, but Kash's code is written for Kash: no copying of other projects' source files.
+  3. Local reference material stays out of the repository (ignored via `.git/info/exclude`).
+- **Consequences**: Simple licensing; the codebase stays consistent with Kash's own stack and conventions.
+
+---
+
+## ADR-009: Bank-Linked Balances Come From the Bank
+- **Status**: Accepted (2026-09-28)
+- **Context**: Sync set each linked account's balance from the bank and then also added every imported transaction to it, so linked balances drifted from reality (e.g. a 90-day backfill counted twice).
+- **Decision**: For accounts with a bank connection, the bank's reported balance is authoritative; creating, updating, or deleting transactions does not change it. Manual accounts (no connection) keep a running balance from their transactions. Removing a connection turns its accounts into manual accounts.
+- **Consequences**: Correct balances after every sync. Existing wrong balances self-correct on the next sync.
+
+---
+
+## ADR-010: Single Owner Until Authentication
+- **Status**: Accepted (2026-09-28)
+- **Context**: There is no login yet, but every table is keyed by `user_id`.
+- **Decision**: All records belong to a fixed `OWNER_USER_ID` (`src/kash/owner.py`, same UUID as before so existing data is kept). Authentication and real users come in Phase 8.
+- **Consequences**: No multi-user support yet; the switch later only needs to replace where the user id comes from.

@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from kash.db.models import CategoryGroupModel, CategoryModel
+from kash.db.models import CategoryGroupModel, CategoryModel, RuleModel
 from kash.db.repositories.mappers import category_group_to_domain, category_to_domain
 from kash.domain.models import Category, CategoryGroup
 
@@ -116,3 +116,34 @@ class SqlCategoryRepository:
             await session.commit()
             await session.refresh(model)
             return category_to_domain(model)
+
+    async def delete_category(self, category_id: UUID) -> bool:
+        """Delete a category.
+
+        Transactions and bills in it become uncategorized (FK ``SET NULL``). Rules
+        that assigned it lose that action; rules left with no actions are paused.
+        """
+        async with self._session_factory() as session:
+            model = await session.get(CategoryModel, category_id)
+            if not model:
+                return False
+
+            target = str(category_id)
+            rules = await session.execute(
+                select(RuleModel).where(RuleModel.user_id == model.user_id)
+            )
+            for rule in rules.scalars().all():
+                actions = list(rule.actions or [])
+                kept = [
+                    a
+                    for a in actions
+                    if not (a.get("op") == "set_category" and str(a.get("value")) == target)
+                ]
+                if len(kept) != len(actions):
+                    rule.actions = kept
+                    if not kept:
+                        rule.is_active = False
+
+            await session.delete(model)
+            await session.commit()
+            return True

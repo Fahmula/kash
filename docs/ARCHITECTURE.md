@@ -25,13 +25,11 @@ flowchart TD
 
         subgraph DI["Dependency Injection & Data Access"]
             RepoInterface["Repository Protocols (ABCs)"]
-            DemoProvider["DemoDataProvider (In-Memory Centralized Data)"]
             DBProvider["DatabaseDataProvider (SQLAlchemy 2.0 Async)"]
         end
 
         subgraph Providers["External Providers Abstraction"]
             BankProviderProto["BankProvider Protocol"]
-            MockBank["MockBankProvider"]
             SimpleFIN["SimpleFIN Bridge Provider (Encrypted Auth)"]
         end
     end
@@ -47,11 +45,9 @@ flowchart TD
     Router --> Templates
     Router --> Services
     Services --> RepoInterface
-    RepoInterface -.-> DemoProvider
     RepoInterface -.-> DBProvider
     DBProvider --> Postgres
     SyncService --> BankProviderProto
-    BankProviderProto -.-> MockBank
     BankProviderProto -.-> SimpleFIN
 ```
 
@@ -74,15 +70,14 @@ flowchart TD
 
 ---
 
-## 3. UI-First Development & Replaceable Demo Data Strategy
+## 3. Data Access & Routes
 
-A foundational architectural requirement is **UI-First with Production Architecture**:
-- All UI routes and templates consume abstract repository protocols (`AccountRepository`, `TransactionRepository`, `BillRepository`, etc.).
-- Under `DATA_PROVIDER=demo`, the dependency injection system provides `DemoDataProvider`.
-  - The demo provider serves realistic, mathematically consistent financial data (5 accounts, 100+ transactions, 5 upcoming bills, budgets, and categorization rules).
-  - No hardcoded balances or dummy rows exist inside Jinja templates.
-- Under `DATA_PROVIDER=database`, the dependency injection system provides `DatabaseDataProvider` backed by PostgreSQL.
-- **Zero UI Rewrites**: The HTML templates, HTMX attributes, and controller routes remain 100% untouched when transitioning from demo mode to the production database or live bank synchronization.
+- All routes and services talk to repository protocols (`AccountRepository`, `TransactionRepository`, `BillRepository`, ...) bundled in a `DataProvider` (`src/kash/domain/protocols.py`).
+- The only implementation is `DatabaseDataProvider` (SQLAlchemy async, SQLite or PostgreSQL). There is no demo or in-memory mode; templates contain no hardcoded figures.
+- On startup Kash creates the schema and seeds default categories and rules for the owner (`seed_initial_defaults`).
+- Kash is single-owner for now: every record belongs to `OWNER_USER_ID` (`src/kash/owner.py`) until authentication lands.
+- HTML routes live in `src/kash/web/routes/` (one module per screen). Shared dependencies (`get_data_provider`, `get_bank_providers`, month helpers, safe redirects) are in `src/kash/web/deps.py`. Tests swap the bank provider through FastAPI dependency overrides.
+- Account balances: bank-linked accounts take their balance from the bank on each sync; only manual accounts keep a running balance from their transactions (see ADR-009).
 
 ### Repository Protocol Architecture
 
@@ -180,8 +175,8 @@ The transaction categorization rules engine operates purely on transaction attri
 ### ReDoS Protection Strategy
 To ensure self-hosted stability, user-authored regular expressions are protected against Catastrophic Backtracking:
 1. **Empty Pattern Rejection**: Expressions matching `^$` or empty strings are rejected at creation time.
-2. **Regex Compilation Linting**: Regex patterns are parsed to detect common pathological constructions (nested quantifiers like `(a+)+$`).
-3. **Execution Timeout Guard**: Regular expression evaluations are executed with a timeout (e.g. 50ms) using a worker thread or the safe `regex` module with strict step limits.
+2. **Nested-quantifier rejection**: Patterns with a quantified group that is itself quantified (e.g. `(a+)+$`) are rejected, since Python's `re` has no timeout.
+3. **Length cap**: Patterns longer than 500 characters are rejected. Compiled patterns are cached.
 
 ---
 

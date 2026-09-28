@@ -1,281 +1,298 @@
-"""Pure rule evaluation and execution engine for transaction categorization and normalization.
+"""Transaction rules engine.
 
-Implements Securo-compatible matching logic:
-- Unicode accent stripping and case-insensitive normalization
-- Comprehensive string operators: contains, not_contains, starts_with, ends_with,
-  equals, not_equals, regex
-- Numeric and date operators: gt, gte, lt, lte
-- Nested condition groups allowing mixed AND / OR boolean logic
-- Priority-ordered action processing with category collision protection
+Rules are plain data: a list of conditions (optionally nested in and/or groups)
+plus a list of actions. This module evaluates them against ``Transaction``
+objects in memory and never touches storage, so it is cheap to test and safe to
+use for previews.
+
+Matching is accent- and case-insensitive ("Café" matches "CAFE"). A rule that
+does not match a transaction's cleaned-up description is retried against the
+original bank description, so renaming a transaction never breaks the rules
+that categorized it.
 """
 
+from __future__ import annotations
+
+import operator
 import re
 import unicodedata
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
+from typing import Any
 from uuid import UUID
 
 from kash.domain.models import Rule, Transaction
 
+MAX_PATTERN_LENGTH = 500
+
+# A quantified group that is itself quantified, e.g. (a+)+ or (\w*)*: the classic
+# catastrophic-backtracking shape. Python's `re` has no timeout, so reject it up front.
+_NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)")
+
+
+# ---------------------------------------------------------------------------
+# Text normalization
+# ---------------------------------------------------------------------------
+
 
 def strip_accents(text: str) -> str:
-    """Remove diacritics / accents, preserving original case."""
-    nfkd = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
+    """Remove diacritics while keeping the original letter case ("Café" -> "Cafe")."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 def normalize_text(text: str) -> str:
-    """Normalize text: uppercase and remove diacritics for uniform matching."""
-    return strip_accents(text.upper())
+    """Canonical form used for all text comparisons: accent-free upper case."""
+    return strip_accents(text).upper()
+
+
+# ---------------------------------------------------------------------------
+# Regex safety
+# ---------------------------------------------------------------------------
 
 
 def compile_rule_regex(pattern: str) -> re.Pattern[str]:
-    """Compile regular expression with case-insensitivity and ReDoS safety checks."""
-    pattern_str = str(pattern or "").strip()
-    if not pattern_str:
+    """Validate and compile a user-supplied regex (case-insensitive).
+
+    Raises ValueError for empty, oversized, invalid, backtracking-prone, or
+    match-everything patterns.
+    """
+    source = str(pattern or "").strip()
+    if not source:
         raise ValueError("Regular expression cannot be empty")
+    if len(source) > MAX_PATTERN_LENGTH:
+        raise ValueError(
+            f"Regular expression pattern is too long (max {MAX_PATTERN_LENGTH} characters)"
+        )
+    if _NESTED_QUANTIFIER.search(source):
+        raise ValueError(
+            "Regular expression uses nested quantifiers like (a+)+, which can hang the server"
+        )
+    return _compile_cached(strip_accents(source))
 
-    if len(pattern_str) > 500:
-        raise ValueError("Regular expression pattern is too long (max 500 characters)")
 
-    # Strip accents from pattern while preserving regex escape syntax and case flags
-    effective_pattern = strip_accents(pattern_str)
+@lru_cache(maxsize=512)
+def _compile_cached(source: str) -> re.Pattern[str]:
     try:
-        compiled = re.compile(effective_pattern, re.IGNORECASE)
+        compiled = re.compile(source, re.IGNORECASE)
     except re.error as exc:
         raise ValueError(f"Invalid regular expression syntax: {exc}") from exc
-
-    # Reject patterns that match the empty string (would match every single transaction)
     if compiled.search("") is not None:
         raise ValueError("Regular expression must not match an empty string")
-
     return compiled
 
 
-def _to_decimal(val: object) -> Decimal:
-    """Safely convert any value to Decimal; returns Decimal(0) on failure."""
+# ---------------------------------------------------------------------------
+# Conditions
+# ---------------------------------------------------------------------------
+
+
+def _description(tx: Transaction) -> str:
+    return tx.clean_description or tx.original_description or ""
+
+
+# Field name (including accepted aliases) -> value extractor.
+_FIELDS: dict[str, Callable[[Transaction], Any]] = {
+    "description": _description,
+    "clean_description": _description,
+    "original_description": lambda tx: tx.original_description or "",
+    "merchant": lambda tx: tx.merchant_name or "",
+    "merchant_name": lambda tx: tx.merchant_name or "",
+    "notes": lambda tx: tx.notes or "",
+    "type": lambda tx: str(tx.type.value if hasattr(tx.type, "value") else tx.type),
+    "account_id": lambda tx: str(tx.account_id),
+    "date": lambda tx: tx.date,
+    "amount": lambda tx: tx.amount,
+    "status": lambda tx: "pending" if tx.is_pending else "posted",
+    "is_pending": lambda tx: "pending" if tx.is_pending else "posted",
+}
+
+_TEXT_OPS: dict[str, Callable[[str, str], bool]] = {
+    "contains": lambda text, needle: needle in text,
+    "not_contains": lambda text, needle: needle not in text,
+    "starts_with": lambda text, needle: text.startswith(needle),
+    "ends_with": lambda text, needle: text.endswith(needle),
+    "equals": operator.eq,
+    "not_equals": operator.ne,
+}
+
+_COMPARE_OPS: dict[str, Callable[[Any, Any], bool]] = {
+    "gt": operator.gt,
+    "gte": operator.ge,
+    "lt": operator.lt,
+    "lte": operator.le,
+}
+
+
+def _as_decimal(value: object) -> Decimal | None:
     try:
-        return Decimal(str(val))
+        return Decimal(str(value).strip())
     except (InvalidOperation, TypeError, ValueError):
-        return Decimal("0.0000")
+        return None
 
 
-def _to_date(val: object) -> date | None:
-    """Safely convert date, datetime, or ISO string to date."""
-    if isinstance(val, datetime):
-        return val.date()
-    if isinstance(val, date):
-        return val
-    if isinstance(val, str):
+def _as_date(value: object) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
         try:
-            return date.fromisoformat(val.strip())
+            return date.fromisoformat(value.strip())
         except ValueError:
             return None
     return None
 
 
-def match_condition(condition: dict, tx: Transaction) -> bool:
-    """Evaluate a single leaf condition against a transaction."""
-    field = condition.get("field", "")
-    op = condition.get("op", "")
-    value = condition.get("value")
+def _is_blank(value: object) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
 
-    # Reject null, empty string, or whitespace-only values to prevent accidental universal matches
-    if value is None or (isinstance(value, str) and not value.strip()):
+
+def match_condition(condition: Mapping[str, Any], tx: Transaction) -> bool:
+    """Evaluate one leaf condition ``{"field", "op", "value"}`` against a transaction.
+
+    Blank values never match, so a half-filled rule cannot categorize everything.
+    Unknown fields or operators never match.
+    """
+    field = str(condition.get("field", ""))
+    op = str(condition.get("op", ""))
+    expected = condition.get("value")
+    if _is_blank(expected):
         return False
 
-    # Extract field from transaction, supporting aliases
-    if field in ("clean_description", "description"):
-        tx_val = tx.clean_description or tx.original_description or ""
-    elif field == "original_description":
-        tx_val = tx.original_description or ""
-    elif field in ("merchant", "merchant_name"):
-        tx_val = tx.merchant_name or ""
-    elif field == "notes":
-        tx_val = tx.notes or ""
-    elif field == "type":
-        tx_val = tx.type.value if hasattr(tx.type, "value") else str(tx.type)
-    elif field == "account_id":
-        tx_val = str(tx.account_id)
-    elif field == "date":
-        tx_val = tx.date
-    elif field == "amount":
-        tx_val = tx.amount
-    elif field in ("status", "is_pending"):
-        tx_val = "pending" if tx.is_pending else "posted"
-    else:
-        tx_val = getattr(tx, field, None)
+    extractor = _FIELDS.get(field)
+    actual = extractor(tx) if extractor else getattr(tx, field, None)
 
-    # String operators
-    if op in (
-        "contains",
-        "not_contains",
-        "starts_with",
-        "ends_with",
-        "equals",
-        "not_equals",
-        "regex",
-    ):
-        tx_str = normalize_text(str(tx_val or ""))
-        val_str = normalize_text(str(value or ""))
+    if op in _TEXT_OPS:
+        return _TEXT_OPS[op](normalize_text(str(actual or "")), normalize_text(str(expected)))
 
-        if op == "contains":
-            return val_str in tx_str
-        if op == "not_contains":
-            return val_str not in tx_str
-        if op == "starts_with":
-            return tx_str.startswith(val_str)
-        if op == "ends_with":
-            return tx_str.endswith(val_str)
-        if op == "equals":
-            return tx_str == val_str
-        if op == "not_equals":
-            return tx_str != val_str
-        if op == "regex":
-            try:
-                compiled = compile_rule_regex(str(value or ""))
-                return compiled.search(tx_str) is not None
-            except ValueError:
-                return False
+    if op == "regex":
+        try:
+            pattern = compile_rule_regex(str(expected))
+        except ValueError:
+            return False
+        return pattern.search(normalize_text(str(actual or ""))) is not None
 
-    # Numeric and date operators
-    if op in ("gt", "gte", "lt", "lte"):
-        if field == "date":
-            tx_date = _to_date(tx_val)
-            val_date = _to_date(value)
-            if tx_date is None or val_date is None:
-                return False
-            if op == "gt":
-                return tx_date > val_date
-            if op == "gte":
-                return tx_date >= val_date
-            if op == "lt":
-                return tx_date < val_date
-            if op == "lte":
-                return tx_date <= val_date
-
-        tx_num = _to_decimal(tx_val)
-        val_num = _to_decimal(value)
-        if op == "gt":
-            return tx_num > val_num
-        if op == "gte":
-            return tx_num >= val_num
-        if op == "lt":
-            return tx_num < val_num
-        if op == "lte":
-            return tx_num <= val_num
+    if op in _COMPARE_OPS:
+        coerce = _as_date if field == "date" else _as_decimal
+        left, right = coerce(actual), coerce(expected)
+        if left is None or right is None:
+            return False
+        return _COMPARE_OPS[op](left, right)
 
     return False
 
 
-def _is_group(node: dict) -> bool:
-    """Check if node carries its own nested conditions list."""
-    return isinstance(node, dict) and isinstance(node.get("conditions"), list)
+def _as_dict(node: Any) -> dict[str, Any]:
+    if isinstance(node, dict):
+        return node
+    return dict(node.model_dump())
 
 
-def _match_group(group: dict, tx: Transaction) -> bool:
-    """Evaluate one nested condition group joined by its own operator ('and' or 'or')."""
-    conditions = group.get("conditions") or []
-    if not conditions:
+def _match_node(node: Mapping[str, Any], tx: Transaction) -> bool:
+    """A node is either a leaf condition or a group ``{"op": "and"|"or", "conditions": [...]}``."""
+    children = node.get("conditions")
+    if isinstance(children, list):
+        return _combine(str(node.get("op", "and")), children, tx)
+    return match_condition(node, tx)
+
+
+def _combine(joiner: str, nodes: Iterable[Any], tx: Transaction) -> bool:
+    results = [_match_node(_as_dict(n), tx) for n in nodes]
+    if not results:
         return False
-    results = [match_condition(c, tx) for c in conditions]
-    if group.get("op", "and").lower() == "or":
-        return any(results)
-    return all(results)
+    return any(results) if joiner.lower() == "or" else all(results)
 
 
-def evaluate_conditions(conditions_op: str, conditions: list[dict], tx: Transaction) -> bool:
-    """Evaluate all condition nodes (leaves or nested groups) against transaction."""
-    if not conditions:
+def evaluate_conditions(conditions_op: str, conditions: Sequence[Any], tx: Transaction) -> bool:
+    """True if the transaction satisfies the condition list joined by ``conditions_op``.
+
+    Groups may be nested to any depth. An empty list never matches.
+    """
+    return _combine(conditions_op, conditions, tx)
+
+
+def conditions_match(conditions_op: str, conditions: Sequence[Any], tx: Transaction) -> bool:
+    """Like ``evaluate_conditions`` but also tries the original bank description.
+
+    Lets a rule written against the raw bank text keep working after the
+    transaction's display description has been cleaned up.
+    """
+    if evaluate_conditions(conditions_op, conditions, tx):
+        return True
+    original = tx.original_description
+    if not original or original == tx.clean_description:
         return False
+    as_original = tx.model_copy(update={"clean_description": original})
+    return evaluate_conditions(conditions_op, conditions, as_original)
 
-    results: list[bool] = []
-    for node in conditions:
-        node_dict = node if isinstance(node, dict) else node.model_dump()
-        if _is_group(node_dict):
-            results.append(_match_group(node_dict, tx))
-        else:
-            results.append(match_condition(node_dict, tx))
 
-    if conditions_op.lower() == "or":
-        return any(results)
-    return all(results)
+# ---------------------------------------------------------------------------
+# Actions
+# ---------------------------------------------------------------------------
 
 
 def merge_notes(existing: str | None, incoming: str | None) -> str:
-    """Merge note strings token by token without duplicate tags or phrases."""
-    ext = (existing or "").strip()
-    inc = (incoming or "").strip()
-    if not ext:
-        return inc
-    if not inc:
-        return ext
+    """Append words from ``incoming`` that ``existing`` does not already contain."""
+    current = (existing or "").split()
+    additions = [word for word in (incoming or "").split() if word not in current]
+    return " ".join(current + additions)
 
-    existing_tokens = ext.split()
-    incoming_tokens = inc.split()
-    new_tokens = [tok for tok in incoming_tokens if tok not in existing_tokens]
-    if not new_tokens:
-        return ext
-    return f"{ext} {' '.join(new_tokens)}"
+
+def _truthy(value: object) -> bool:
+    return str(value).strip().lower() in {"true", "1", "yes"}
 
 
 def apply_rule_actions(
-    actions: Sequence[dict],
+    actions: Sequence[Any],
     tx: Transaction,
     category_already_set: bool,
     *,
     hidden_category_ids: Collection[UUID] | None = None,
     overwrite_existing_category: bool = False,
 ) -> bool:
-    """Apply rule actions in-place to transaction.
+    """Apply actions to ``tx`` in place and return the updated "category is set" flag.
 
-    Returns updated category_already_set flag.
-    - If category_already_set is True and overwrite_existing_category is False,
-      set_category is skipped to preserve higher-priority categorization.
-    - If a target category is in hidden_category_ids, it is skipped.
+    ``set_category`` is skipped when a category is already set (unless
+    ``overwrite_existing_category``) or when the target category is hidden.
     """
-    for action in actions:
-        action_dict = action if isinstance(action, dict) else action.model_dump()
-        op = action_dict.get("op")
-        value = action_dict.get("value")
+    for raw in actions:
+        action = _as_dict(raw)
+        op = action.get("op")
+        value = action.get("value")
+        text = str(value or "").strip()
 
         if op == "set_category":
-            if not category_already_set or overwrite_existing_category:
-                try:
-                    category_id = UUID(str(value))
-                except (ValueError, AttributeError, TypeError):
-                    continue
-                if hidden_category_ids and category_id in hidden_category_ids:
-                    continue
-                tx.category_id = category_id
-                category_already_set = True
-
-        elif op in ("set_description", "set_clean_description"):
-            new_desc = str(value or "").strip()
-            if new_desc:
-                # Save original description if not already preserved
-                if not tx.original_description:
-                    tx.original_description = tx.clean_description
-                tx.clean_description = new_desc
-
-        elif op in ("set_merchant", "set_payee"):
-            merchant = str(value or "").strip()
-            if merchant:
-                tx.merchant_name = merchant
-
-        elif op == "append_notes":
-            note_content = str(value or "").strip()
-            if note_content:
-                tx.notes = merge_notes(tx.notes, note_content)
-
+            if category_already_set and not overwrite_existing_category:
+                continue
+            try:
+                category_id = UUID(text)
+            except ValueError:
+                continue
+            if hidden_category_ids and category_id in hidden_category_ids:
+                continue
+            tx.category_id = category_id
+            category_already_set = True
+        elif op in ("set_description", "set_clean_description") and text:
+            if not tx.original_description:
+                tx.original_description = tx.clean_description
+            tx.clean_description = text
+        elif op in ("set_merchant", "set_payee") and text:
+            tx.merchant_name = text
+        elif op == "append_notes" and text:
+            tx.notes = merge_notes(tx.notes, text)
         elif op == "ignore":
             tx.is_ignored = True
-
         elif op in ("mark_transfer", "set_transfer"):
-            tx.is_transfer = str(value).lower() in ("true", "1", "yes")
+            tx.is_transfer = _truthy(value)
 
     return category_already_set
+
+
+def _rule_dicts(items: Sequence[Any]) -> list[dict[str, Any]]:
+    return [_as_dict(item) for item in items]
 
 
 def apply_rules_to_transaction(
@@ -285,43 +302,33 @@ def apply_rules_to_transaction(
     skip_category_rules: bool = False,
     hidden_category_ids: Collection[UUID] | None = None,
     overwrite_existing_category: bool = False,
-) -> None:
-    """Evaluate and apply all active rules in priority order to a transaction."""
-    sorted_rules = sorted(
-        (r for r in rules if r.is_active),
-        key=lambda r: (r.priority, r.id),
-    )
+) -> list[Rule]:
+    """Run active rules in priority order against ``tx`` (mutated in place).
 
-    category_set = (
+    The first matching rule that sets a category wins; later rules can still
+    rename, tag, or ignore the transaction. Returns the rules that matched.
+    """
+    category_set = skip_category_rules or (
         tx.category_id is not None and not overwrite_existing_category
-    ) or skip_category_rules
+    )
+    matched: list[Rule] = []
 
-    for rule in sorted_rules:
-        conditions = [c if isinstance(c, dict) else c.model_dump() for c in rule.conditions]
-        actions = [a if isinstance(a, dict) else a.model_dump() for a in rule.actions]
-
-        matches = evaluate_conditions(rule.conditions_op, conditions, tx)
-        # If no match on clean_description, also retry against original_description
-        has_orig = bool(tx.original_description and tx.original_description != tx.clean_description)
-        if not matches and has_orig:
-            # Temporary test using original description
-            saved_clean = tx.clean_description
-            tx.clean_description = tx.original_description
-            matches = evaluate_conditions(rule.conditions_op, conditions, tx)
-            tx.clean_description = saved_clean
-
-        if matches:
-            category_set = apply_rule_actions(
-                actions,
-                tx,
-                category_set,
-                hidden_category_ids=hidden_category_ids,
-                overwrite_existing_category=overwrite_existing_category,
-            )
+    for rule in sorted((r for r in rules if r.is_active), key=lambda r: (r.priority, str(r.id))):
+        if not conditions_match(rule.conditions_op, _rule_dicts(rule.conditions), tx):
+            continue
+        matched.append(rule)
+        category_set = apply_rule_actions(
+            _rule_dicts(rule.actions),
+            tx,
+            category_set,
+            hidden_category_ids=hidden_category_ids,
+            overwrite_existing_category=overwrite_existing_category,
+        )
+    return matched
 
 
 class RuleEngine:
-    """Convenience facade for evaluating and applying rules to transactions."""
+    """Small facade used by the bank sync service."""
 
     @staticmethod
     def evaluate_and_apply(
@@ -331,32 +338,11 @@ class RuleEngine:
         hidden_category_ids: Collection[UUID] | None = None,
         overwrite_existing_category: bool = False,
     ) -> tuple[Transaction, list[Rule]]:
-        """Apply active rules to a transaction and return (transaction, applied_rules)."""
-        active_rules = sorted(
-            (r for r in rules if r.is_active),
-            key=lambda r: (r.priority, r.id),
-        )
-        applied: list[Rule] = []
-
-        for rule in active_rules:
-            conditions = [c if isinstance(c, dict) else c.model_dump() for c in rule.conditions]
-            matches = evaluate_conditions(rule.conditions_op, conditions, tx)
-            has_orig = bool(
-                tx.original_description and tx.original_description != tx.clean_description
-            )
-            if not matches and has_orig:
-                saved_clean = tx.clean_description
-                tx.clean_description = tx.original_description
-                matches = evaluate_conditions(rule.conditions_op, conditions, tx)
-                tx.clean_description = saved_clean
-
-            if matches:
-                applied.append(rule)
-
-        apply_rules_to_transaction(
+        """Apply rules to ``tx`` and return it together with the rules that matched."""
+        matched = apply_rules_to_transaction(
             rules,
             tx,
             hidden_category_ids=hidden_category_ids,
             overwrite_existing_category=overwrite_existing_category,
         )
-        return tx, applied
+        return tx, matched

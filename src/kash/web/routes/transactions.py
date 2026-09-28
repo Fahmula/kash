@@ -1,0 +1,267 @@
+"""Transactions ledger: search, filters, manual entry, and quick rules."""
+
+import csv
+import io
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from kash.domain.models import (
+    AccountType,
+    Rule,
+    RuleAction,
+    RuleCondition,
+    Transaction,
+    TransactionType,
+)
+from kash.web.deps import OWNER_USER_ID, Provider, get_templates, month_window, redirect_to
+
+router = APIRouter()
+
+BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
+LEDGER_LIMIT = 500
+
+
+def _uuid_or_none(value: str | None) -> UUID | None:
+    try:
+        return UUID(value) if value else None
+    except ValueError:
+        return None
+
+
+@router.get("/transactions", response_class=HTMLResponse)
+async def transactions(
+    request: Request,
+    provider: Provider,
+    search: str | None = None,
+    account_id: str | None = None,
+    category_id: str | None = None,
+    type: str | None = None,
+    month: str | None = None,
+    account_type: str | None = None,
+) -> HTMLResponse:
+    """Search and filter transactions. HTMX requests get only the table fragment."""
+    user_id = OWNER_USER_ID
+    templates = get_templates(request)
+
+    start_date: date | None = None
+    end_date: date | None = None
+    if month == "current":
+        start_date = date.today().replace(day=1)
+    elif month and len(month) == 7:
+        window = month_window(month)
+        start_date, end_date = window.start, window.end
+
+    tx_list = await provider.transactions.list_transactions(
+        user_id,
+        account_id=_uuid_or_none(account_id),
+        category_id=_uuid_or_none(category_id),
+        start_date=start_date,
+        end_date=end_date,
+        search=search,
+        limit=LEDGER_LIMIT,
+    )
+    all_accounts = await provider.accounts.list_accounts(user_id, include_inactive=True)
+    all_categories = await provider.categories.list_categories(user_id)
+
+    active_accounts = {acc.id: acc for acc in all_accounts if acc.is_active}
+    tx_list = [tx for tx in tx_list if tx.account_id in active_accounts]
+
+    if account_type == "banking":
+        tx_list = [
+            tx for tx in tx_list if active_accounts[tx.account_id].account_type in BANKING_TYPES
+        ]
+
+    filter_label = None
+    this_month = month == "current"
+    if type in ("income", "expense"):
+        wants_income = type == "income"
+        tx_list = [
+            tx
+            for tx in tx_list
+            if (tx.amount > 0 if wants_income else tx.amount < 0)
+            and not tx.is_transfer
+            and not tx.is_ignored
+        ]
+        noun = "Income" if wants_income else "Expenses"
+        filter_label = f"{'Monthly ' if this_month else ''}{noun} ({len(tx_list)} transactions)"
+    elif this_month:
+        filter_label = f"Current Month ({len(tx_list)} transactions)"
+
+    context = {
+        "transactions": tx_list,
+        "accounts": all_accounts,
+        "categories": all_categories,
+    }
+    if request.headers.get("hx-request") and request.headers.get("hx-target") != "body":
+        return templates.TemplateResponse(
+            request=request, name="components/tx_table.html", context=context
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/transactions.html",
+        context={
+            **context,
+            "active_page": "transactions",
+            "search_query": search,
+            "selected_account_id": account_id,
+            "selected_category_id": category_id,
+            "filter_label": filter_label,
+            "current_type": type,
+            "current_month": month,
+            "current_account_type": account_type,
+        },
+    )
+
+
+@router.post("/transactions/{transaction_id}/category")
+async def update_transaction_category(
+    transaction_id: UUID,
+    provider: Provider,
+    category_id: Annotated[UUID, Form()],
+) -> RedirectResponse:
+    """Manually set a transaction's category."""
+    tx = await provider.transactions.get_transaction(transaction_id)
+    if tx:
+        tx.category_id = category_id
+        await provider.transactions.update_transaction(tx)
+    return redirect_to("/transactions")
+
+
+@router.post("/transactions/{transaction_id}/create-rule")
+async def create_rule_from_transaction(
+    transaction_id: UUID,
+    provider: Provider,
+    name: Annotated[str, Form()],
+    category_id: Annotated[UUID, Form()],
+    field: Annotated[str, Form()] = "description",
+    op: Annotated[str, Form()] = "contains",
+    value: Annotated[str, Form()] = "",
+    apply_to_existing: Annotated[str, Form()] = "false",
+) -> RedirectResponse:
+    """Create a categorization rule from a transaction, optionally re-running all rules."""
+    user_id = OWNER_USER_ID
+    if not value.strip():
+        return redirect_to("/transactions", error="A rule needs something to match.")
+    await provider.rules.create_rule(
+        Rule(
+            id=uuid4(),
+            user_id=user_id,
+            name=name.strip() or f"Rule for {value.strip()}",
+            priority=20,
+            is_active=True,
+            rule_type="categorization",
+            conditions_op="and",
+            conditions=[RuleCondition(field=field, op=op, value=value.strip())],
+            actions=[RuleAction(op="set_category", value=str(category_id))],
+        )
+    )
+    if apply_to_existing in ("true", "1", "on"):
+        await provider.rules.apply_all_rules(user_id)
+    return redirect_to("/transactions")
+
+
+@router.post("/transactions/new", response_class=HTMLResponse)
+async def create_transaction(
+    request: Request,
+    provider: Provider,
+    date: Annotated[str, Form()],
+    description: Annotated[str, Form()],
+    amount: Annotated[Decimal, Form()],
+    account_id: Annotated[UUID, Form()],
+    category_id: Annotated[UUID | None, Form()] = None,
+) -> Response:
+    """Add a manual transaction (negative amount = money out)."""
+    user_id = OWNER_USER_ID
+    try:
+        parsed_date = datetime.strptime(date, "%Y-%m-%d").date()
+    except ValueError:
+        return redirect_to("/transactions", error="Invalid date.")
+
+    await provider.transactions.create_transaction(
+        Transaction(
+            id=uuid4(),
+            user_id=user_id,
+            account_id=account_id,
+            category_id=category_id,
+            date=parsed_date,
+            amount=amount,
+            type=TransactionType.DEBIT if amount < 0 else TransactionType.CREDIT,
+            clean_description=description.strip(),
+            original_description=description.strip(),
+        )
+    )
+
+    if request.headers.get("hx-request"):
+        return get_templates(request).TemplateResponse(
+            request=request,
+            name="components/tx_table.html",
+            context={
+                "transactions": await provider.transactions.list_transactions(
+                    user_id, limit=LEDGER_LIMIT
+                ),
+                "accounts": await provider.accounts.list_accounts(user_id),
+                "categories": await provider.categories.list_categories(user_id),
+            },
+        )
+    return redirect_to("/transactions")
+
+
+@router.get("/transactions/export.csv")
+async def export_transactions_csv(provider: Provider) -> Response:
+    """Download every transaction as CSV."""
+    user_id = OWNER_USER_ID
+    accounts = {
+        a.id: a.name for a in await provider.accounts.list_accounts(user_id, include_inactive=True)
+    }
+    categories = {
+        c.id: c.name
+        for c in await provider.categories.list_categories(user_id, include_hidden=True)
+    }
+    rows = await provider.transactions.list_transactions(user_id, limit=1_000_000)
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "date",
+            "description",
+            "original_description",
+            "merchant",
+            "amount",
+            "account",
+            "category",
+            "notes",
+            "pending",
+            "transfer",
+            "ignored",
+        ]
+    )
+    for tx in rows:
+        writer.writerow(
+            [
+                tx.date.isoformat(),
+                tx.clean_description,
+                tx.original_description,
+                tx.merchant_name or "",
+                f"{tx.amount:.2f}",
+                accounts.get(tx.account_id, ""),
+                categories.get(tx.category_id, "") if tx.category_id else "",
+                tx.notes or "",
+                tx.is_pending,
+                tx.is_transfer,
+                tx.is_ignored,
+            ]
+        )
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="kash_transactions_{date.today()}.csv"'
+        },
+    )

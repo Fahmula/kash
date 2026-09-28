@@ -26,16 +26,16 @@ from kash.services.bank.exceptions import (
     BankNetworkError,
     BankRateLimitError,
 )
-from kash.services.bank.mock import MockBankProvider
 from kash.services.bank.simplefin import (
     SimpleFINProvider,
     reset_rate_limit_tracker,
 )
 from kash.services.bank.sync import BankSyncService, generate_transaction_fingerprint
 from kash.services.security import encrypt_credentials
+from tests.fakes import MockBankProvider
 
 # ==============================================================================
-# MockBankProvider Tests
+# Fake bank provider (test double) sanity checks
 # ==============================================================================
 
 
@@ -320,7 +320,7 @@ async def test_bank_sync_service_initial_and_duplicate(db_provider):
     )
     saved_conn = await provider.bank_connections.create_connection(conn)
 
-    sync_service = BankSyncService(data_provider=provider)
+    sync_service = BankSyncService(data_provider=provider, providers={"mock": MockBankProvider()})
 
     # 1. First Synchronization
     result1 = await sync_service.sync_connection(saved_conn.id, user_id)
@@ -371,7 +371,7 @@ async def test_bank_sync_service_incremental_sync(db_provider):
     )
     saved_conn = await provider.bank_connections.create_connection(conn)
 
-    sync_service = BankSyncService(data_provider=provider)
+    sync_service = BankSyncService(data_provider=provider, providers={"mock": MockBankProvider()})
     await sync_service.sync_connection(saved_conn.id, user_id)
 
     # Switch connection to simulate incremental charges
@@ -401,7 +401,7 @@ async def test_bank_sync_service_auth_error_status(db_provider):
     )
     saved_conn = await provider.bank_connections.create_connection(conn)
 
-    sync_service = BankSyncService(data_provider=provider)
+    sync_service = BankSyncService(data_provider=provider, providers={"mock": MockBankProvider()})
     result = await sync_service.sync_connection(saved_conn.id, user_id)
 
     assert len(result.errors) > 0

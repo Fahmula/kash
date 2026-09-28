@@ -1,4 +1,4 @@
-"""Mock bank synchronization provider for deterministic testing and offline demo."""
+"""Deterministic fake bank provider used only by the test suite."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal

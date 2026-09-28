@@ -90,6 +90,14 @@ def category_to_domain(m: CategoryModel) -> Category:
     )
 
 
+def _transaction_source(value: str) -> TransactionSource:
+    """Map a stored source string, treating unknown legacy values as manual."""
+    try:
+        return TransactionSource(value)
+    except ValueError:
+        return TransactionSource.MANUAL
+
+
 def transaction_to_domain(m: TransactionModel) -> Transaction:
     return Transaction(
         id=m.id,
@@ -107,7 +115,7 @@ def transaction_to_domain(m: TransactionModel) -> Transaction:
         is_transfer=m.is_transfer,
         matched_transfer_id=m.matched_transfer_id,
         is_ignored=m.is_ignored,
-        source=TransactionSource(m.source),
+        source=_transaction_source(m.source),
         external_id=m.external_id,
         fingerprint=m.fingerprint,
         created_at=m.created_at,

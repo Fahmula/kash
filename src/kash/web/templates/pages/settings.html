@@ -8,35 +8,25 @@
 
   <div>
     <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">Manage your instance preferences, bank connections, and data</p>
+    <p class="text-sm text-base-content/60">Instance info, bank connections, and data export</p>
   </div>
 
   <div class="space-y-6">
 
-    <!-- Instance & Personalization Preferences -->
+    <!-- Instance -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
-      <h3 class="font-bold text-lg mb-4">Preferences</h3>
-      
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="form-control">
-          <label class="label"><span class="label-text font-medium text-xs">Primary Currency</span></label>
-          <select class="select select-bordered rounded-xl text-sm">
-            <option selected>USD ($ - US Dollar)</option>
-            <option>EUR (€ - Euro)</option>
-            <option>GBP (£ - British Pound)</option>
-            <option>CAD ($ - Canadian Dollar)</option>
-          </select>
+      <h3 class="font-bold text-lg mb-1">Instance</h3>
+      <p class="text-xs text-base-content/60 mb-4">These come from your <code>.env</code> file. Edit it and restart Kash to change them.</p>
+      <dl class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+        <div class="p-3 bg-base-200/50 rounded-xl">
+          <dt class="text-xs text-base-content/60">Display name (<code>OWNER_NAME</code>)</dt>
+          <dd class="font-semibold">{{ owner_name or "Not set" }}</dd>
         </div>
-
-        <div class="form-control">
-          <label class="label"><span class="label-text font-medium text-xs">Locale & Date Format</span></label>
-          <select class="select select-bordered rounded-xl text-sm">
-            <option selected>en-US (YYYY-MM-DD)</option>
-            <option>en-GB (DD/MM/YYYY)</option>
-            <option>de-DE (DD.MM.YYYY)</option>
-          </select>
+        <div class="p-3 bg-base-200/50 rounded-xl">
+          <dt class="text-xs text-base-content/60">Currency</dt>
+          <dd class="font-semibold">USD</dd>
         </div>
-      </div>
+      </dl>
     </div>
 
     <!-- Bank Connections (SimpleFIN Bridge) -->
@@ -46,7 +36,6 @@
           <h3 class="font-bold text-lg">Bank Synchronization</h3>
           <p class="text-xs text-base-content/60">Connect financial institutions securely via SimpleFIN Bridge</p>
         </div>
-        <span class="badge badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">Demo Provider Active</span>
       </div>
 
       <div class="p-4 bg-base-200/50 rounded-xl space-y-3">
@@ -77,17 +66,18 @@
     <!-- Data Backup & Export -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
       <h3 class="font-bold text-lg mb-2">Data Management & Backup</h3>
-      <p class="text-xs text-base-content/60 mb-4">Export ledger backups or restore your instance</p>
+      <p class="text-xs text-base-content/60 mb-4">Download your data. Full backup and restore is planned.</p>
 
       <div class="flex flex-wrap gap-3">
-        <button class="btn btn-sm btn-outline rounded-xl">
+        <a href="/transactions/export.csv" class="btn btn-sm btn-outline rounded-xl">
           {{ icon("receipt", "w-4 h-4") }}
           <span>Export Transactions (CSV)</span>
-        </button>
-        <button class="btn btn-sm btn-outline rounded-xl">
-          {{ icon("wallet", "w-4 h-4") }}
-          <span>Backup JSON Archive</span>
-        </button>
+        </a>
+        <a href="/rules/export" class="btn btn-sm btn-outline rounded-xl">
+          {{ icon("download", "w-4 h-4") }}
+          <span>Export Rules (JSON)</span>
+        </a>
+      </div>
       </div>
     </div>
 

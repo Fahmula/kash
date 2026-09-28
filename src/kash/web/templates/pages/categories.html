@@ -83,7 +83,7 @@
           </button>
           <button
             type="button"
-            onclick="openEditGroupModal('{{ group.id }}', '{{ group.name }}', '{{ group.icon }}', '{{ group.color }}')"
+            onclick="openEditGroupModal('{{ group.id }}', {{ group.name | tojson | forceescape }})"
             class="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors"
             title="Edit group"
           >
@@ -134,14 +134,14 @@
             <div class="flex items-center gap-1">
               <button
                 type="button"
-                onclick="openEditCategoryModal('{{ cat.id }}', '{{ cat.name }}', '{{ cat.icon }}', '{{ cat.color }}', '{{ cat.group_id }}', {{ 'true' if cat.is_transfer else 'false' }}, {{ 'true' if cat.is_hidden else 'false' }})"
+                onclick="openEditCategoryModal('{{ cat.id }}', {{ cat.name | tojson | forceescape }}, {{ cat.icon | tojson | forceescape }}, {{ cat.color | tojson | forceescape }}, '{{ cat.group_id or '' }}', {{ 'true' if cat.is_transfer else 'false' }}, {{ 'true' if cat.is_hidden else 'false' }})"
                 class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
                 title="Edit category"
               >
                 {{ icon("pencil", "w-3.5 h-3.5") }}
               </button>
 
-              <form action="/categories/{{ cat.id }}/toggle-hidden" method="POST" class="inline">
+              <form action="/categories/{{ cat.id }}/hide" method="POST" class="inline">
                 <button
                   type="submit"
                   class="w-8 h-8 rounded-xl transition-colors flex items-center justify-center {% if cat.is_hidden %}text-slate-300 hover:text-slate-600 hover:bg-slate-100{% else %}text-slate-400 hover:text-slate-700 hover:bg-slate-100{% endif %}"
@@ -158,11 +158,11 @@
               <form action="/categories/{{ cat.id }}/delete" method="POST" class="inline">
                 <button
                   type="submit"
-                  onclick="return confirm('Delete category \'{{ cat.name }}\'? Transactions assigned to it will become uncategorized.')"
+                  onclick="return confirm({{ ('Delete category “' ~ cat.name ~ '”? Its transactions will become uncategorized.') | tojson | forceescape }})"
                   class="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
                   title="Delete category"
                 >
-                  {{ icon("trash-2", "w-3.5 h-3.5") }}
+                  {{ icon("trash", "w-3.5 h-3.5") }}
                 </button>
               </form>
             </div>
@@ -454,12 +454,12 @@
     document.getElementById('edit_category_modal').showModal();
   }
 
-  function openEditGroupModal(id, name, icon, color) {
+  function openEditGroupModal(id, name) {
     const newName = prompt('Edit group name:', name);
     if (newName && newName.trim()) {
       const form = document.createElement('form');
       form.method = 'POST';
-      form.action = '/categories/groups/new';
+      form.action = '/categories/groups/' + id + '/update';
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = 'name';

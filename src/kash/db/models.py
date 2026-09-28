@@ -126,7 +126,7 @@ class BankConnectionModel(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    provider_name: Mapped[str] = mapped_column(String(50), nullable=False)  # 'simplefin', 'mock'
+    provider_name: Mapped[str] = mapped_column(String(50), nullable=False)  # e.g. 'simplefin'
     institution_name: Mapped[str] = mapped_column(String(255), nullable=False)
     encrypted_credentials: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(
@@ -303,7 +303,7 @@ class TransactionModel(Base, TimestampMixin):
     is_ignored: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     source: Mapped[str] = mapped_column(
         String(50), default="manual", nullable=False
-    )  # 'manual', 'sync', 'csv', 'demo'
+    )  # 'manual', 'sync', 'csv'
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
 

@@ -446,3 +446,50 @@ def test_generate_rule_criteria_summary():
     assert "up to 2 days early, 2 days late" in bullets
     assert "the closest date wins" in bullets
     assert "only one candidate fits" in bullets
+
+
+def test_regex_rejects_catastrophic_backtracking_patterns():
+    """Nested quantifiers like (a+)+ can hang Python's regex engine, so they are refused."""
+    for pattern in (r"(a+)+$", r"(\w*)*x", r"(.+)+"):
+        with pytest.raises(ValueError, match="nested quantifiers"):
+            compile_rule_regex(pattern)
+    # Ordinary alternation groups are fine
+    assert compile_rule_regex(r"(uber|lyft)+ trip").search("UBER TRIP")
+
+
+def test_numeric_condition_with_non_numeric_value_never_matches():
+    tx = Transaction(
+        user_id=USER_ID,
+        account_id=ACC_ID,
+        date=date(2026, 4, 1),
+        amount=Decimal("-5.00"),
+        type=TransactionType.DEBIT,
+        original_description="Snack",
+        clean_description="Snack",
+    )
+    # Previously "abc" silently became 0, so "-5 < abc" was True.
+    assert match_condition({"field": "amount", "op": "lt", "value": "abc"}, tx) is False
+
+
+def test_rule_matches_original_description_after_rename():
+    """A rule written for the raw bank text still applies after the display name changes."""
+    cat_id = uuid.uuid4()
+    tx = Transaction(
+        user_id=USER_ID,
+        account_id=ACC_ID,
+        date=date(2026, 4, 1),
+        amount=Decimal("-9.99"),
+        type=TransactionType.DEBIT,
+        original_description="SQ *BLUE BOTTLE 1234",
+        clean_description="Blue Bottle",
+    )
+    rule = Rule(
+        user_id=USER_ID,
+        name="Coffee",
+        conditions=[RuleCondition(field="description", op="starts_with", value="SQ *")],
+        actions=[RuleAction(op="set_category", value=str(cat_id))],
+    )
+    matched = apply_rules_to_transaction([rule], tx)
+    assert matched == [rule]
+    assert tx.category_id == cat_id
+    assert tx.clean_description == "Blue Bottle"

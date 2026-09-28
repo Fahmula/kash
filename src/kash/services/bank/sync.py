@@ -23,7 +23,6 @@ from kash.services.bank.exceptions import (
     BankProviderError,
     BankRateLimitError,
 )
-from kash.services.bank.mock import MockBankProvider
 from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
@@ -54,7 +53,6 @@ class BankSyncService:
     ):
         self.data_provider = data_provider
         self.providers: dict[str, BankProvider] = providers or {
-            "mock": MockBankProvider(),
             "simplefin": SimpleFINProvider(),
         }
         self.on_transactions_imported = on_transactions_imported
@@ -280,8 +278,5 @@ class BankSyncService:
             connection.last_error_message = err_msg
             await self.data_provider.bank_connections.update_connection(connection)
             result.errors.append(err_msg)
-
-        if hasattr(self.data_provider, "save_state"):
-            self.data_provider.save_state()
 
         return result

@@ -1,6 +1,3 @@
-# Reference repositories (isolated from Kash codebase)
-securo/
-
 # Python
 __pycache__/
 *.py[cod]

@@ -12,7 +12,6 @@ services:
       - DEBUG=false
       - APP_HOST=0.0.0.0
       - APP_PORT=8000
-      - DATA_PROVIDER=database
       - POSTGRES_USER=kash_user
       - POSTGRES_PASSWORD=kash_secure_password
       - POSTGRES_DB=kash_db

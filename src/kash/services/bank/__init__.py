@@ -7,7 +7,6 @@ from kash.services.bank.exceptions import (
     BankProviderError,
     BankRateLimitError,
 )
-from kash.services.bank.mock import MockBankProvider
 from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.bank.sync import BankSyncService
 
@@ -18,6 +17,5 @@ __all__ = [
     "BankProviderError",
     "BankRateLimitError",
     "BankSyncService",
-    "MockBankProvider",
     "SimpleFINProvider",
 ]

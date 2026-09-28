@@ -65,7 +65,7 @@ The transaction ledger is the operational core of Kash, providing fast searching
 ---
 
 ## 4. Categories
-Inspired by Securo's clean and practical hierarchy, Kash organizes spending into a clean two-tier taxonomy.
+Kash organizes spending into a two-tier taxonomy.
 
 ### Taxonomy Structure
 - **Category Groups**: High-level spending buckets (e.g., *Housing*, *Food & Dining*, *Transportation*, *Utilities*, *Entertainment*, *Personal Care*, *Income*).
@@ -168,11 +168,6 @@ Transaction History (90-365 days)
 - **Transaction Linking & Reconciliation**: When a new bank transaction arrives that matches an upcoming bill occurrence (within date window +/- 5 days and matching merchant/amount), it is automatically linked to the bill occurrence and marked as **Paid**.
 - **Missed Bill Alerts**: If a bill's due date passes without a matching transaction, the bill enters an overdue state with an amber warning badge.
 
-### Research Findings on Sure Finance & Securo
-- **Securo Inspection**: Securo possesses `recurring_transaction_service.py` and `recurring_match_service.py` for matching existing user-defined recurring schedules against imported charges, but lacks an automatic clustering engine to discover new bills from raw transaction history.
-- **Sure Finance Research**: Sure Finance (the community continuation of Maybe Finance) maintains a rich UI and is developing recurring tracking subsystems, but does not publish a standalone open-source bill detection engine.
-- **Kash Innovation**: Kash implements its own explainable heuristic clustering algorithm, fulfilling the user's requirement without AI dependencies.
-
 ---
 
 ## 7. General Recurring Transactions
@@ -230,17 +225,17 @@ Automated bank synchronization designed with an isolated provider architecture.
 
 ### Architecture & Security
 - **Provider Abstraction**: A clean `BankProvider` protocol decouples synchronization logic from specific third-party APIs.
-- **Mock Provider (`MockBankProvider`)**: Completely isolated mock adapter that provides deterministic synthetic bank accounts and transactions for offline development and testing.
+- **Test double**: The test suite uses a deterministic fake provider (`tests/fakes.py`); it is not part of the app.
 - **SimpleFIN Provider (`SimpleFINProvider`)**:
   - **Setup Flow**: User inputs a SimpleFIN Setup Token (base64 string). Kash decodes the token, claims an Access URL with embedded Basic Auth credentials, and stores it securely.
   - **Encryption at Rest**: Access URLs and credentials are encrypted using AES-GCM (via Python `cryptography`) before storage in PostgreSQL. No credentials appear in logs or frontend payloads.
   - **Query Windows**: SimpleFIN limits requests to 90-day transaction windows. Initial connection performs chunked backfill; routine syncs use 45-day overlapping windows.
   - **Rate Limiting**: Adheres to SimpleFIN's 24 requests/day quota, with intelligent scheduling (every 12 hours) and manual refresh throttling.
-- **Safe Reset & Isolation**: Users can disconnect and wipe bank-synchronized data without affecting manual accounts or custom rules. Demo data and production bank data are strictly segregated.
+- **Disconnecting**: Removing a connection keeps its accounts and transaction history; they become manual accounts.
 
 ---
 
-## 12. Future AI Architecture (Phase 8 Milestone)
+## 12. Future AI Architecture (Phase 9 Milestone)
 Designed for clean future extensibility without complicating initial phases.
 
 ### Design Principles

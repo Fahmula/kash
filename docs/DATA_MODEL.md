@@ -74,7 +74,7 @@ Represents an integration link to an external financial provider (e.g., SimpleFI
 CREATE TABLE bank_connections (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    provider_name VARCHAR(50) NOT NULL, -- 'simplefin', 'mock'
+    provider_name VARCHAR(50) NOT NULL, -- e.g. 'simplefin'
     institution_name VARCHAR(255) NOT NULL,
     encrypted_credentials TEXT NOT NULL, -- AES-GCM encrypted Access URL / token
     status VARCHAR(50) NOT NULL DEFAULT 'active', -- 'active', 'reauth_required', 'error', 'paused'
@@ -158,7 +158,7 @@ CREATE TABLE transactions (
     is_transfer BOOLEAN NOT NULL DEFAULT FALSE,
     matched_transfer_id UUID REFERENCES transactions(id) ON DELETE SET NULL,
     is_ignored BOOLEAN NOT NULL DEFAULT FALSE,
-    source VARCHAR(50) NOT NULL DEFAULT 'manual', -- 'manual', 'sync', 'csv', 'demo'
+    source VARCHAR(50) NOT NULL DEFAULT 'manual', -- 'manual', 'sync', 'csv'
     external_id VARCHAR(255), -- Provider's transaction ID
     fingerprint VARCHAR(64), -- SHA-256 deduplication hash
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

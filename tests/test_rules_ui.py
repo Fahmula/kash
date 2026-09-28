@@ -1,15 +1,9 @@
-"""UI and Web endpoint tests for Rules and Categories (Phase 4)."""
+"""UI and web endpoint tests for Rules and Categories."""
 
-import uuid
-
-from fastapi.testclient import TestClient
-
-from kash.main import app
-
-client = TestClient(app)
+from kash.owner import OWNER_USER_ID
 
 
-def test_get_rules_page():
+def test_get_rules_page(client):
     """Verify /rules renders properly with the 3 distinct visual sections and creation modals."""
     response = client.get("/rules")
     assert response.status_code == 200
@@ -23,7 +17,7 @@ def test_get_rules_page():
     assert "Reset and reapply" in response.text
 
 
-def test_rule_live_preview_endpoint():
+def test_rule_live_preview_endpoint(client):
     """Verify POST /rules/preview returns live match table and change estimates."""
     payload = {
         "conditions_op": "and",
@@ -39,7 +33,7 @@ def test_rule_live_preview_endpoint():
     assert "Matched:" in response.text or "No existing transactions match" in response.text
 
 
-def test_create_and_delete_rule():
+def test_create_and_delete_rule(client):
     """Verify creating a new categorization rule via form post and subsequent deletion."""
     create_payload = {
         "name": "Automated Test Rule",
@@ -57,7 +51,7 @@ def test_create_and_delete_rule():
     assert "Automated Test Rule" in response.text
 
 
-def test_create_matching_rule_and_reorder():
+def test_create_matching_rule_and_reorder(client):
     """Verify creating a Transfer matching rule and reordering."""
     payload = {
         "rule_type": "transfer",
@@ -77,7 +71,7 @@ def test_create_matching_rule_and_reorder():
     assert "Links" in response.text
 
 
-def test_update_categorization_and_matching_rule():
+def test_update_categorization_and_matching_rule(client, run, provider):
     """Verify updating existing categorization rules and matching rules."""
     # 1. Create a categorization rule
     create_payload = {
@@ -98,15 +92,7 @@ def test_update_categorization_and_matching_rule():
     assert page_res.status_code == 200
     assert "Rule Before Edit" in page_res.text
 
-    # Extract created rule ID from provider
-    from kash.main import app
-    from kash.services import DEMO_USER_ID
-    from kash.web.router import get_data_provider
-
-    provider = app.dependency_overrides.get(get_data_provider, get_data_provider)()
-    import asyncio
-
-    rules = asyncio.run(provider.rules.list_rules(DEMO_USER_ID))
+    rules = run(provider.rules.list_rules, OWNER_USER_ID)
     target = next((r for r in rules if r.name == "Rule Before Edit"), None)
     assert target is not None
 
@@ -151,7 +137,7 @@ def test_update_categorization_and_matching_rule():
     assert "Updated Transfer Logic" in match_res.text
 
 
-def test_export_rules_endpoint():
+def test_export_rules_endpoint(client):
     """Verify GET /rules/export provides JSON file download."""
     response = client.get("/rules/export")
     assert response.status_code == 200
@@ -159,32 +145,111 @@ def test_export_rules_endpoint():
     assert "attachment; filename=" in response.headers.get("content-disposition", "")
 
 
-def test_run_all_rules_endpoint():
+def test_run_all_rules_endpoint(client):
     """Verify POST /rules/apply-all executes rule engine across ledger."""
     response = client.post("/rules/apply-all", headers={"hx-request": "true"})
     assert response.status_code == 200
-    assert "Successfully evaluated rules:" in response.text
+    assert "Rules applied:" in response.text
 
 
-def test_get_categories_page():
+def test_get_categories_page(client):
     """Verify /categories renders groups, categories, Transfer badge, and Add Category modal."""
     response = client.get("/categories")
     assert response.status_code == 200
     assert "Categories" in response.text
     assert "Add Category" in response.text
     assert "Add Group" in response.text
-    assert "Housing" in response.text
-    assert "Food & Dining" in response.text
+    assert "Housing &amp; Rent" in response.text
+    assert "Groceries" in response.text
     assert "Transfer" in response.text
 
 
-def test_create_category():
-    """Verify creating a new category via form post."""
-    cat_payload = {
-        "name": "Special Hobbies",
-        "group_id": str(uuid.uuid4()),
-        "icon": "tv",
-        "color": "#8b5cf6",
-    }
-    response = client.post("/categories/new", data=cat_payload, follow_redirects=True)
+def test_create_category(client, run, provider):
+    """Creating a category via form post adds it to the chosen group."""
+    group = run(provider.categories.list_groups, OWNER_USER_ID)[0]
+    response = client.post(
+        "/categories/new",
+        data={
+            "name": "Special Hobbies",
+            "group_id": str(group.id),
+            "icon": "tv",
+            "color": "#8b5cf6",
+        },
+        follow_redirects=True,
+    )
     assert response.status_code == 200
+    assert "Special Hobbies" in response.text
+
+
+def test_hide_and_delete_category(client, run, provider):
+    """The hide and delete buttons on /categories hit working endpoints."""
+    cats = {c.name: c for c in run(provider.categories.list_categories, OWNER_USER_ID)}
+    groceries = cats["Groceries"]
+
+    assert (
+        client.post(f"/categories/{groceries.id}/hide", follow_redirects=False).status_code == 303
+    )
+    assert run(provider.categories.get_category, groceries.id).is_hidden is True
+
+    assert (
+        client.post(f"/categories/{groceries.id}/delete", follow_redirects=False).status_code == 303
+    )
+    assert run(provider.categories.get_category, groceries.id) is None
+    # No rule may still point at the deleted category
+    for rule in run(provider.rules.list_rules, OWNER_USER_ID):
+        assert all(a.value != str(groceries.id) for a in rule.actions)
+
+
+def test_rename_category_group(client, run, provider):
+    """Renaming a group updates it instead of creating a duplicate."""
+    groups = run(provider.categories.list_groups, OWNER_USER_ID)
+    target = groups[0]
+    client.post(f"/categories/groups/{target.id}/update", data={"name": "Renamed Group"})
+    after = run(provider.categories.list_groups, OWNER_USER_ID)
+    assert len(after) == len(groups)
+    assert any(g.name == "Renamed Group" for g in after)
+
+
+def test_reset_rules_to_defaults(client, run, provider):
+    """Reset really replaces custom rules with the default set."""
+    before = len(run(provider.rules.list_rules, OWNER_USER_ID))
+    client.post(
+        "/rules/new",
+        data={
+            "name": "Custom Temp Rule",
+            "field[]": ["description"],
+            "op[]": ["contains"],
+            "val[]": ["xyz"],
+            "action_op[]": ["set_description"],
+            "action_val[]": ["X"],
+        },
+    )
+    assert len(run(provider.rules.list_rules, OWNER_USER_ID)) == before + 1
+
+    client.post("/rules/reset-defaults")
+    after = run(provider.rules.list_rules, OWNER_USER_ID)
+    assert len(after) == before
+    assert all(r.name != "Custom Temp Rule" for r in after)
+
+
+def test_reorder_rules_with_equal_priority(client, run, provider):
+    """Moving a rule works even when neighbours share the same priority."""
+    cat_rules = sorted(
+        (
+            r
+            for r in run(provider.rules.list_rules, OWNER_USER_ID)
+            if r.rule_type == "categorization"
+        ),
+        key=lambda r: (r.priority, str(r.id)),
+    )
+    second = cat_rules[1]
+    client.post(f"/rules/{second.id}/reorder", data={"direction": "up"})
+    reordered = sorted(
+        (
+            r
+            for r in run(provider.rules.list_rules, OWNER_USER_ID)
+            if r.rule_type == "categorization"
+        ),
+        key=lambda r: (r.priority, str(r.id)),
+    )
+    assert reordered[0].id == second.id

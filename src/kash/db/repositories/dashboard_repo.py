@@ -1,6 +1,6 @@
 """Database Dashboard metrics and summary repository."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -23,6 +23,13 @@ from kash.domain.models import (
     Transaction,
 )
 from kash.services.ledger import calculate_cashflow, quantize_currency
+
+
+def _pct_change(current: Decimal, previous: Decimal) -> Decimal | None:
+    """Percent change from previous to current; None when there is no baseline."""
+    if previous <= 0:
+        return None
+    return quantize_currency((current - previous) / previous * Decimal("100"), Decimal("0.1"))
 
 
 class SqlDashboardRepository:
@@ -73,10 +80,15 @@ class SqlDashboardRepository:
                 Decimal("0.0000"),
             )
 
-            # 2. Transactions & Monthly Cash flow (exclude inactive and investment accounts)
+            # 2. Month-to-date cash flow vs the same span of last month
+            #    (exclude inactive and investment accounts)
             active_consumer_ids = [
                 a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
             ]
+            month_start = today.replace(day=1)
+            prev_month_end = month_start - timedelta(days=1)
+            prev_month_start = prev_month_end.replace(day=1)
+            prev_same_day = min(prev_month_start + timedelta(days=today.day - 1), prev_month_end)
 
             transactions: list[Transaction] = []
             if active_consumer_ids:
@@ -85,11 +97,17 @@ class SqlDashboardRepository:
                     TransactionModel.account_id.in_(active_consumer_ids),
                     TransactionModel.is_transfer.is_(False),
                     TransactionModel.is_ignored.is_(False),
+                    TransactionModel.date >= prev_month_start,
+                    TransactionModel.date <= today,
                 )
                 tx_res = await session.execute(tx_stmt)
                 transactions = [transaction_to_domain(t) for t in tx_res.scalars().all()]
 
             cashflow = calculate_cashflow(transactions, month_prefix=current_month)
+            prev_cashflow = calculate_cashflow(
+                [t for t in transactions if t.date <= prev_same_day],
+                month_prefix=prev_month_start.strftime("%Y-%m"),
+            )
 
             # 3. Budget totals for current month
             b_stmt = select(BudgetModel).where(
@@ -148,11 +166,11 @@ class SqlDashboardRepository:
             return DashboardSummary(
                 total_net_worth=quantize_currency(total_net_worth),
                 monthly_net_worth_delta=cashflow.income - cashflow.expenses,
-                monthly_net_worth_delta_pct=Decimal("0.0"),
+                monthly_net_worth_delta_pct=None,
                 monthly_income=cashflow.income,
-                monthly_income_delta_pct=Decimal("0.0"),
+                monthly_income_delta_pct=_pct_change(cashflow.income, prev_cashflow.income),
                 monthly_expenses=cashflow.expenses,
-                monthly_expenses_delta_pct=Decimal("0.0"),
+                monthly_expenses_delta_pct=_pct_change(cashflow.expenses, prev_cashflow.expenses),
                 available_funds=quantize_currency(available_funds),
                 budget_total_budgeted=quantize_currency(total_budgeted),
                 budget_total_spent=quantize_currency(month_expenses),
