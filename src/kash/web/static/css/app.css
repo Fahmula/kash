@@ -1,42 +1,191 @@
-/* Kash Custom Application Styles & Theme Overrides */
+/* Kash Application Stylesheet - Pixel-perfect match for Reference UI Concept */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --kash-primary: #10b981;
-  --kash-primary-focus: #059669;
-  --kash-primary-content: #ffffff;
-  --kash-expense: #ef4444;
-  --kash-income: #10b981;
-  --kash-surface: #ffffff;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --kash-bg: #f8fafc;
+  --kash-card-bg: #ffffff;
+  --kash-border: #f1f5f9;
+  --kash-dark-card: #182232;
+  --kash-primary: #059669;
+  --kash-primary-hover: #047857;
+  --kash-text-main: #0f172a;
+  --kash-text-muted: #64748b;
+  --kash-text-subtle: #94a3b8;
+  --kash-income: #059669;
+  --kash-expense: #e11d48;
 }
 
 [data-theme="dark"] {
-  --kash-primary: #10b981;
-  --kash-primary-focus: #059669;
-  --kash-surface: #1e293b;
-  --kash-bg: #0f172a;
+  --kash-bg: #0b1120;
+  --kash-card-bg: #1e293b;
+  --kash-border: #334155;
+  --kash-dark-card: #0f172a;
+  --kash-text-main: #f8fafc;
+  --kash-text-muted: #94a3b8;
+  --kash-text-subtle: #64748b;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
   background-color: var(--kash-bg);
+  color: var(--kash-text-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+  letter-spacing: -0.01em;
 }
 
-/* Mobile Bottom Navigation Bar */
+/* ==========================================================================
+   Color Palette Utilities (Full support for Slate, Emerald, Rose, Amber, Indigo)
+   ========================================================================== */
+
+/* Slate */
+.bg-slate-50 { background-color: #f8fafc !important; }
+.bg-slate-100 { background-color: #f1f5f9 !important; }
+.bg-slate-200 { background-color: #e2e8f0 !important; }
+.bg-slate-300 { background-color: #cbd5e1 !important; }
+.bg-slate-700 { background-color: #334155 !important; }
+.bg-slate-800 { background-color: #1e293b !important; }
+.bg-slate-900 { background-color: #0f172a !important; }
+.bg-kash-dark { background-color: #182232 !important; }
+.bg-sidebar-dark { background-color: #131b26 !important; }
+
+.text-slate-900 { color: #0f172a !important; }
+.text-slate-800 { color: #1e293b !important; }
+.text-slate-700 { color: #334155 !important; }
+.text-slate-600 { color: #475569 !important; }
+.text-slate-500 { color: #64748b !important; }
+.text-slate-400 { color: #94a3b8 !important; }
+.text-slate-300 { color: #cbd5e1 !important; }
+
+.border-slate-100 { border-color: #f1f5f9 !important; }
+.border-slate-200 { border-color: #e2e8f0 !important; }
+.border-slate-300 { border-color: #cbd5e1 !important; }
+.border-slate-800 { border-color: #1e293b !important; }
+
+/* Emerald (Green / Income) */
+.bg-emerald-50 { background-color: #ecfdf5 !important; }
+.bg-emerald-100 { background-color: #d1fae5 !important; }
+.bg-emerald-500 { background-color: #10b981 !important; }
+.bg-emerald-600 { background-color: #059669 !important; }
+.bg-emerald-700 { background-color: #047857 !important; }
+
+.text-emerald-400 { color: #34d399 !important; }
+.text-emerald-500 { color: #10b981 !important; }
+.text-emerald-600 { color: #059669 !important; }
+.text-emerald-700 { color: #047857 !important; }
+
+.border-emerald-100 { border-color: #d1fae5 !important; }
+.border-emerald-500 { border-color: #10b981 !important; }
+.border-emerald-600 { border-color: #059669 !important; }
+
+/* Rose (Red / Expense) */
+.bg-rose-50 { background-color: #fff1f2 !important; }
+.bg-rose-100 { background-color: #ffe4e6 !important; }
+.bg-rose-500 { background-color: #f43f5e !important; }
+.bg-rose-600 { background-color: #e11d48 !important; }
+
+.text-rose-400 { color: #fb7185 !important; }
+.text-rose-500 { color: #f43f5e !important; }
+.text-rose-600 { color: #e11d48 !important; }
+
+/* Blue & Indigo */
+.bg-blue-50 { background-color: #eff6ff !important; }
+.bg-blue-100 { background-color: #dbeafe !important; }
+.bg-blue-500 { background-color: #3b82f6 !important; }
+.bg-blue-600 { background-color: #2563eb !important; }
+.text-blue-500 { color: #3b82f6 !important; }
+.text-blue-600 { color: #2563eb !important; }
+
+/* Amber & Orange */
+.bg-amber-50 { background-color: #fffbeb !important; }
+.bg-amber-100 { background-color: #fef3c7 !important; }
+.bg-amber-500 { background-color: #f59e0b !important; }
+.text-amber-500 { color: #f59e0b !important; }
+.text-amber-600 { color: #d97706 !important; }
+.bg-orange-50 { background-color: #fff7ed !important; }
+.bg-orange-100 { background-color: #ffedd5 !important; }
+.text-orange-500 { color: #f97316 !important; }
+.text-orange-600 { color: #ea580c !important; }
+
+/* Purple */
+.bg-purple-50 { background-color: #faf5ff !important; }
+.bg-purple-100 { background-color: #f3e8ff !important; }
+.text-purple-600 { color: #9333ea !important; }
+
+/* Teal */
+.bg-teal-50 { background-color: #f0fdfa !important; }
+.bg-teal-100 { background-color: #ccfbf1 !important; }
+.text-teal-600 { color: #0d9488 !important; }
+
+/* ==========================================================================
+   Cards & Component Styling
+   ========================================================================== */
+
+.kash-card {
+  background-color: #ffffff;
+  border-radius: 1.25rem;
+  border: 1px solid #f1f5f9;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="dark"] .kash-card {
+  background-color: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.kash-hero-card {
+  background-color: #182232;
+  background: linear-gradient(135deg, #182232 0%, #111827 100%);
+  border-radius: 1.25rem;
+  color: #ffffff;
+  padding: 1.25rem;
+  box-shadow: 0 4px 15px rgba(15, 23, 42, 0.15);
+}
+
+/* Round icon containers */
+.kash-icon-box {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kash-circle-badge {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Mobile Bottom Navigation Bar
+   ========================================================================== */
+
 .kash-bottom-nav {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 4rem;
+  height: 4.25rem;
   background-color: #ffffff;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #f1f5f9;
   display: flex;
   justify-content: space-around;
   align-items: center;
   z-index: 50;
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.03);
+  padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 [data-theme="dark"] .kash-bottom-nav {
@@ -49,51 +198,58 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 500;
-  color: #64748b;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.5rem;
-  transition: color 0.15s ease;
+  color: #94a3b8;
+  padding: 0.35rem 0.5rem;
+  transition: all 0.15s ease;
   width: 20%;
   text-align: center;
+  text-decoration: none;
 }
 
 .kash-nav-item.active {
-  color: #059669;
-  font-weight: 600;
+  color: #059669 !important;
+  font-weight: 700 !important;
+}
+
+.kash-nav-item.active svg {
+  stroke: #059669 !important;
 }
 
 .kash-nav-item svg {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.4rem;
+  height: 1.4rem;
   margin-bottom: 0.2rem;
+  stroke: #94a3b8;
+  transition: stroke 0.15s ease;
 }
 
-/* Desktop Navigation Sidebar */
 @media (min-width: 768px) {
   .kash-bottom-nav {
-    display: none;
+    display: none !important;
   }
 }
 
-/* Sparkline and Card Aesthetics */
-.kash-card {
-  background-color: #ffffff;
-  border-radius: 1rem;
-  border: 1px solid #f1f5f9;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-[data-theme="dark"] .kash-card {
-  background-color: #1e293b;
-  border-color: #334155;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-/* Donut Chart / Radial Progress */
-.radial-progress-ring {
+/* Circular Donut Gauge */
+.donut-gauge-ring {
   transform: rotate(-90deg);
   transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.5s ease;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #475569;
 }

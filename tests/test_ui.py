@@ -18,8 +18,9 @@ def test_dashboard_screen() -> None:
     assert "$4,250.00" in html
     assert "$2,987.32" in html
     assert "$1,012.68" in html
-    assert "Good morning" in html
+    assert html.count("Good morning") == 1
     assert "Alex" in html
+    assert "kash-hero-card" in html
     assert "Whole Foods" in html
     assert "Recent Transactions" in html
 

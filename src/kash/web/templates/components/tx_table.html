@@ -1,54 +1,54 @@
 {% from "components/icons.html" import icon %}
-<div id="tx-table-container" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden">
+<div id="tx-table-container" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
   <div class="overflow-x-auto">
-    <table class="table table-zebra w-full text-sm">
+    <table class="w-full text-xs text-left">
       <thead>
-        <tr class="text-xs uppercase text-base-content/50 border-b border-base-200">
-          <th>Date</th>
-          <th>Description</th>
-          <th>Category</th>
-          <th>Account</th>
-          <th class="text-right">Amount</th>
+        <tr class="text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50/70 border-b border-slate-100">
+          <th class="py-3 px-4 font-semibold">Date</th>
+          <th class="py-3 px-4 font-semibold">Description</th>
+          <th class="py-3 px-4 font-semibold">Category</th>
+          <th class="py-3 px-4 font-semibold">Account</th>
+          <th class="py-3 px-4 font-semibold text-right">Amount</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-base-200">
+      <tbody class="divide-y divide-slate-100">
         {% for tx in transactions %}
-        <tr class="hover:bg-base-200/50 transition-colors">
-          <td class="text-xs text-base-content/60 font-medium whitespace-nowrap">
+        <tr class="hover:bg-slate-50/50 transition-colors">
+          <td class="py-3 px-4 text-slate-500 font-medium whitespace-nowrap">
             {{ tx.date.strftime("%b %d, %Y") }}
           </td>
-          <td>
-            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-lg bg-base-200 flex items-center justify-center text-base-content/70">
-                {{ icon("receipt", "w-4 h-4") }}
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0">
+                {{ icon("receipt", "w-3.5 h-3.5") }}
               </div>
-              <div>
-                <div class="font-bold text-sm text-base-content">{{ tx.clean_description }}</div>
+              <div class="min-w-0">
+                <div class="font-bold text-slate-900 truncate">{{ tx.clean_description }}</div>
                 {% if tx.original_description != tx.clean_description %}
-                <div class="text-[10px] text-base-content/40 font-mono truncate max-w-xs">{{ tx.original_description }}</div>
+                <div class="text-[10px] text-slate-400 truncate max-w-xs">{{ tx.original_description }}</div>
                 {% endif %}
               </div>
             </div>
           </td>
-          <td>
-            <span class="badge badge-sm badge-ghost text-xs">
+          <td class="py-3 px-4">
+            <span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium">
               {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
               {{ matched_cat.name if matched_cat else 'General' }}
             </span>
           </td>
-          <td>
-            <span class="text-xs text-base-content/70 font-medium">
+          <td class="py-3 px-4">
+            <span class="text-slate-600 font-medium">
               {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
               {{ matched_acc.name if matched_acc else 'Checking' }}
             </span>
           </td>
-          <td class="text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
+          <td class="py-3 px-4 text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
             {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
           </td>
         </tr>
         {% else %}
         <tr>
-          <td colspan="5" class="py-8 text-center text-base-content/50">
+          <td colspan="5" class="py-8 text-center text-slate-400">
             No transactions found matching your criteria.
           </td>
         </tr>

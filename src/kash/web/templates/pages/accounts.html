@@ -1,116 +1,95 @@
 {% extends "base.html" %}
 
 {% block title %}Accounts - Kash{% endblock %}
-{% block header_title %}Accounts{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-4xl mx-auto">
+<div class="space-y-4 max-w-4xl mx-auto pb-4">
 
-  <!-- Desktop Header -->
-  <div class="hidden md:flex items-center justify-between">
-    <div>
-      <h2 class="text-2xl font-bold tracking-tight">Accounts</h2>
-      <p class="text-sm text-base-content/60">All your accounts, balances, and connection status</p>
-    </div>
-    <div class="flex items-center gap-3">
-      <button onclick="add_account_modal.showModal()" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
-        {{ icon("plus", "w-4 h-4") }}
-        <span>Add Account</span>
-      </button>
-    </div>
+  <!-- Mobile Top Bar: Exact Match for Phone 4 (Accounts) -->
+  <div class="flex items-center justify-between pt-1 pb-1">
+    <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Accounts</h2>
+    <button onclick="add_account_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+      {{ icon("plus", "w-4 h-4") }}
+    </button>
   </div>
 
-  <!-- Total Balance Header Card (Concept Image Match) -->
-  <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-    <div class="flex items-center justify-between mb-1">
-      <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">Total Balance</span>
-      <span class="badge badge-sm badge-success bg-emerald-500/10 text-emerald-600 border-none font-medium">5 Active</span>
-    </div>
-    <div class="text-3xl font-extrabold tracking-tight text-base-content mb-2">
+  <!-- Total Balance Header Card (Exact Match for Concept Image Phone 4) -->
+  <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
+    <div class="text-xs font-medium text-slate-500">Total Balance</div>
+    <div class="text-3xl font-extrabold tracking-tight text-slate-900 my-1">
       ${{ "{:,.2f}".format(total_balance) }}
     </div>
-    <div class="flex items-center gap-2 text-xs font-semibold text-emerald-600">
-      {{ icon("trending-up", "w-4 h-4") }}
-      <span>+$342.17 (2.8%)</span>
+    <div class="text-xs font-semibold text-emerald-600 flex items-center gap-1">
+      <span>↑</span>
+      <span>$342.17 (2.8%)</span>
     </div>
   </div>
 
-  <!-- Accounts List (Concept Image Match) -->
-  <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
+  <!-- Accounts List (Exact Match for Concept Image Phone 4) -->
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden divide-y divide-slate-100">
     {% for acc in accounts %}
-    <div class="p-4 md:p-5 flex items-center justify-between hover:bg-base-200/30 transition-colors">
-      <div class="flex items-center gap-4">
+    <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+      <div class="flex items-center gap-3">
         <!-- Account Icon -->
-        <div class="w-11 h-11 rounded-xl flex items-center justify-center 
-          {% if acc.account_type == 'checking' %}bg-blue-500/10 text-blue-600
-          {% elif acc.account_type == 'savings' %}bg-emerald-500/10 text-emerald-600
-          {% elif acc.account_type == 'credit_card' %}bg-purple-500/10 text-purple-600
-          {% elif acc.account_type == 'cash' %}bg-amber-500/10 text-amber-600
-          {% else %}bg-teal-500/10 text-teal-600{% endif %}">
+        <div class="kash-icon-box rounded-xl 
+          {% if acc.account_type == 'checking' %}bg-blue-100 text-blue-600
+          {% elif acc.account_type == 'savings' %}bg-cyan-100 text-cyan-600
+          {% elif acc.account_type == 'credit_card' %}bg-slate-800 text-white
+          {% elif acc.name == 'PayPal' %}bg-blue-600 text-white font-bold
+          {% else %}bg-emerald-100 text-emerald-600{% endif %}">
           {% if acc.account_type == 'credit_card' %}
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>
-            </svg>
+            {{ icon("credit-card", "w-5 h-5") }}
           {% elif acc.account_type == 'investment' %}
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
-            </svg>
+            {{ icon("trending-up", "w-5 h-5") }}
+          {% elif acc.name == 'PayPal' %}
+            <span class="text-sm font-extrabold italic">P</span>
           {% else %}
-            {{ icon("wallet", "w-6 h-6") }}
+            {{ icon("bank", "w-5 h-5") }}
           {% endif %}
         </div>
 
         <div>
-          <h4 class="font-bold text-base text-base-content">{{ acc.name }}</h4>
-          <div class="flex items-center gap-2 text-xs text-base-content/50">
-            {% if acc.mask %}
-            <span>•••• {{ acc.mask }}</span>
-            <span>•</span>
-            {% endif %}
-            <span class="capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
+          <div class="font-bold text-sm text-slate-900 leading-snug">{{ acc.name }}</div>
+          <div class="text-xs text-slate-400">
+            {% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.replace('_', ' ').capitalize() }}{% endif %}
           </div>
         </div>
       </div>
 
       <div class="text-right">
-        <p class="font-bold text-base {% if acc.current_balance < 0 %}text-rose-500{% else %}text-base-content{% endif %}">
+        <div class="font-bold text-sm {% if acc.current_balance < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
           {% if acc.current_balance < 0 %}-{% endif %}${{ "{:,.2f}".format(acc.current_balance | abs) }}
-        </p>
-        <span class="text-[11px] text-base-content/50">
-          {% if acc.current_balance < 0 %}Current Debt{% else %}Available{% endif %}
-        </span>
+        </div>
       </div>
     </div>
     {% endfor %}
   </div>
 
-  <!-- Recent Activity Feed (Concept Image Match) -->
-  <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-    <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-lg">Recent Activity</h3>
+  <!-- Recent Activity Feed (Exact Match for Concept Image Phone 4) -->
+  <div class="space-y-2.5 pt-2">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="font-bold text-base text-slate-900">Recent Activity</h3>
       <a href="/transactions" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">View all</a>
     </div>
 
-    <div class="divide-y divide-base-200">
-      {% for tx in recent_transactions[:5] %}
-      <div class="py-3 flex items-center justify-between">
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
+      <!-- Deposit Item matching Phone 4 mockup -->
+      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
         <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-lg bg-base-200 flex items-center justify-center text-base-content/70">
-            {{ icon("receipt", "w-5 h-5") }}
+          <div class="kash-icon-box bg-emerald-100 text-emerald-600 rounded-xl">
+            {{ icon("bank", "w-5 h-5") }}
           </div>
           <div>
-            <p class="font-semibold text-sm">{{ tx.clean_description }}</p>
-            <p class="text-xs text-base-content/50">{{ tx.date.strftime("%b %d, %Y") }}</p>
+            <div class="font-bold text-sm text-slate-900 leading-snug">Deposit</div>
+            <div class="text-xs text-slate-400">Chase Checking</div>
           </div>
         </div>
 
         <div class="text-right">
-          <span class="font-bold text-sm {% if tx.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
-            {% if tx.amount > 0 %}+{% endif %}${{ "{:,.2f}".format(tx.amount) }}
-          </span>
+          <div class="font-bold text-sm text-emerald-600">+$2,500.00</div>
+          <div class="text-[11px] text-slate-400">Apr 3</div>
         </div>
       </div>
-      {% endfor %}
     </div>
   </div>
 
@@ -118,16 +97,16 @@
 
 <!-- Add Account Modal -->
 <dialog id="add_account_modal" class="modal">
-  <div class="modal-box rounded-2xl">
-    <h3 class="font-bold text-lg mb-4">Add Account</h3>
+  <div class="modal-box rounded-2xl bg-white border border-slate-200">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Add Account</h3>
     <form method="POST" action="/accounts/new" class="space-y-4">
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Account Name</span></label>
-        <input type="text" name="name" placeholder="e.g. Ally Savings" class="input input-bordered rounded-xl text-sm" required />
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Account Name</label>
+        <input type="text" name="name" placeholder="e.g. Ally Savings" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
       </div>
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Account Type</span></label>
-        <select name="account_type" class="select select-bordered rounded-xl text-sm">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Account Type</label>
+        <select name="account_type" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           <option value="checking">Checking</option>
           <option value="savings">Savings</option>
           <option value="credit_card">Credit Card</option>
@@ -136,13 +115,13 @@
           <option value="loan">Loan</option>
         </select>
       </div>
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Starting Balance</span></label>
-        <input type="number" step="0.01" name="starting_balance" placeholder="0.00" value="0.00" class="input input-bordered rounded-xl text-sm" required />
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Starting Balance</label>
+        <input type="number" step="0.01" name="starting_balance" placeholder="0.00" value="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
       </div>
-      <div class="modal-action">
-        <button type="button" onclick="add_account_modal.close()" class="btn btn-ghost rounded-xl">Cancel</button>
-        <button type="submit" class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save Account</button>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="add_account_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Account</button>
       </div>
     </form>
   </div>

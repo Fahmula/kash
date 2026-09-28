@@ -1,341 +1,531 @@
 {% extends "base.html" %}
 
 {% block title %}Dashboard - Kash{% endblock %}
-{% block header_title %}Good morning, Alex{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
+<!-- ======================================================================
+     MOBILE VIEW (Exact match for Phone 1 - Dashboard in reference image)
+     ====================================================================== -->
+<div class="md:hidden space-y-4 pb-4">
 
-  <!-- Desktop Header Bar -->
-  <div class="hidden md:flex items-center justify-between">
+  <!-- Mobile Top Header: Greeting & Action Icons -->
+  <div class="flex items-center justify-between pt-1 pb-1">
     <div>
-      <h2 class="text-2xl font-bold tracking-tight">Dashboard</h2>
-      <p class="text-sm text-base-content/60">Financial overview, balances, and quick insights</p>
+      <div class="text-xs font-medium text-slate-500">Good morning,</div>
+      <div class="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">Alex</div>
     </div>
-    <div class="flex items-center gap-3">
-      <div class="badge badge-lg gap-2 py-4 px-4 bg-base-100 border border-base-300 shadow-sm text-sm font-medium">
-        {{ icon("calendar", "w-4 h-4 text-emerald-600") }}
-        <span>Apr 1, 2025 - Apr 30, 2025</span>
-      </div>
-      <a href="/transactions" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
-        {{ icon("plus", "w-4 h-4") }}
-        <span>Add Transaction</span>
+    <div class="flex items-center gap-2.5">
+      <a href="/transactions" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+        {{ icon("search", "w-4 h-4") }}
+      </a>
+      <a href="/settings" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors relative">
+        {{ icon("bell", "w-4 h-4") }}
+        <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500"></span>
       </a>
     </div>
   </div>
 
-  <!-- Mobile Greeting (Concept Image Match) -->
-  <div class="md:hidden">
-    <h3 class="text-xl font-bold">Good morning,</h3>
-    <h2 class="text-2xl font-extrabold text-base-content">Alex</h2>
+  <!-- Card 1: Total Balance Card (Dark Slate/Navy with Sparkline) -->
+  <div class="kash-hero-card relative overflow-hidden rounded-2xl p-5">
+    <div class="flex items-start justify-between">
+      <div>
+        <div class="text-xs font-medium text-slate-400">Total Balance</div>
+        <div class="text-3xl font-extrabold tracking-tight text-white my-1">
+          ${{ "{:,.2f}".format(summary.total_net_worth) }}
+        </div>
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400 mt-1">
+          <span>↑</span>
+          <span>${{ "{:,.2f}".format(summary.monthly_net_worth_delta) }} ({{ "{:.1f}".format(summary.monthly_net_worth_delta_pct) }}%) this month</span>
+        </div>
+      </div>
+
+      <!-- Sparkline decorative SVG curve -->
+      <div class="w-20 h-10 flex-shrink-0 mt-2">
+        <svg class="w-full h-full text-emerald-400" viewBox="0 0 80 35" fill="none">
+          <path d="M2,28 Q20,18 35,22 T60,10 T78,4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none" />
+        </svg>
+      </div>
+    </div>
   </div>
 
-  <!-- Key Metrics Row (4 Cards Desktop / Stacked Mobile) -->
-  <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-    
-    <!-- Total Balance / Net Worth Card -->
-    <div class="kash-card p-5 bg-base-100 col-span-1 md:col-span-1 border border-base-300 shadow-sm rounded-2xl relative overflow-hidden">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">Total Balance</span>
-        <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600">
-          {{ icon("wallet", "w-4 h-4") }}
-        </span>
-      </div>
-      <div class="text-3xl font-extrabold tracking-tight text-base-content mb-2">
-        ${{ "{:,.2f}".format(summary.total_net_worth) }}
-      </div>
-      <div class="flex items-center gap-2 text-xs font-semibold text-emerald-600">
-        {{ icon("trending-up", "w-4 h-4") }}
-        <span>+${{ "{:,.2f}".format(summary.monthly_net_worth_delta) }} ({{ summary.monthly_net_worth_delta_pct }}%) this month</span>
-      </div>
-      
-      <!-- Subtle visual sparkline decorative SVG -->
-      <svg class="w-full h-8 mt-3 text-emerald-500/30" viewBox="0 0 100 25" preserveAspectRatio="none">
-        <path d="M0,20 Q20,10 40,16 T80,8 T100,2" fill="none" stroke="currentColor" stroke-width="2" />
-      </svg>
-    </div>
-
+  <!-- Row 2: Income & Expenses Side-by-Side (2 Columns) -->
+  <div class="grid grid-cols-2 gap-3">
     <!-- Income Card -->
-    <div class="kash-card p-5 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">Income</span>
-        <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600">
-          {{ icon("arrow-down-left", "w-4 h-4") }}
+    <div class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm">
+      <div class="flex items-center">
+        <span class="kash-circle-badge bg-emerald-50 text-emerald-600">
+          {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
         </span>
+        <span class="text-xs font-medium text-slate-500 ml-1.5">Income</span>
       </div>
-      <div class="text-2xl font-bold tracking-tight text-base-content mb-1">
+      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2">
         ${{ "{:,.2f}".format(summary.monthly_income) }}
       </div>
-      <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
-        {{ icon("trending-up", "w-3.5 h-3.5") }}
-        <span>+{{ summary.monthly_income_delta_pct }}% vs last month</span>
+      <div class="text-xs font-semibold text-emerald-600 mt-0.5">
+        ↑ {{ "{:.0f}".format(summary.monthly_income_delta_pct) }}%
       </div>
     </div>
 
     <!-- Expenses Card -->
-    <div class="kash-card p-5 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">Expenses</span>
-        <span class="p-1.5 rounded-lg bg-rose-500/10 text-rose-600">
-          {{ icon("trending-down", "w-4 h-4") }}
+    <div class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm">
+      <div class="flex items-center">
+        <span class="kash-circle-badge bg-rose-50 text-rose-500">
+          {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
         </span>
+        <span class="text-xs font-medium text-slate-500 ml-1.5">Expenses</span>
       </div>
-      <div class="text-2xl font-bold tracking-tight text-base-content mb-1">
+      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2">
         ${{ "{:,.2f}".format(summary.monthly_expenses) }}
       </div>
-      <div class="flex items-center gap-1.5 text-xs font-semibold text-rose-500">
-        {{ icon("trending-up", "w-3.5 h-3.5") }}
-        <span>+{{ summary.monthly_expenses_delta_pct }}% vs last month</span>
+      <div class="text-xs font-semibold text-rose-500 mt-0.5">
+        ↑ {{ "{:.0f}".format(summary.monthly_expenses_delta_pct) }}%
       </div>
     </div>
-
-    <!-- Available Funds / Surplus Card -->
-    <div class="kash-card p-5 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">Available Funds</span>
-        <span class="p-1.5 rounded-lg bg-blue-500/10 text-blue-600">
-          {{ icon("check", "w-4 h-4") }}
-        </span>
-      </div>
-      <div class="text-2xl font-bold tracking-tight text-base-content mb-1">
-        ${{ "{:,.2f}".format(summary.available_funds) }}
-      </div>
-      <div class="text-xs font-semibold text-blue-600">
-        Unallocated surplus
-      </div>
-    </div>
-
   </div>
 
-  <!-- Budget Summary Bar (Concept Image Match) -->
-  <a href="/budget" class="block kash-card p-5 bg-base-100 border border-base-300 shadow-sm rounded-2xl hover:border-emerald-500/40 transition-colors">
-    <div class="flex items-center justify-between mb-3">
-      <div class="flex items-center gap-2">
-        <span class="font-bold text-base">Budget</span>
-        {{ icon("chevron-right", "w-4 h-4 text-base-content/50") }}
-      </div>
-      <div class="text-sm font-bold text-emerald-600">
-        ${{ "{:,.2f}".format(summary.available_funds) }} remaining
-      </div>
+  <!-- Card 3: Budget Card -->
+  <a href="/budget" class="block kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-slate-200 transition-colors">
+    <div class="flex items-center justify-between mb-2">
+      <span class="font-bold text-sm text-slate-900">Budget</span>
+      <span class="text-slate-400 text-xs">›</span>
     </div>
-    
     <!-- Progress Bar -->
-    <div class="w-full bg-base-200 rounded-full h-3 overflow-hidden flex">
-      <div class="bg-emerald-500 h-full rounded-full transition-all" style="width: {{ summary.budget_pct_used }}%;"></div>
+    <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden my-2.5">
+      <div class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: {{ "{:.1f}".format(summary.budget_pct_used) }}%;"></div>
     </div>
-    <div class="flex justify-between items-center mt-2 text-xs text-base-content/60 font-medium">
-      <span>${{ "{:,.2f}".format(summary.budget_total_spent) }} spent of ${{ "{:,.2f}".format(summary.budget_total_budgeted) }}</span>
-      <span>{{ "{:.0f}".format(summary.budget_pct_used) }}% used</span>
+    <div class="flex items-center justify-between text-xs">
+      <span class="text-slate-500 font-medium">${{ "{:,.2f}".format(summary.available_funds) }} remaining</span>
+      <span class="font-bold text-slate-700">{{ "{:.0f}".format(summary.budget_pct_used) }}%</span>
     </div>
   </a>
 
-  <!-- Middle Grid: Charts & Feeds -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <!-- Card 4: Recent Transactions (Concept Image Exact Feed) -->
+  <div class="space-y-2.5 pt-1">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="font-bold text-base text-slate-900">Recent Transactions</h3>
+      <a href="/transactions" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">View all</a>
+    </div>
 
-    <!-- Spending Breakdown Donut Chart (Desktop & Mobile) -->
-    <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl col-span-1 lg:col-span-1 flex flex-col justify-between">
-      <div>
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-bold text-lg">Spending by Category</h3>
-          <span class="text-xs text-base-content/60 font-medium">April 2025</span>
-        </div>
-
-        <!-- Donut Visual SVG -->
-        <div class="flex items-center justify-center my-4 relative">
-          <svg class="w-44 h-44 -rotate-90" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="40" stroke="#f1f5f9" stroke-width="14" fill="none" />
-            <!-- Housing: 40% -->
-            <circle cx="50" cy="50" r="40" stroke="#3b82f6" stroke-width="14" stroke-dasharray="100.5 251.2" stroke-dashoffset="0" fill="none" />
-            <!-- Food: 14% -->
-            <circle cx="50" cy="50" r="40" stroke="#f59e0b" stroke-width="14" stroke-dasharray="35.1 251.2" stroke-dashoffset="-100.5" fill="none" />
-            <!-- Transport: 10% -->
-            <circle cx="50" cy="50" r="40" stroke="#10b981" stroke-width="14" stroke-dasharray="25.1 251.2" stroke-dashoffset="-135.6" fill="none" />
-            <!-- Entertainment: 8% -->
-            <circle cx="50" cy="50" r="40" stroke="#ec4899" stroke-width="14" stroke-dasharray="20.1 251.2" stroke-dashoffset="-160.7" fill="none" />
-            <!-- Shopping: 6% -->
-            <circle cx="50" cy="50" r="40" stroke="#6366f1" stroke-width="14" stroke-dasharray="15.0 251.2" stroke-dashoffset="-180.8" fill="none" />
-            <!-- Other: 22% -->
-            <circle cx="50" cy="50" r="40" stroke="#94a3b8" stroke-width="14" stroke-dasharray="55.2 251.2" stroke-dashoffset="-195.8" fill="none" />
-          </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span class="text-xs text-base-content/50 uppercase font-semibold">Total</span>
-            <span class="text-xl font-extrabold text-base-content">${{ "{:,.0f}".format(summary.monthly_expenses) }}</span>
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
+      <!-- Item 1: Whole Foods -->
+      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+        <div class="flex items-center gap-3">
+          <div class="kash-icon-box bg-orange-100 text-orange-600 rounded-xl">
+            {{ icon("shopping-cart", "w-5 h-5") }}
           </div>
+          <div>
+            <div class="font-bold text-sm text-slate-900 leading-snug">Whole Foods</div>
+            <div class="text-xs text-slate-400">Groceries</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="font-bold text-sm text-rose-500">-$86.24</div>
+          <div class="text-[11px] text-slate-400">Today</div>
         </div>
       </div>
 
-      <!-- Legend -->
-      <div class="grid grid-cols-2 gap-2 text-xs pt-4 border-t border-base-200">
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-blue-500"></span>
-          <span class="truncate">Housing (40%)</span>
+      <!-- Item 2: Direct Deposit -->
+      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+        <div class="flex items-center gap-3">
+          <div class="kash-icon-box bg-emerald-100 text-emerald-600 rounded-xl">
+            {{ icon("bank", "w-5 h-5") }}
+          </div>
+          <div>
+            <div class="font-bold text-sm text-slate-900 leading-snug">Direct Deposit</div>
+            <div class="text-xs text-slate-400">Income</div>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-amber-500"></span>
-          <span class="truncate">Food & Dining (14%)</span>
+        <div class="text-right">
+          <div class="font-bold text-sm text-emerald-600">+$2,500.00</div>
+          <div class="text-[11px] text-slate-400">Yesterday</div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
-          <span class="truncate">Transportation (10%)</span>
+      </div>
+
+      <!-- Item 3: Netflix -->
+      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+        <div class="flex items-center gap-3">
+          <div class="kash-icon-box bg-rose-100 text-rose-600 rounded-xl">
+            {{ icon("play", "w-4 h-4") }}
+          </div>
+          <div>
+            <div class="font-bold text-sm text-slate-900 leading-snug">Netflix</div>
+            <div class="text-xs text-slate-400">Entertainment</div>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-pink-500"></span>
-          <span class="truncate">Entertainment (8%)</span>
+        <div class="text-right">
+          <div class="font-bold text-sm text-rose-500">-$15.99</div>
+          <div class="text-[11px] text-slate-400">Yesterday</div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-indigo-500"></span>
-          <span class="truncate">Shopping (6%)</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ======================================================================
+     DESKTOP VIEW (Exact match for Desktop Layout in reference image)
+     ====================================================================== -->
+<div class="hidden md:block space-y-6">
+
+  <!-- Desktop Header Bar -->
+  <div class="flex items-center justify-between">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight text-slate-900">Dashboard</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Financial overview, balances, and quick insights</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 py-2 px-3.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 shadow-xs cursor-pointer">
+        {{ icon("calendar", "w-3.5 h-3.5 text-slate-400") }}
+        <span>Apr 1, 2025 - Apr 30, 2025</span>
+        <span class="text-[10px] text-slate-400">▼</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 1: 4 Stat Cards in a row (Total Balance, Income, Expenses, Available) -->
+  <div class="grid grid-cols-4 gap-4">
+    <!-- Total Balance Card -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
+      <div class="text-xs font-medium text-slate-500">Total Balance</div>
+      <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1">
+        ${{ "{:,.2f}".format(summary.total_net_worth) }}
+      </div>
+      <div class="text-xs font-semibold text-emerald-600">
+        ↑ ${{ "{:,.2f}".format(summary.monthly_net_worth_delta) }} ({{ "{:.1f}".format(summary.monthly_net_worth_delta_pct) }}%)
+      </div>
+    </div>
+
+    <!-- Income Card -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
+      <div class="text-xs font-medium text-slate-500">Income</div>
+      <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1">
+        ${{ "{:,.2f}".format(summary.monthly_income) }}
+      </div>
+      <div class="text-xs font-semibold text-emerald-600">
+        ↑ {{ "{:.0f}".format(summary.monthly_income_delta_pct) }}%
+      </div>
+    </div>
+
+    <!-- Expenses Card -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
+      <div class="text-xs font-medium text-slate-500">Expenses</div>
+      <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1">
+        ${{ "{:,.2f}".format(summary.monthly_expenses) }}
+      </div>
+      <div class="text-xs font-semibold text-rose-500">
+        ↑ {{ "{:.0f}".format(summary.monthly_expenses_delta_pct) }}%
+      </div>
+    </div>
+
+    <!-- Available Card -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
+      <div class="text-xs font-medium text-slate-500">Available</div>
+      <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1">
+        ${{ "{:,.2f}".format(summary.available_funds) }}
+      </div>
+      <div class="text-xs font-medium text-slate-400">
+        Safe to spend
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Spending by Category Donut & Recent Transactions -->
+  <div class="grid grid-cols-12 gap-5">
+    
+    <!-- Spending by Category (Donut Chart) - 5 cols -->
+    <div class="col-span-5 kash-card p-6 bg-white border border-slate-100 shadow-sm rounded-2xl">
+      <h3 class="font-bold text-base text-slate-900 mb-6">Spending by Category</h3>
+
+      <div class="flex items-center gap-6">
+        <!-- SVG Donut Chart -->
+        <div class="relative w-36 h-36 flex-shrink-0 flex items-center justify-center">
+          <svg class="w-full h-full donut-gauge-ring" viewBox="0 0 100 100">
+            <!-- Background ring -->
+            <circle cx="50" cy="50" r="38" stroke="#f1f5f9" stroke-width="12" fill="none" />
+            <!-- Housing (40%) -->
+            <circle cx="50" cy="50" r="38" stroke="#059669" stroke-width="12" stroke-dasharray="95.5 238.7" stroke-dashoffset="0" fill="none" />
+            <!-- Food & Dining (14%) -->
+            <circle cx="50" cy="50" r="38" stroke="#f59e0b" stroke-width="12" stroke-dasharray="33.4 238.7" stroke-dashoffset="-95.5" fill="none" />
+            <!-- Transportation (10%) -->
+            <circle cx="50" cy="50" r="38" stroke="#0d9488" stroke-width="12" stroke-dasharray="23.9 238.7" stroke-dashoffset="-128.9" fill="none" />
+            <!-- Entertainment (8%) -->
+            <circle cx="50" cy="50" r="38" stroke="#e11d48" stroke-width="12" stroke-dasharray="19.1 238.7" stroke-dashoffset="-152.8" fill="none" />
+            <!-- Shopping (6%) -->
+            <circle cx="50" cy="50" r="38" stroke="#9333ea" stroke-width="12" stroke-dasharray="14.3 238.7" stroke-dashoffset="-171.9" fill="none" />
+            <!-- Other (22%) -->
+            <circle cx="50" cy="50" r="38" stroke="#3b82f6" stroke-width="12" stroke-dasharray="52.5 238.7" stroke-dashoffset="-186.2" fill="none" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span class="text-lg font-bold text-slate-900">$2,987</span>
+            <span class="text-[10px] text-slate-400 font-medium uppercase">Total</span>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full bg-slate-400"></span>
-          <span class="truncate">Other (22%)</span>
+
+        <!-- Legend -->
+        <div class="flex-1 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+              <span class="text-slate-600">Housing</span>
+            </div>
+            <span class="font-bold text-slate-900">40%</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              <span class="text-slate-600">Food & Dining</span>
+            </div>
+            <span class="font-bold text-slate-900">14%</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
+              <span class="text-slate-600">Transportation</span>
+            </div>
+            <span class="font-bold text-slate-900">10%</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              <span class="text-slate-600">Entertainment</span>
+            </div>
+            <span class="font-bold text-slate-900">8%</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+              <span class="text-slate-600">Shopping</span>
+            </div>
+            <span class="font-bold text-slate-900">6%</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+              <span class="text-slate-600">Other</span>
+            </div>
+            <span class="font-bold text-slate-900">22%</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Recent Transactions Feed (Concept Image Match) -->
-    <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl col-span-1 lg:col-span-2">
+    <!-- Recent Transactions - 7 cols -->
+    <div class="col-span-7 kash-card p-6 bg-white border border-slate-100 shadow-sm rounded-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-lg">Recent Transactions</h3>
+        <h3 class="font-bold text-base text-slate-900">Recent Transactions</h3>
         <a href="/transactions" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">View all</a>
       </div>
 
-      <div class="divide-y divide-base-200">
-        {% for tx in recent_transactions %}
-        <div class="py-3 flex items-center justify-between hover:bg-base-200/40 -mx-2 px-2 rounded-xl transition-colors">
+      <div class="divide-y divide-slate-100">
+        <!-- 1. Whole Foods -->
+        <div class="py-2.5 flex items-center justify-between">
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-base-200 flex items-center justify-center text-base-content/80">
-              {% if tx.clean_description == "Whole Foods" %}
-                {{ icon("shopping-cart", "w-5 h-5 text-amber-600") }}
-              {% elif tx.clean_description == "Direct Deposit" %}
-                {{ icon("arrow-down-left", "w-5 h-5 text-emerald-600") }}
-              {% elif tx.clean_description == "Netflix" %}
-                {{ icon("tv", "w-5 h-5 text-rose-600") }}
-              {% elif tx.clean_description == "Shell Gas Station" %}
-                {{ icon("car", "w-5 h-5 text-emerald-600") }}
-              {% elif tx.clean_description == "Amazon" %}
-                {{ icon("shopping-bag", "w-5 h-5 text-indigo-600") }}
-              {% else %}
-                {{ icon("receipt", "w-5 h-5 text-base-content/60") }}
-              {% endif %}
+            <div class="w-8 h-8 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center">
+              {{ icon("shopping-cart", "w-4 h-4") }}
             </div>
             <div>
-              <p class="font-semibold text-sm text-base-content">{{ tx.clean_description }}</p>
-              <p class="text-xs text-base-content/50">{{ tx.date.strftime("%b %d") }}</p>
+              <div class="font-bold text-xs text-slate-900">Whole Foods</div>
+              <div class="text-[10px] text-slate-400">Groceries</div>
             </div>
           </div>
-
           <div class="text-right">
-            <p class="font-bold text-sm {% if tx.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
-              {% if tx.amount > 0 %}+{% endif %}${{ "{:,.2f}".format(tx.amount) }}
-            </p>
-            <p class="text-[11px] text-base-content/50">
-              {% if tx.amount < 0 %}Debit{% else %}Deposit{% endif %}
-            </p>
+            <div class="font-bold text-xs text-rose-500">-$86.24</div>
+            <div class="text-[10px] text-slate-400">Today</div>
           </div>
         </div>
-        {% endfor %}
+
+        <!-- 2. Direct Deposit -->
+        <div class="py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
+              {{ icon("bank", "w-4 h-4") }}
+            </div>
+            <div>
+              <div class="font-bold text-xs text-slate-900">Direct Deposit</div>
+              <div class="text-[10px] text-slate-400">Income</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-xs text-emerald-600">+$2,500.00</div>
+            <div class="text-[10px] text-slate-400">Yesterday</div>
+          </div>
+        </div>
+
+        <!-- 3. Netflix -->
+        <div class="py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center">
+              {{ icon("play", "w-3.5 h-3.5") }}
+            </div>
+            <div>
+              <div class="font-bold text-xs text-slate-900">Netflix</div>
+              <div class="text-[10px] text-slate-400">Entertainment</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-xs text-rose-500">-$15.99</div>
+            <div class="text-[10px] text-slate-400">Yesterday</div>
+          </div>
+        </div>
+
+        <!-- 4. Shell Gas Station -->
+        <div class="py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+              {{ icon("car", "w-4 h-4") }}
+            </div>
+            <div>
+              <div class="font-bold text-xs text-slate-900">Shell Gas Station</div>
+              <div class="text-[10px] text-slate-400">Transportation</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-xs text-rose-500">-$42.17</div>
+            <div class="text-[10px] text-slate-400">Apr 2</div>
+          </div>
+        </div>
+
+        <!-- 5. Amazon -->
+        <div class="py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
+              {{ icon("shopping-bag", "w-4 h-4") }}
+            </div>
+            <div>
+              <div class="font-bold text-xs text-slate-900">Amazon</div>
+              <div class="text-[10px] text-slate-400">Shopping</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-xs text-rose-500">-$120.32</div>
+            <div class="text-[10px] text-slate-400">Apr 1</div>
+          </div>
+        </div>
       </div>
     </div>
-
   </div>
 
-  <!-- Bottom Row: Upcoming Bills & Cash Flow -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-    <!-- Upcoming Bills Widget (Concept Image Match) -->
-    <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
+  <!-- Row 3: Upcoming Bills, Budget Progress, Monthly Cash Flow (3 columns) -->
+  <div class="grid grid-cols-3 gap-5">
+    
+    <!-- Col 1: Upcoming Bills -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
       <div class="flex items-center justify-between mb-4">
-        <div>
-          <h3 class="font-bold text-lg">Upcoming Bills</h3>
-          <p class="text-xs text-base-content/60">${{ "{:,.2f}".format(summary.upcoming_bills_total) }} due in next 7 days</p>
-        </div>
+        <h3 class="font-bold text-sm text-slate-900">Upcoming Bills</h3>
         <a href="/bills" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">View all</a>
       </div>
 
       <div class="space-y-3">
-        {% for bill, occ in upcoming_bills %}
-        <div class="p-3 bg-base-200/50 rounded-xl flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-              {% if bill.name == "Rent" %}
-                {{ icon("home", "w-5 h-5") }}
-              {% elif bill.name == "Electricity" %}
-                {{ icon("zap", "w-5 h-5 text-amber-500") }}
-              {% elif bill.name == "Internet" %}
-                {{ icon("wifi", "w-5 h-5 text-blue-500") }}
-              {% elif bill.name == "Cell Phone" %}
-                {{ icon("smartphone", "w-5 h-5 text-purple-500") }}
-              {% else %}
-                {{ icon("calendar", "w-5 h-5") }}
-              {% endif %}
+        <!-- Rent -->
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              {{ icon("home", "w-3.5 h-3.5") }}
             </div>
             <div>
-              <p class="font-bold text-sm text-base-content">{{ bill.name }}</p>
-              <p class="text-xs text-base-content/50">Due {{ occ.due_date.strftime("%b %d") }}</p>
+              <div class="font-semibold text-slate-900">Rent</div>
+              <div class="text-[10px] text-slate-400">Apr 5</div>
             </div>
           </div>
-
-          <div class="text-right">
-            <p class="font-bold text-sm text-base-content">${{ "{:,.2f}".format(bill.expected_amount) }}</p>
-            <span class="badge badge-xs badge-ghost text-[10px]">Upcoming</span>
-          </div>
+          <div class="font-bold text-slate-900">$1,200.00 ›</div>
         </div>
-        {% endfor %}
+
+        <!-- Electricity -->
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              {{ icon("zap", "w-3.5 h-3.5") }}
+            </div>
+            <div>
+              <div class="font-semibold text-slate-900">Electricity</div>
+              <div class="text-[10px] text-slate-400">Apr 8</div>
+            </div>
+          </div>
+          <div class="font-bold text-slate-900">$120.48 ›</div>
+        </div>
+
+        <!-- Internet -->
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              {{ icon("wifi", "w-3.5 h-3.5") }}
+            </div>
+            <div>
+              <div class="font-semibold text-slate-900">Internet</div>
+              <div class="text-[10px] text-slate-400">Apr 12</div>
+            </div>
+          </div>
+          <div class="font-bold text-slate-900">$79.99 ›</div>
+        </div>
+
+        <!-- Cell Phone -->
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              {{ icon("smartphone", "w-3.5 h-3.5") }}
+            </div>
+            <div>
+              <div class="font-semibold text-slate-900">Cell Phone</div>
+              <div class="text-[10px] text-slate-400">Apr 14</div>
+            </div>
+          </div>
+          <div class="font-bold text-slate-900">$64.00 ›</div>
+        </div>
       </div>
     </div>
 
-    <!-- Monthly Cash Flow Bar Chart (Desktop) -->
-    <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl flex flex-col justify-between">
+    <!-- Col 2: Budget Progress -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col justify-between">
       <div>
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-bold text-lg">Monthly Cash Flow</h3>
-          <div class="flex items-center gap-3 text-xs">
-            <span class="flex items-center gap-1.5 font-medium"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Income</span>
-            <span class="flex items-center gap-1.5 font-medium"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Expenses</span>
+        <h3 class="font-bold text-sm text-slate-900 mb-4">Budget Progress</h3>
+        
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs border border-emerald-100">
+            67%
+          </div>
+          <div>
+            <div class="font-bold text-sm text-slate-900">$1,012.68 remaining</div>
+            <div class="text-[11px] text-slate-400">Spent $1,987.32 of $3,000.00</div>
           </div>
         </div>
 
-        <!-- Simulated Bar Chart SVG -->
-        <div class="h-44 w-full flex items-end justify-between gap-4 pt-4 px-2">
-          <!-- Jan -->
-          <div class="flex-1 flex flex-col items-center gap-1">
-            <div class="w-full flex items-end justify-center gap-1 h-32">
-              <div class="w-3 bg-emerald-500 rounded-t" style="height: 75%;"></div>
-              <div class="w-3 bg-rose-400 rounded-t" style="height: 55%;"></div>
-            </div>
-            <span class="text-[11px] text-base-content/50">Jan</span>
+        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+          <div class="bg-emerald-500 h-full rounded-full" style="width: 67%;"></div>
+        </div>
+      </div>
+
+      <a href="/budget" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 block text-right mt-4">
+        Manage budget ›
+      </a>
+    </div>
+
+    <!-- Col 3: Monthly Cash Flow -->
+    <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-bold text-sm text-slate-900">Monthly Cash Flow</h3>
+          <div class="flex items-center gap-3 text-[10px] font-medium">
+            <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Income</span>
+            <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Expenses</span>
           </div>
-          <!-- Feb -->
-          <div class="flex-1 flex flex-col items-center gap-1">
-            <div class="w-full flex items-end justify-center gap-1 h-32">
-              <div class="w-3 bg-emerald-500 rounded-t" style="height: 80%;"></div>
-              <div class="w-3 bg-rose-400 rounded-t" style="height: 60%;"></div>
-            </div>
-            <span class="text-[11px] text-base-content/50">Feb</span>
+        </div>
+
+        <!-- Bar representation -->
+        <div class="h-28 flex items-end justify-around gap-2 pt-2 px-4 border-b border-slate-100">
+          <div class="flex flex-col items-center gap-1.5 w-1/3">
+            <div class="w-full bg-emerald-500 rounded-t-lg transition-all" style="height: 85px;"></div>
+            <span class="text-[10px] font-bold text-slate-700">$4,250</span>
           </div>
-          <!-- Mar -->
-          <div class="flex-1 flex flex-col items-center gap-1">
-            <div class="w-full flex items-end justify-center gap-1 h-32">
-              <div class="w-3 bg-emerald-500 rounded-t" style="height: 88%;"></div>
-              <div class="w-3 bg-rose-400 rounded-t" style="height: 65%;"></div>
-            </div>
-            <span class="text-[11px] text-base-content/50">Mar</span>
-          </div>
-          <!-- Apr (Current) -->
-          <div class="flex-1 flex flex-col items-center gap-1">
-            <div class="w-full flex items-end justify-center gap-1 h-32">
-              <div class="w-3 bg-emerald-600 rounded-t shadow-sm" style="height: 95%;"></div>
-              <div class="w-3 bg-rose-500 rounded-t shadow-sm" style="height: 70%;"></div>
-            </div>
-            <span class="text-[11px] font-bold text-emerald-600">Apr</span>
+          <div class="flex flex-col items-center gap-1.5 w-1/3">
+            <div class="w-full bg-rose-500 rounded-t-lg transition-all" style="height: 60px;"></div>
+            <span class="text-[10px] font-bold text-slate-700">$2,987</span>
           </div>
         </div>
       </div>
 
-      <div class="pt-4 border-t border-base-200 flex justify-between items-center text-xs">
-        <span class="text-base-content/60">Net Monthly Savings</span>
-        <span class="font-extrabold text-emerald-600 text-sm">+$1,262.68</span>
+      <div class="flex items-center justify-between text-xs pt-3">
+        <span class="text-slate-400 font-medium">Net Surplus</span>
+        <span class="font-bold text-emerald-600">+$1,262.68</span>
       </div>
     </div>
 

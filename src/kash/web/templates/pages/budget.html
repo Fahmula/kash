@@ -1,52 +1,40 @@
 {% extends "base.html" %}
 
 {% block title %}Budget - Kash{% endblock %}
-{% block header_title %}Budget{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-4xl mx-auto">
+<div class="space-y-4 max-w-4xl mx-auto pb-4">
 
-  <!-- Desktop Header -->
-  <div class="hidden md:flex items-center justify-between">
-    <div>
-      <h2 class="text-2xl font-bold tracking-tight">Budget</h2>
-      <p class="text-sm text-base-content/60">Track spending, set category limits, and monitor progress</p>
-    </div>
-    <div class="flex items-center gap-3">
-      <button onclick="edit_budget_modal.showModal()" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none gap-2">
-        {{ icon("plus", "w-4 h-4") }}
-        <span>Edit Budget</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- Month Navigation Header (Concept Image Match) -->
-  <div class="flex items-center justify-center gap-6 py-2">
-    <button class="btn btn-circle btn-ghost btn-sm text-base-content/70">
-      {{ icon("chevron-left", "w-5 h-5") }}
+  <!-- Mobile Top Bar: Month Selector (Exact Match for Phone 3 in reference image) -->
+  <div class="flex items-center justify-between pt-1 pb-1">
+    <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+      {{ icon("chevron-left", "w-4 h-4") }}
     </button>
-    <h3 class="font-extrabold text-lg tracking-tight">April 2025</h3>
-    <button class="btn btn-circle btn-ghost btn-sm text-base-content/70">
-      {{ icon("chevron-right", "w-5 h-5") }}
+    <div class="flex items-center gap-1.5 font-extrabold text-base text-slate-900 cursor-pointer">
+      <span>April 2025</span>
+      <span class="text-xs text-slate-400">▼</span>
+    </div>
+    <button class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+      {{ icon("chevron-right", "w-4 h-4") }}
     </button>
   </div>
 
-  <!-- Circular Budget Progress Donut Gauge (Concept Image Match) -->
-  <div class="kash-card p-6 bg-base-100 border border-base-300 shadow-sm rounded-2xl flex flex-col items-center">
-    <div class="relative w-52 h-52 flex items-center justify-center my-3">
+  <!-- Circular Budget Progress Donut Gauge (Exact Match for Concept Image Phone 3) -->
+  <div class="kash-card p-6 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col items-center">
+    <div class="relative w-48 h-48 flex items-center justify-center my-2">
       <!-- SVG Gauge Ring -->
-      <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+      <svg class="w-full h-full donut-gauge-ring" viewBox="0 0 120 120">
         <!-- Background Track -->
-        <circle cx="60" cy="60" r="50" stroke="#f1f5f9" stroke-width="12" fill="none" class="opacity-80" />
+        <circle cx="60" cy="60" r="48" stroke="#f1f5f9" stroke-width="11" fill="none" />
         <!-- Progress Fill (67%) -->
         <circle 
           cx="60" 
           cy="60" 
-          r="50" 
-          stroke="#10b981" 
-          stroke-width="12" 
-          stroke-dasharray="314.15" 
-          stroke-dashoffset="103.6" 
+          r="48" 
+          stroke="#059669" 
+          stroke-width="11" 
+          stroke-dasharray="301.6" 
+          stroke-dashoffset="99.5" 
           stroke-linecap="round" 
           fill="none" 
         />
@@ -54,59 +42,48 @@
 
       <!-- Center Metric Content -->
       <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="text-4xl font-extrabold tracking-tight text-base-content">67%</span>
-        <span class="text-xs font-semibold text-emerald-600 mt-1">${{ "{:,.2f}".format(available_funds) }}</span>
-        <span class="text-[10px] text-base-content/50 uppercase font-medium">remaining</span>
+        <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">67%</span>
+        <span class="text-xs font-bold text-slate-700 mt-1">${{ "{:,.2f}".format(available_funds) }}</span>
+        <span class="text-[10px] text-slate-400 font-medium">remaining</span>
       </div>
     </div>
 
     <!-- Spent vs Budgeted Summary Stats -->
-    <div class="grid grid-cols-2 gap-8 w-full max-w-xs pt-4 border-t border-base-200 text-center">
+    <div class="grid grid-cols-2 gap-8 w-full max-w-xs pt-4 mt-2 border-t border-slate-100 text-center">
       <div>
-        <span class="text-xs text-base-content/50 font-semibold uppercase">Spent</span>
-        <p class="text-lg font-bold text-base-content">${{ "{:,.2f}".format(total_spent) }}</p>
+        <span class="text-[11px] text-slate-400 font-medium">Spent</span>
+        <p class="text-base font-bold text-slate-900 mt-0.5">${{ "{:,.2f}".format(total_spent) }}</p>
       </div>
       <div>
-        <span class="text-xs text-base-content/50 font-semibold uppercase">Budgeted</span>
-        <p class="text-lg font-bold text-base-content">${{ "{:,.2f}".format(total_budgeted) }}</p>
+        <span class="text-[11px] text-slate-400 font-medium">Budgeted</span>
+        <p class="text-base font-bold text-slate-900 mt-0.5">${{ "{:,.2f}".format(total_budgeted) }}</p>
       </div>
     </div>
   </div>
 
-  <!-- Category Budget Progress Bars (Concept Image Match) -->
-  <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-5">
-    <h3 class="font-bold text-lg mb-2">Category Spending</h3>
-
+  <!-- Category Envelopes (Exact Match for Concept Image Phone 3) -->
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 md:p-5 space-y-4">
     {% for cp in category_progress %}
     <div class="space-y-2">
-      <div class="flex items-center justify-between text-sm">
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white" style="background-color: {{ cp.category_color }};">
+      <div class="flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white flex-shrink-0" style="background-color: {{ cp.category_color }};">
             {{ icon(cp.category_icon, "w-4 h-4") }}
           </div>
-          <span class="font-bold text-base-content">{{ cp.category_name }}</span>
+          <span class="font-bold text-slate-900 text-sm">{{ cp.category_name }}</span>
         </div>
 
-        <div class="text-right">
-          <span class="font-bold text-sm text-base-content">${{ "{:,.0f}".format(cp.spent) }}</span>
-          <span class="text-xs text-base-content/50">/ ${{ "{:,.0f}".format(cp.budgeted) }}</span>
-          <span class="text-xs font-bold ml-2 
-            {% if cp.pct_used >= 100 %}text-rose-500
-            {% elif cp.pct_used >= 70 %}text-amber-500
-            {% else %}text-emerald-600{% endif %}">
-            {{ cp.pct_used }}%
-          </span>
+        <div class="text-right flex items-center gap-3">
+          <span class="text-slate-500 font-medium">${{ "{:,.0f}".format(cp.spent) }} / ${{ "{:,.0f}".format(cp.budgeted) }}</span>
+          <span class="font-bold text-slate-900 w-9 text-right">{{ cp.pct_used }}%</span>
         </div>
       </div>
 
       <!-- Progress Bar -->
-      <div class="w-full bg-base-200 rounded-full h-2.5 overflow-hidden">
+      <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
         <div 
-          class="h-full rounded-full transition-all 
-            {% if cp.pct_used >= 100 %}bg-rose-500
-            {% elif cp.pct_used >= 70 %}bg-amber-500
-            {% else %}bg-emerald-500{% endif %}" 
-          style="width: {{ cp.pct_used }}%;"
+          class="h-full rounded-full transition-all duration-500" 
+          style="width: {{ cp.pct_used }}%; background-color: {{ cp.category_color }};"
         ></div>
       </div>
     </div>
@@ -114,29 +91,4 @@
   </div>
 
 </div>
-
-<!-- Edit Budget Modal -->
-<dialog id="edit_budget_modal" class="modal">
-  <div class="modal-box rounded-2xl">
-    <h3 class="font-bold text-lg mb-4">Set Category Budget</h3>
-    <form method="dialog" class="space-y-4">
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Category</span></label>
-        <select class="select select-bordered rounded-xl text-sm">
-          {% for cp in category_progress %}
-          <option>{{ cp.category_name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Monthly Limit</span></label>
-        <input type="number" step="10" placeholder="500.00" class="input input-bordered rounded-xl text-sm" />
-      </div>
-      <div class="modal-action">
-        <button class="btn btn-ghost rounded-xl">Cancel</button>
-        <button class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save</button>
-      </div>
-    </form>
-  </div>
-</dialog>
 {% endblock %}
