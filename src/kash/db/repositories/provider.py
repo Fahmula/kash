@@ -3,6 +3,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kash.db.repositories.account_repo import SqlAccountRepository
+from kash.db.repositories.bank_connection_repo import SqlBankConnectionRepository
 from kash.db.repositories.bill_repo import SqlBillRepository
 from kash.db.repositories.budget_repo import SqlBudgetRepository
 from kash.db.repositories.category_repo import SqlCategoryRepository
@@ -13,6 +14,7 @@ from kash.db.repositories.transaction_repo import SqlTransactionRepository
 from kash.db.session import get_session_factory
 from kash.domain.protocols import (
     AccountRepository,
+    BankConnectionRepository,
     BillRepository,
     BudgetRepository,
     CategoryRepository,
@@ -37,6 +39,7 @@ class DatabaseDataProvider(DataProvider):
         self._budgets = SqlBudgetRepository(self._session_factory)
         self._goals = SqlGoalRepository(self._session_factory)
         self._dashboard = SqlDashboardRepository(self._session_factory)
+        self._bank_connections = SqlBankConnectionRepository(self._session_factory)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -69,3 +72,7 @@ class DatabaseDataProvider(DataProvider):
     @property
     def dashboard(self) -> DashboardRepository:
         return self._dashboard
+
+    @property
+    def bank_connections(self) -> BankConnectionRepository:
+        return self._bank_connections

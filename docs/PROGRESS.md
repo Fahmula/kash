@@ -71,16 +71,20 @@ This document tracks the chronological history of milestones, task completions, 
   - `TASK-P4-03`: Rule actions processor with priority conflict resolution (`set_category` with collision protection and hidden category exclusion, `set_description` preserving raw text, `set_merchant`, `append_notes` with tag deduplication, and `ignore`).
   - `TASK-P4-04`: Rule preview engine in `src/kash/services/rules/preview.py` computing matched count, changed count, and before/after transaction state diffs.
   - `TASK-P4-05`: Universal default rules catalog and category presets in `src/kash/services/rules/default_rules.py` for streaming, rideshare, groceries, coffee, shopping, and salary.
-  - `TASK-P4-06`: Interactive web UI in `src/kash/web/templates/pages/rules.html` with dynamic rule builder modal, live debounced HTMX test preview (`components/rule_preview.html`), status toggle, delete, and "Run All Rules" button. Category management in `pages/categories.html` with add category modal and hide/unhide toggles.
-  - `TASK-P4-07`: Verified with 60/60 passing tests (`tests/test_rule_engine.py`, `tests/test_rules_ui.py`) and 100% compliant `ruff` checks.
+  - `TASK-P4-06`: Interactive web UI in `src/kash/web/templates/pages/rules.html` with separate tabs for Categorization and Matching Rules, dynamic builder modal, criteria badges, and HTMX preview. Categories UI in `src/kash/web/templates/pages/categories.html` with group grouping and hide toggles.
+  - `TASK-P4-07`: Click-to-edit modal workflows for categorization and matching rules, allowing inline modification of criteria, priorities, and link/suggest actions.
+  - `TASK-P4-08`: Verified with 66/66 passing tests (`tests/test_rule_engine.py`, `tests/test_rules_ui.py`) and 100% compliant `ruff` checks.
 
-### Phase 5: Automatic Bill Detection & Heuristic Recurrence Engine
-- **Status**: [READY TO START]
-- **Upcoming Tasks**:
-  - `TASK-P5-01`: Heuristic clustering engine (merchant normalization, cadence detection, date interval variance).
-  - `TASK-P5-02`: Confidence scoring algorithm (cadence, amount consistency, count).
-  - `TASK-P5-03`: Bill dismissal persistence and candidate state transitions.
-  - `TASK-P5-04`: Interactive candidate review workflow and auto-generation of upcoming occurrences.
+### Phase 5: Bank Provider Abstraction & Synchronization Integration
+- **Status**: [x] Completed (2026-09-28)
+- **Completed Tasks**:
+  - `TASK-P5-01`: Defined abstract `BankProvider` protocol and normalized DTOs (`ExternalAccount`, `ExternalTransaction`, `BankSyncResult`, `BankConnection`) in `src/kash/domain/protocols.py` and `src/kash/domain/models.py`.
+  - `TASK-P5-02`: Implemented `MockBankProvider` in `src/kash/services/bank/mock.py` simulating multi-institution token exchange (Chase, Wells Fargo, Citi, Fidelity), realistic account fixtures, sliding window queries, incremental sync, and simulated error codes (`error_auth`, `error_rate_limit`, `error_network`).
+  - `TASK-P5-03`: Implemented `SimpleFINProvider` in `src/kash/services/bank/simplefin.py` supporting base64 setup token decoding, POST claim exchange, rolling 24-hour rate limit guard (24 req/day limit), 90-day transaction query windows, account type heuristics, and Decimal monetary conversion.
+  - `TASK-P5-04`: Built `BankSyncService` in `src/kash/services/bank/sync.py` managing multi-account reconciliation, primary deduplication via external transaction ID, secondary deduplication via deterministic SHA-256 fuzzy fingerprinting (`account_id:date:amount:norm_desc`), pending-to-posted transitions, automatic rule categorization during import, and recurring bill candidate detection hook.
+  - `TASK-P5-05`: Built AES-256-GCM authenticated credential encryption service at rest in `src/kash/services/security.py` with 96-bit random nonces, 128-bit authentication tags, and tamper verification.
+  - `TASK-P5-06`: Created Bank Connections UI screen (`src/kash/web/templates/pages/connections.html`) with institution status badges, linked accounts sub-lists, instant sync triggers, and modal supporting SimpleFIN setup tokens and one-click Mock presets.
+  - `TASK-P5-07`: Verified with 93/93 passing tests (`tests/test_security.py`, `tests/test_bank_sync.py`, `tests/test_connections_ui.py`) and 100% compliant `ruff` checks and formatting.
 
 ---
 
@@ -90,21 +94,28 @@ This document tracks the chronological history of milestones, task completions, 
 |---|---|---|
 | `.gitignore` | Created | Ignores `securo/`, credentials, Python bytecode, `.env`, virtualenvs, SQLite/DB files. |
 | `.env.example` | Created | Template for environment variables (demo mode toggle, DB credentials, encryption keys). |
-| `docs/PROJECT_PLAN.md` | Created | Master roadmap covering Phase 0 to Phase 8 with stable task IDs and acceptance criteria. |
+| `docs/PROJECT_PLAN.md` | Updated | Master roadmap updated: Phases 0-5 marked completed, Phase 6 ready to start. |
 | `docs/FEATURES.md` | Created | Detailed functional requirements for all 13 core feature areas. |
 | `docs/ARCHITECTURE.md` | Created | Technical architecture, UI-first strategy, ReDoS safety, and SimpleFIN design. |
 | `docs/DATA_MODEL.md` | Created | Database schema, UUID keys, relations, and `NUMERIC(18, 4)` precision specs. |
 | `docs/DECISIONS.md` | Created | Architectural Decision Records ADR-001 through ADR-008. |
-| `docs/PROGRESS.md` | Created | Living progress log, baseline inspection audit, and change records. |
+| `docs/PROGRESS.md` | Updated | Living progress log tracking Phase 0-5 completion and Phase 6 readiness. |
 | `docs/TESTING.md` | Created | Testing strategy, coverage requirements, and benchmark datasets. |
+| `src/kash/domain/models.py` | Updated | Added `BankConnection`, `ExternalAccount`, `ExternalTransaction`, `BankSyncResult`. |
+| `src/kash/domain/protocols.py` | Updated | Added `BankProvider`, `BankConnectionRepository`, external queries to accounts/transactions. |
+| `src/kash/services/security.py` | Created | AES-256-GCM authenticated encryption and decryption for credentials at rest. |
+| `src/kash/services/bank/` | Created | Package with `MockBankProvider`, `SimpleFINProvider`, `BankSyncService`, exceptions. |
+| `src/kash/db/repositories/bank_connection_repo.py` | Created | SQL repository for `BankConnectionModel` persistence and lifecycle. |
+| `src/kash/web/templates/pages/connections.html` | Created | Dedicated bank connections management UI matching light design system. |
+| `src/kash/web/router.py` | Updated | Added `/connections`, `/connections/create`, `/connections/{id}/sync`, `/connections/{id}/delete`. |
+| `tests/test_security.py` | Created | Unit tests for AES-GCM encryption, decryption, tampering detection, and key derivation. |
+| `tests/test_bank_sync.py` | Created | Unit & integration tests for mock provider, SimpleFIN provider, deduplication, and sync. |
+| `tests/test_connections_ui.py` | Created | UI integration tests for bank connections management and routing. |
 
 ---
 
-## Next Steps Upon User Approval
-1. **Commit Phase 0 documentation baseline** to Git (`main` branch) with a clean commit message.
-2. **Begin Phase 1**:
-   - `TASK-P1-01`: Initialize `pyproject.toml` with FastAPI, Uvicorn, Jinja2, Pydantic v2, SQLAlchemy 2.0, and asyncpg.
-   - `TASK-P1-02`: Configure Tailwind CSS and DaisyUI styling assets with Lucide icons.
-   - `TASK-P1-03`: Create Pydantic v2 domain schemas.
-   - `TASK-P1-04`: Define abstract repository protocols.
-   - `TASK-P1-05`: Set up PostgreSQL Docker Compose environment.
+## Next Steps: Phase 6 Execution
+1. Implement heuristic bill clustering engine (merchant normalization, cadence detection, interval variance).
+2. Implement bill recurrence confidence scoring algorithm (cadence, count, amount variance).
+3. Implement candidate review workflow and auto-generation of upcoming occurrences.
+4. Verify with comprehensive bill recurrence benchmark tests.

@@ -13,6 +13,8 @@ from kash.config import get_settings
 from kash.domain.models import (
     Account,
     AccountType,
+    BankConnection,
+    BankConnectionStatus,
     Bill,
     BillFrequency,
     CandidateStatus,
@@ -27,7 +29,14 @@ from kash.domain.models import (
 )
 from kash.domain.protocols import DataProvider
 from kash.services import DEMO_USER_ID, DemoDataProvider
+from kash.services.bank import (
+    BankProviderError,
+    BankSyncService,
+    MockBankProvider,
+    SimpleFINProvider,
+)
 from kash.services.rules import preview_rule
+from kash.services.security import encrypt_credentials
 
 router = APIRouter()
 
@@ -1024,3 +1033,100 @@ async def settings(request: Request) -> HTMLResponse:
         name="pages/settings.html",
         context={"active_page": "settings"},
     )
+
+
+@router.get("/connections", response_class=HTMLResponse)
+async def connections_page(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> HTMLResponse:
+    """Bank connections management page."""
+    templates = get_templates(request)
+    conns = await provider.bank_connections.list_connections(DEMO_USER_ID)
+    accounts = await provider.accounts.list_accounts(DEMO_USER_ID)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/connections.html",
+        context={
+            "active_page": "connections",
+            "connections": conns,
+            "accounts": accounts,
+        },
+    )
+
+
+@router.post("/connections/create")
+async def create_connection(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    token: Annotated[str, Form()] = "",
+    provider_type: Annotated[str, Form()] = "auto",
+) -> RedirectResponse:
+    """Exchange setup token, store encrypted credentials, and trigger initial sync."""
+    token_clean = token.strip()
+    if not token_clean:
+        return RedirectResponse(url="/connections?error=Token+cannot+be+empty", status_code=303)
+
+    # Determine provider
+    is_mock = provider_type == "mock" or token_clean.lower().startswith("mock_")
+    provider_name = "mock" if is_mock else "simplefin"
+    bank_provider = MockBankProvider() if is_mock else SimpleFINProvider()
+
+    try:
+        institution_name, credentials = await bank_provider.exchange_token(token_clean)
+        encrypted_creds = encrypt_credentials(credentials)
+
+        connection = BankConnection(
+            id=uuid4(),
+            user_id=DEMO_USER_ID,
+            provider_name=provider_name,
+            institution_name=institution_name,
+            encrypted_credentials=encrypted_creds,
+            status=BankConnectionStatus.ACTIVE,
+        )
+
+        saved_conn = await provider.bank_connections.create_connection(connection)
+
+        # Trigger initial sync
+        sync_service = BankSyncService(provider)
+        sync_result = await sync_service.sync_connection(saved_conn.id, DEMO_USER_ID)
+
+        if sync_result.errors:
+            err_msg = "; ".join(sync_result.errors)
+            return RedirectResponse(url=f"/connections?error={err_msg}", status_code=303)
+
+        return RedirectResponse(url="/connections?synced=1", status_code=303)
+
+    except BankProviderError as e:
+        return RedirectResponse(url=f"/connections?error={str(e)}", status_code=303)
+    except Exception as e:
+        return RedirectResponse(
+            url=f"/connections?error=Connection+failed:+{str(e)}", status_code=303
+        )
+
+
+@router.post("/connections/{connection_id}/sync")
+async def sync_connection_endpoint(
+    connection_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> RedirectResponse:
+    """Manually trigger synchronization for a specific bank connection."""
+    sync_service = BankSyncService(provider)
+    result = await sync_service.sync_connection(connection_id, DEMO_USER_ID)
+
+    if result.errors:
+        err_msg = "; ".join(result.errors)
+        return RedirectResponse(url=f"/connections?error={err_msg}", status_code=303)
+
+    return RedirectResponse(url="/connections?synced=1", status_code=303)
+
+
+@router.post("/connections/{connection_id}/delete")
+async def delete_connection_endpoint(
+    connection_id: UUID,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+) -> RedirectResponse:
+    """Delete a bank connection and preserve transaction history."""
+    await provider.bank_connections.delete_connection(connection_id)
+    return RedirectResponse(url="/connections", status_code=303)

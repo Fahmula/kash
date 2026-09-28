@@ -64,6 +64,26 @@ class SqlTransactionRepository:
             row = result.scalar_one_or_none()
             return transaction_to_domain(row) if row else None
 
+    async def get_by_external_id(self, account_id: UUID, external_id: str) -> Transaction | None:
+        async with self._session_factory() as session:
+            stmt = select(TransactionModel).where(
+                TransactionModel.account_id == account_id,
+                TransactionModel.external_id == external_id,
+            )
+            result = await session.execute(stmt)
+            row = result.scalar_one_or_none()
+            return transaction_to_domain(row) if row else None
+
+    async def find_by_fingerprint(self, account_id: UUID, fingerprint: str) -> Transaction | None:
+        async with self._session_factory() as session:
+            stmt = select(TransactionModel).where(
+                TransactionModel.account_id == account_id,
+                TransactionModel.fingerprint == fingerprint,
+            )
+            result = await session.execute(stmt)
+            row = result.scalar_one_or_none()
+            return transaction_to_domain(row) if row else None
+
     async def create_transaction(self, tx: Transaction) -> Transaction:
         async with self._session_factory() as session:
             model = TransactionModel(

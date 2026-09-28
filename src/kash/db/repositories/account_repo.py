@@ -33,6 +33,16 @@ class SqlAccountRepository:
             row = result.scalar_one_or_none()
             return account_to_domain(row) if row else None
 
+    async def get_by_external_id(self, connection_id: UUID, external_id: str) -> Account | None:
+        async with self._session_factory() as session:
+            stmt = select(AccountModel).where(
+                AccountModel.connection_id == connection_id,
+                AccountModel.external_id == external_id,
+            )
+            result = await session.execute(stmt)
+            row = result.scalar_one_or_none()
+            return account_to_domain(row) if row else None
+
     async def create_account(self, account: Account) -> Account:
         async with self._session_factory() as session:
             model = AccountModel(

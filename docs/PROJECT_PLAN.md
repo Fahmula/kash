@@ -24,12 +24,13 @@ Kash is built as an independent, original codebase with its own architectural pr
 | **Phase 0** | Discovery, Reference Inspection, Architecture & Plan Approval | [x] Completed |
 | **Phase 1** | Repository Foundation, Design System, Data Contracts & Environment | [x] Completed |
 | **Phase 2** | Responsive UI Shell & Functional Screens with Centralized Demo Data | [x] Completed |
-| **Phase 3** | PostgreSQL Database, Migrations & Core Financial Logic | [ ] Ready to start |
-| **Phase 4** | Categories, Rules Engine, Budgets & Automatic Bill Detection Engine | [ ] Pending Phase 3 |
-| **Phase 5** | Bank Synchronization Abstraction (SimpleFIN & Mock Provider) | [ ] Pending Phase 4 |
-| **Phase 6** | Frontend Integration, Reports, General Recurring & Polishing | [ ] Pending Phase 5 |
-| **Phase 7** | Security Hardening, Automated E2E Testing, Backups & Docker Deployment | [ ] Pending Phase 6 |
-| **Phase 8** | Optional AI Insights & Future Enhancements | [ ] Backlog |
+| **Phase 3** | PostgreSQL Database, Migrations & Core Financial Logic | [x] Completed |
+| **Phase 4** | Categories, Rules Engine, Budgets & Matching Rules Parity | [x] Completed |
+| **Phase 5** | Bank Provider Abstraction & Synchronization Integration | [x] Completed |
+| **Phase 6** | Automatic Bill Detection, Recurrence Engine & Review Workflow | [ ] Ready to start |
+| **Phase 7** | Frontend Integration, Reports, Recurring Transactions & Polishing | [ ] Pending Phase 6 |
+| **Phase 8** | Security Hardening, Automated E2E Testing, Backups & Docker Deployment | [ ] Pending Phase 7 |
+| **Phase 9** | Optional AI Insights & Future Enhancements | [ ] Backlog |
 
 ---
 
@@ -146,97 +147,92 @@ Kash is built as an independent, original codebase with its own architectural pr
 ---
 
 ### Phase 3: PostgreSQL Database, Migrations & Core Financial Logic
-- [ ] `TASK-P3-01`: **SQLAlchemy 2.0 Async Models**
+- [x] `TASK-P3-01`: **SQLAlchemy 2.0 Async Models**
   - *Description*: Create declarative ORM models matching `DATA_MODEL.md` with explicit foreign keys, indexes, cascades, and `Numeric(18, 4)` types.
   - *Dependencies*: `TASK-P1-05`, `TASK-P1-03`.
   - *Acceptance Criteria*: Fully typed async models with Mapped annotations.
   - *Verification*: Unit tests verifying table creation and relation definitions.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P3-02`: **Alembic Database Migration Pipeline**
+  - *Status*: [x] Completed.
+- [x] `TASK-P3-02`: **Alembic Database Migration Pipeline**
   - *Description*: Configure Alembic for async migrations. Create initial migration revision for all tables and indices.
   - *Dependencies*: `TASK-P3-01`.
   - *Acceptance Criteria*: `alembic upgrade head` cleanly creates all tables in PostgreSQL. `alembic downgrade base` cleanly reverts.
   - *Verification*: Automated migration test running upgrade and downgrade against live PostgreSQL container.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P3-03`: **SQLAlchemy Database Repositories**
+  - *Status*: [x] Completed.
+- [x] `TASK-P3-03`: **SQLAlchemy Database Repositories**
   - *Description*: Implement `DatabaseDataProvider` satisfying the same repository protocols as `DemoDataProvider`.
   - *Dependencies*: `TASK-P3-02`.
   - *Acceptance Criteria*: Async CRUD operations with clean session management, pagination, and transactional safety.
   - *Verification*: Integration tests running against test database.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P3-04`: **Core Financial Ledger & Calculation Engine**
+  - *Status*: [x] Completed.
+- [x] `TASK-P3-04`: **Core Financial Ledger & Calculation Engine**
   - *Description*: Build domain service for financial arithmetic: running balances, net worth calculation, cash flow calculation (income vs expenses), transfer exclusion, and debt handling.
   - *Dependencies*: `TASK-P3-03`.
   - *Acceptance Criteria*: Strict prevention of double-counting credit card payments or inter-account transfers.
   - *Verification*: 100% unit test coverage on financial calculation edge cases (negative balances, multi-currency, fee deductions).
-  - *Status*: [ ] Not Started.
+  - *Status*: [x] Completed.
 
 ---
 
-### Phase 4: Categories, Rules Engine, Budgets & Automatic Bill Detection Engine
-- [ ] `TASK-P4-01`: **Category Taxonomy & Hierarchy Service**
+### Phase 4: Categories, Rules Engine, Budgets & Matching Rules Parity
+- [x] `TASK-P4-01`: **Category Taxonomy & Hierarchy Service**
   - *Description*: Implement two-tier category system (Category Groups & Categories), default initial seed data (Housing, Food, Utilities, Transport, etc.), icon/color assignment, and custom category management.
   - *Dependencies*: `TASK-P3-03`.
   - *Acceptance Criteria*: Seed script initializes default taxonomy; API/UI supports creating, updating, and hiding categories.
   - *Verification*: Unit and integration tests for category hierarchy.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P4-02`: **Transaction Rule Engine & Safe Regex Evaluator**
+  - *Status*: [x] Completed.
+- [x] `TASK-P4-02`: **Transaction Rule Engine & Safe Regex Evaluator**
   - *Description*: Build deterministic, pure-function rule engine supporting conditions (contains, equals, starts_with, regex, numeric comparisons) and actions (set_category, set_description, set_payee, append_notes, ignore). Implement safe regex compilation with timeout guards against ReDoS.
   - *Dependencies*: `TASK-P3-03`.
   - *Acceptance Criteria*: Safe evaluation of rules in priority order. Rule tester endpoint that previews matches on past transactions without mutating data.
   - *Verification*: Test suite testing complex conditions, nested AND/OR logic, and pathological regex patterns.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P4-03`: **Automatic Bill Detection Engine (Core Heuristics)**
-  - *Description*: Implement explainable clustering algorithm that scans transaction history to detect recurring bills:
-    1. Merchant / description normalization (strip dates, reference IDs, transaction numbers).
-    2. Grouping by normalized counterparty and account.
-    3. Interval analysis (weekly, bi-weekly, semi-monthly, monthly, quarterly, annual cadence).
-    4. Amount variance scoring (distinguishing fixed bills from variable utility bills).
-    5. Confidence calculation and candidate generation.
-  - *Dependencies*: `TASK-P3-03`.
-  - *Acceptance Criteria*: Algorithm correctly identifies repeating charges without machine learning; generates candidates with explanation ("Detected 3 monthly charges of ~$120.48 on the 8th").
-  - *Verification*: Benchmark test against synthetic 1,000+ transaction dataset with known recurring bills.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P4-04`: **Bill Review & Lifecycle Management System**
-  - *Description*: Build candidate review workflow: Review banner ("We detected 3 bills. Would you like to add them?"), Accept, Edit & Accept, Dismiss (never ask again), and Ignore. Support due dates, next due date calculation, linking occurrences to posted transactions, and missed payment detection.
+  - *Status*: [x] Completed.
+- [x] `TASK-P4-03`: **Categorization & Matching Rules Separation & UI Parity**
+  - *Description*: Implement separate tabs for Categorization Rules and Matching Rules matching reference design, criteria summary badges, and execution controls.
+  - *Dependencies*: `TASK-P4-02`.
+  - *Acceptance Criteria*: Full visual and functional separation with clean toggle states.
+  - *Verification*: Tests in `tests/test_rules_ui.py`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P4-04`: **Click-to-Edit Rule Workflows**
+  - *Description*: Interactive click-to-edit modal for existing categorization and matching rules, allowing modifying conditions, actions, priority, and links/suggests mode.
   - *Dependencies*: `TASK-P4-03`.
-  - *Acceptance Criteria*: Dismissed bills are recorded in exclusion table to prevent re-prompting; active bills track next due date and payment status.
-  - *Verification*: End-to-end tests for bill candidate lifecycle.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P4-05`: **Budgeting Engine & Rollover Calculations**
+  - *Acceptance Criteria*: Clicking any rule row opens pre-populated edit modal; updates persist accurately.
+  - *Verification*: Automated tests verifying rule updates in `tests/test_rules_ui.py`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P4-05`: **Budgeting Engine & Rollover Calculations**
   - *Description*: Implement monthly category budgeting logic: budget vs actual calculation, remaining amount, optional rollover from previous month, and overspending warnings.
   - *Dependencies*: `TASK-P3-04`, `TASK-P4-01`.
   - *Acceptance Criteria*: Budget calculations correctly factor in split transactions and exclude transfers.
   - *Verification*: Unit tests for month-to-month rollovers and multi-category aggregations.
-  - *Status*: [ ] Not Started.
+  - *Status*: [x] Completed.
 
 ---
 
 ### Phase 5: Bank Provider Abstraction & Synchronization Integration
-- [ ] `TASK-P5-01`: **Bank Provider Interface & Data Abstraction**
+- [x] `TASK-P5-01`: **Bank Provider Interface & Data Abstraction**
   - *Description*: Define abstract `BankProvider` protocol: `exchange_token()`, `fetch_accounts()`, `fetch_transactions(since, until)`. Create normalized data transfer objects.
   - *Dependencies*: `TASK-P3-03`.
   - *Acceptance Criteria*: Uniform interface allowing multiple bank sync implementations.
-  - *Verification*: Type compliance checking.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P5-02`: **Mock Bank Provider & Sync Test Harness**
+  - *Verification*: Type compliance checking and schemas in `src/kash/domain/protocols.py`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P5-02`: **Mock Bank Provider & Sync Test Harness**
   - *Description*: Build `MockBankProvider` that simulates bank synchronization with deterministic datasets, incremental sync (new charges appearing on subsequent syncs), and network error simulation.
   - *Dependencies*: `TASK-P5-01`.
   - *Acceptance Criteria*: Can simulate initial full sync and incremental daily sync without external network dependencies.
-  - *Verification*: Test suite validating provider behavior under normal and simulated failure conditions.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P5-03`: **SimpleFIN Bridge Provider Implementation**
+  - *Verification*: Test suite validating provider behavior under normal and simulated failure conditions in `tests/test_bank_sync.py`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P5-03`: **SimpleFIN Bridge Provider Implementation**
   - *Description*: Implement `SimpleFINProvider`: decode setup token, claim access URL, store encrypted credentials, fetch `/accounts?version=2`, handle rate limiting (24 req/day), map accounts and transactions, and handle 90-day query windows.
   - *Dependencies*: `TASK-P5-01`.
   - *Acceptance Criteria*: Production-grade SimpleFIN integration matching protocol specification; credentials encrypted with AES-GCM; zero plaintext secret exposure.
-  - *Verification*: Mocked HTTP test suite covering token claim, error codes (`gen.auth`, rate limit), and transaction parsing.
-  - *Status*: [ ] Not Started.
-- [ ] `TASK-P5-04`: **Sync Orchestration & Deduplication Service**
+  - *Verification*: Mocked HTTP test suite covering token claim, error codes, and transaction parsing in `tests/test_bank_sync.py`.
+  - *Status*: [x] Completed.
+- [x] `TASK-P5-04`: **Sync Orchestration & Deduplication Service**
   - *Description*: Implement `BankSyncService`: manages synchronization lifecycle, duplicate detection via external transaction IDs and date/amount/payee fuzzy fingerprinting, automatic rule application on newly imported transactions, and automatic bill detection trigger.
   - *Dependencies*: `TASK-P5-03`, `TASK-P4-02`, `TASK-P4-03`.
   - *Acceptance Criteria*: Repeated syncs produce zero duplicate transactions. Newly synced charges are automatically categorized by rules and evaluated for bill recurrence.
-  - *Verification*: End-to-end sync integration tests.
-  - *Status*: [ ] Not Started.
+  - *Verification*: End-to-end sync integration tests in `tests/test_bank_sync.py` and UI tests in `tests/test_connections_ui.py`.
+  - *Status*: [x] Completed.
 
 ---
 

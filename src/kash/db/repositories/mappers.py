@@ -4,6 +4,7 @@ from uuid import UUID
 
 from kash.db.models import (
     AccountModel,
+    BankConnectionModel,
     BillDetectionCandidateModel,
     BillModel,
     BillOccurrenceModel,
@@ -18,6 +19,8 @@ from kash.db.models import (
 from kash.domain.models import (
     Account,
     AccountType,
+    BankConnection,
+    BankConnectionStatus,
     Bill,
     BillDetectionCandidate,
     BillFrequency,
@@ -223,6 +226,21 @@ def goal_to_domain(m: GoalModel) -> Goal:
         icon=m.icon,
         color=m.color,
         notes=m.notes,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def bank_connection_to_domain(m: BankConnectionModel) -> BankConnection:
+    return BankConnection(
+        id=m.id,
+        user_id=m.user_id,
+        provider_name=m.provider_name,
+        institution_name=m.institution_name,
+        encrypted_credentials=m.encrypted_credentials,
+        status=BankConnectionStatus(m.status),
+        last_synced_at=m.last_synced_at,
+        last_error_message=m.last_error_message,
         created_at=m.created_at,
         updated_at=m.updated_at,
     )

@@ -1,0 +1,417 @@
+"""Unit and integration tests for Bank Providers and BankSyncService."""
+
+import base64
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from kash.db.models import UserModel
+from kash.db.repositories.provider import DatabaseDataProvider
+from kash.db.session import create_engine_and_factory, init_db
+from kash.domain.models import (
+    AccountType,
+    BankConnection,
+    BankConnectionStatus,
+    Category,
+    Rule,
+    RuleAction,
+    RuleCondition,
+)
+from kash.services.bank.exceptions import (
+    BankAuthenticationError,
+    BankInvalidTokenError,
+    BankNetworkError,
+    BankRateLimitError,
+)
+from kash.services.bank.mock import MockBankProvider
+from kash.services.bank.simplefin import (
+    SimpleFINProvider,
+    reset_rate_limit_tracker,
+)
+from kash.services.bank.sync import BankSyncService, generate_transaction_fingerprint
+from kash.services.security import encrypt_credentials
+
+# ==============================================================================
+# MockBankProvider Tests
+# ==============================================================================
+
+
+async def test_mock_provider_token_exchange():
+    """Test token exchange for mock institutions and invalid tokens."""
+    provider = MockBankProvider()
+
+    # Chase token
+    inst, creds = await provider.exchange_token("mock_token_chase")
+    assert inst == "Mock Chase Bank"
+    assert "mock_cred:" in creds
+
+    # Wells Fargo token
+    inst, creds = await provider.exchange_token("mock_token_wells")
+    assert inst == "Mock Wells Fargo"
+
+    # Invalid token raises BankInvalidTokenError
+    with pytest.raises(BankInvalidTokenError):
+        await provider.exchange_token("invalid_token_xyz")
+
+
+async def test_mock_provider_fetch_accounts():
+    """Verify that MockBankProvider returns normalized external accounts."""
+    provider = MockBankProvider()
+    accounts = await provider.fetch_accounts("mock_cred:chase")
+
+    assert len(accounts) == 3
+    checking = next(a for a in accounts if a.account_type == AccountType.CHECKING)
+    assert checking.external_id == "mock_acc_chk_01"
+    assert checking.current_balance == Decimal("5432.10")
+    assert checking.mask == "4122"
+
+    credit = next(a for a in accounts if a.account_type == AccountType.CREDIT_CARD)
+    assert credit.current_balance == Decimal("-450.75")
+
+
+async def test_mock_provider_fetch_transactions():
+    """Verify transaction fetching, filtering, and incremental sync simulation."""
+    provider = MockBankProvider()
+
+    # Normal fetch
+    txs = await provider.fetch_transactions("mock_cred:chase")
+    assert len(txs) == 10
+    assert all(isinstance(t.amount, Decimal) for t in txs)
+
+    # Date filter: since 5 days ago
+    since_date = datetime.now(UTC) - timedelta(days=5)
+    filtered = await provider.fetch_transactions("mock_cred:chase", since=since_date)
+    assert len(filtered) < len(txs)
+    assert all(t.posted_at >= since_date for t in filtered)
+
+    # Incremental sync simulation
+    incremental_txs = await provider.fetch_transactions("mock_cred:chase:incremental")
+    assert len(incremental_txs) == 11
+    assert any(t.external_id == "mock_tx_inc_001" for t in incremental_txs)
+
+
+async def test_mock_provider_error_simulations():
+    """Verify simulated provider errors."""
+    provider = MockBankProvider()
+
+    with pytest.raises(BankAuthenticationError):
+        await provider.fetch_accounts("mock_cred:error_auth")
+
+    with pytest.raises(BankRateLimitError):
+        await provider.fetch_accounts("mock_cred:error_rate_limit")
+
+    with pytest.raises(BankNetworkError):
+        await provider.fetch_transactions("mock_cred:error_network")
+
+
+# ==============================================================================
+# SimpleFINProvider Tests
+# ==============================================================================
+
+
+async def test_simplefin_token_exchange_success():
+    """Test successful token decode and POST claim."""
+    claim_url = "https://bridge.simplefin.org/simplefin/claim/ABC123XYZ"
+    setup_token = base64.b64encode(claim_url.encode("utf-8")).decode("ascii")
+
+    expected_access_url = "https://user:secret@bridge.simplefin.org/simplefin"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == claim_url
+        assert request.method == "POST"
+        return httpx.Response(200, text=expected_access_url)
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        provider = SimpleFINProvider(client=client)
+        institution, access_url = await provider.exchange_token(setup_token)
+
+        assert "SimpleFIN" in institution
+        assert access_url == expected_access_url
+
+
+async def test_simplefin_token_exchange_invalid():
+    """Test invalid setup token handling."""
+    provider = SimpleFINProvider()
+
+    # Invalid base64
+    with pytest.raises(BankInvalidTokenError, match="invalid base64"):
+        await provider.exchange_token("@@@not-base64@@@")
+
+    # Not a URL
+    not_url_token = base64.b64encode(b"just-plain-text").decode("ascii")
+    with pytest.raises(BankInvalidTokenError, match="valid claim URL"):
+        await provider.exchange_token(not_url_token)
+
+
+async def test_simplefin_fetch_accounts_and_transactions():
+    """Test parsing SimpleFIN v2 accounts and transactions payload."""
+    now_epoch = int(datetime.now(UTC).timestamp())
+
+    fake_simplefin_response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": "SF-ACC-01",
+                "name": "Freedom Visa Credit Card 9876",
+                "currency": "USD",
+                "balance": "-250.50",
+                "available-balance": "4749.50",
+                "balance-date": now_epoch,
+                "transactions": [
+                    {
+                        "id": "SF-TX-001",
+                        "posted": now_epoch - 3600,
+                        "amount": "-45.00",
+                        "description": "Trader Joe's Groceries",
+                        "pending": False,
+                    }
+                ],
+                "org": {"name": "Chase Bank"},
+            },
+            {
+                "id": "SF-ACC-02",
+                "name": "High Yield Savings 1234",
+                "currency": "USD",
+                "balance": "8000.00",
+                "balance-date": now_epoch,
+                "transactions": [],
+                "org": {"name": "Ally Bank"},
+            },
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fake_simplefin_response)
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        provider = SimpleFINProvider(client=client)
+        access_url = "https://user:pass@bridge.simplefin.org/simplefin"
+
+        # Fetch accounts
+        accounts = await provider.fetch_accounts(access_url)
+        assert len(accounts) == 2
+
+        cc = accounts[0]
+        assert cc.account_type == AccountType.CREDIT_CARD
+        assert cc.current_balance == Decimal("-250.50")
+        assert cc.available_balance == Decimal("4749.50")
+        assert cc.mask == "9876"
+        assert cc.institution_name == "Chase Bank"
+
+        sav = accounts[1]
+        assert sav.account_type == AccountType.SAVINGS
+        assert sav.current_balance == Decimal("8000.00")
+        assert sav.mask == "1234"
+
+        # Fetch transactions
+        txs = await provider.fetch_transactions(access_url)
+        assert len(txs) == 1
+        assert txs[0].external_id == "SF-TX-001"
+        assert txs[0].amount == Decimal("-45.00")
+        assert txs[0].description == "Trader Joe's Groceries"
+        assert txs[0].is_pending is False
+
+
+async def test_simplefin_rate_limit_guard():
+    """Verify that exceeding daily request limit raises BankRateLimitError."""
+    reset_rate_limit_tracker()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"accounts": []})
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        provider = SimpleFINProvider(client=client)
+        access_url = "https://user:pass@ratelimit-bridge.simplefin.org/simplefin"
+
+        # Perform 24 requests (max limit)
+        for _ in range(24):
+            await provider.fetch_accounts(access_url)
+
+        # 25th request should be blocked before making HTTP request
+        with pytest.raises(BankRateLimitError, match="rate limit reached"):
+            await provider.fetch_accounts(access_url)
+
+    reset_rate_limit_tracker()
+
+
+async def test_simplefin_http_errors():
+    """Verify handling of HTTP 401, 429, and provider errors."""
+    # 401 Unauthorized
+    transport_401 = httpx.MockTransport(lambda req: httpx.Response(401, text="Auth failed"))
+    async with httpx.AsyncClient(transport=transport_401) as client:
+        provider = SimpleFINProvider(client=client)
+        with pytest.raises(BankAuthenticationError):
+            await provider.fetch_accounts("https://u:p@bridge401.simplefin.org/simplefin")
+
+    # 429 Rate Limit
+    transport_429 = httpx.MockTransport(lambda req: httpx.Response(429, text="Too many requests"))
+    async with httpx.AsyncClient(transport=transport_429) as client:
+        provider = SimpleFINProvider(client=client)
+        with pytest.raises(BankRateLimitError):
+            await provider.fetch_accounts("https://u:p@bridge429.simplefin.org/simplefin")
+
+
+# ==============================================================================
+# BankSyncService & Deduplication Integration Tests
+# ==============================================================================
+
+
+@pytest.fixture
+async def db_provider():
+    """Set up in-memory SQLite DatabaseDataProvider with a test user."""
+    engine, session_factory = create_engine_and_factory("sqlite+aiosqlite:///:memory:")
+    await init_db(engine)
+
+    user_id = uuid4()
+    async with session_factory() as session:
+        user = UserModel(id=user_id, email="sync_tester@example.com", hashed_password="pw")
+        session.add(user)
+        await session.commit()
+
+    provider = DatabaseDataProvider(session_factory=session_factory)
+    yield provider, user_id
+    await engine.dispose()
+
+
+async def test_bank_sync_service_initial_and_duplicate(db_provider):
+    """Test initial sync, account creation, transaction import, and deduplication."""
+    provider, user_id = db_provider
+
+    # Seed a category and an auto-categorization rule
+    cat = Category(
+        user_id=user_id,
+        name="Streaming Services",
+        icon="tv",
+        color="#8B5CF6",
+    )
+    saved_cat = await provider.categories.create_category(cat)
+
+    rule = Rule(
+        user_id=user_id,
+        name="Netflix Categorization",
+        priority=1,
+        conditions=[RuleCondition(field="description", op="contains", value="netflix")],
+        actions=[RuleAction(op="set_category", value=str(saved_cat.id))],
+    )
+    await provider.rules.create_rule(rule)
+
+    # Create BankConnection with encrypted mock credentials
+    enc_creds = encrypt_credentials("mock_cred:chase")
+    conn = BankConnection(
+        user_id=user_id,
+        provider_name="mock",
+        institution_name="Mock Chase Bank",
+        encrypted_credentials=enc_creds,
+        status=BankConnectionStatus.ACTIVE,
+    )
+    saved_conn = await provider.bank_connections.create_connection(conn)
+
+    sync_service = BankSyncService(data_provider=provider)
+
+    # 1. First Synchronization
+    result1 = await sync_service.sync_connection(saved_conn.id, user_id)
+    assert len(result1.errors) == 0
+    assert result1.synced_accounts_count == 3
+    assert result1.new_transactions_count == 10
+    assert result1.duplicate_transactions_count == 0
+    assert result1.applied_rules_count >= 1
+
+    # Verify accounts were created
+    accounts = await provider.accounts.list_accounts(user_id)
+    assert len(accounts) == 3
+
+    # Verify transactions were created and Netflix was auto-categorized
+    txs = await provider.transactions.list_transactions(user_id, limit=50)
+    assert len(txs) == 10
+    netflix_tx = next(t for t in txs if "netflix" in t.original_description.lower())
+    assert netflix_tx.category_id == saved_cat.id
+
+    # 2. Second Synchronization (Immediate re-sync -> sliding window deduplication)
+    result2 = await sync_service.sync_connection(saved_conn.id, user_id)
+    assert len(result2.errors) == 0
+    assert result2.new_transactions_count == 0
+    assert result2.duplicate_transactions_count == 2
+
+    # 3. Full window re-sync -> all 10 deduplicated
+    result3 = await sync_service.sync_connection(saved_conn.id, user_id, force_window_days=90)
+    assert len(result3.errors) == 0
+    assert result3.new_transactions_count == 0
+    assert result3.duplicate_transactions_count == 10
+
+    # Total transactions count remains 10
+    txs_after = await provider.transactions.list_transactions(user_id, limit=50)
+    assert len(txs_after) == 10
+
+
+async def test_bank_sync_service_incremental_sync(db_provider):
+    """Test incremental sync importing only newly posted transactions."""
+    provider, user_id = db_provider
+
+    enc_creds = encrypt_credentials("mock_cred:chase")
+    conn = BankConnection(
+        user_id=user_id,
+        provider_name="mock",
+        institution_name="Mock Chase Bank",
+        encrypted_credentials=enc_creds,
+        status=BankConnectionStatus.ACTIVE,
+    )
+    saved_conn = await provider.bank_connections.create_connection(conn)
+
+    sync_service = BankSyncService(data_provider=provider)
+    await sync_service.sync_connection(saved_conn.id, user_id)
+
+    # Switch connection to simulate incremental charges
+    saved_conn.encrypted_credentials = encrypt_credentials("mock_cred:chase:incremental")
+    await provider.bank_connections.update_connection(saved_conn)
+
+    result_inc = await sync_service.sync_connection(saved_conn.id, user_id)
+    assert result_inc.new_transactions_count == 1
+    assert result_inc.duplicate_transactions_count == 10
+
+    txs = await provider.transactions.list_transactions(user_id, limit=50)
+    assert len(txs) == 11
+    assert any(t.external_id == "mock_tx_inc_001" for t in txs)
+
+
+async def test_bank_sync_service_auth_error_status(db_provider):
+    """Verify that authentication failure transitions connection to reauth_required."""
+    provider, user_id = db_provider
+
+    enc_creds = encrypt_credentials("mock_cred:error_auth")
+    conn = BankConnection(
+        user_id=user_id,
+        provider_name="mock",
+        institution_name="Mock Auth Error Bank",
+        encrypted_credentials=enc_creds,
+        status=BankConnectionStatus.ACTIVE,
+    )
+    saved_conn = await provider.bank_connections.create_connection(conn)
+
+    sync_service = BankSyncService(data_provider=provider)
+    result = await sync_service.sync_connection(saved_conn.id, user_id)
+
+    assert len(result.errors) > 0
+    updated_conn = await provider.bank_connections.get_connection(saved_conn.id)
+    assert updated_conn.status == BankConnectionStatus.REAUTH_REQUIRED
+    assert "authentication failed" in updated_conn.last_error_message.lower()
+
+
+def test_transaction_fingerprint_generation():
+    """Verify fuzzy transaction fingerprint determinism and variation."""
+    acc_id = uuid4()
+    d = date(2025, 4, 15)
+    amt = Decimal("-42.50")
+
+    fp1 = generate_transaction_fingerprint(acc_id, d, amt, "WHOLE FOODS #1024")
+    fp2 = generate_transaction_fingerprint(acc_id, d, amt, "whole foods #1024")
+    assert fp1 == fp2  # Case-insensitive
+
+    # Different amount produces different fingerprint
+    fp3 = generate_transaction_fingerprint(acc_id, d, Decimal("-42.51"), "WHOLE FOODS #1024")
+    assert fp1 != fp3

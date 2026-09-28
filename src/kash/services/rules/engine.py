@@ -315,3 +315,45 @@ def apply_rules_to_transaction(
                 hidden_category_ids=hidden_category_ids,
                 overwrite_existing_category=overwrite_existing_category,
             )
+
+
+class RuleEngine:
+    """Convenience facade for evaluating and applying rules to transactions."""
+
+    @staticmethod
+    def evaluate_and_apply(
+        tx: Transaction,
+        rules: Sequence[Rule],
+        *,
+        hidden_category_ids: Collection[UUID] | None = None,
+        overwrite_existing_category: bool = False,
+    ) -> tuple[Transaction, list[Rule]]:
+        """Apply active rules to a transaction and return (transaction, applied_rules)."""
+        active_rules = sorted(
+            (r for r in rules if r.is_active),
+            key=lambda r: (r.priority, r.id),
+        )
+        applied: list[Rule] = []
+
+        for rule in active_rules:
+            conditions = [c if isinstance(c, dict) else c.model_dump() for c in rule.conditions]
+            matches = evaluate_conditions(rule.conditions_op, conditions, tx)
+            has_orig = bool(
+                tx.original_description and tx.original_description != tx.clean_description
+            )
+            if not matches and has_orig:
+                saved_clean = tx.clean_description
+                tx.clean_description = tx.original_description
+                matches = evaluate_conditions(rule.conditions_op, conditions, tx)
+                tx.clean_description = saved_clean
+
+            if matches:
+                applied.append(rule)
+
+        apply_rules_to_transaction(
+            rules,
+            tx,
+            hidden_category_ids=hidden_category_ids,
+            overwrite_existing_category=overwrite_existing_category,
+        )
+        return tx, applied

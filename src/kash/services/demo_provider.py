@@ -4,13 +4,15 @@ Provides mathematically consistent, realistic financial data for all screens,
 implementing all repository protocols defined in `src/kash/domain/protocols.py`.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from kash.domain.models import (
     Account,
     AccountType,
+    BankConnection,
+    BankConnectionStatus,
     Bill,
     BillDetectionCandidate,
     BillFrequency,
@@ -47,6 +49,12 @@ class DemoAccountRepository:
 
     async def get_account(self, account_id: UUID) -> Account | None:
         return self._accounts.get(account_id)
+
+    async def get_by_external_id(self, connection_id: UUID, external_id: str) -> Account | None:
+        for acc in self._accounts.values():
+            if acc.connection_id == connection_id and acc.external_id == external_id:
+                return acc
+        return None
 
     async def create_account(self, account: Account) -> Account:
         self._accounts[account.id] = account
@@ -107,6 +115,18 @@ class DemoTransactionRepository:
 
     async def get_transaction(self, tx_id: UUID) -> Transaction | None:
         return self._transactions.get(tx_id)
+
+    async def get_by_external_id(self, account_id: UUID, external_id: str) -> Transaction | None:
+        for tx in self._transactions.values():
+            if tx.account_id == account_id and tx.external_id == external_id:
+                return tx
+        return None
+
+    async def find_by_fingerprint(self, account_id: UUID, fingerprint: str) -> Transaction | None:
+        for tx in self._transactions.values():
+            if tx.account_id == account_id and tx.fingerprint == fingerprint:
+                return tx
+        return None
 
     async def create_transaction(self, tx: Transaction) -> Transaction:
         self._transactions[tx.id] = tx
@@ -376,6 +396,30 @@ class DemoDashboardRepository:
 
     async def get_summary(self, user_id: UUID) -> DashboardSummary:
         return self._summary
+
+
+class DemoBankConnectionRepository:
+    """In-memory bank connection repository for demo provider."""
+
+    def __init__(self, connections: list[BankConnection]) -> None:
+        self._connections = {c.id: c for c in connections}
+
+    async def list_connections(self, user_id: UUID) -> list[BankConnection]:
+        return [c for c in self._connections.values() if c.user_id == user_id]
+
+    async def get_connection(self, connection_id: UUID) -> BankConnection | None:
+        return self._connections.get(connection_id)
+
+    async def create_connection(self, connection: BankConnection) -> BankConnection:
+        self._connections[connection.id] = connection
+        return connection
+
+    async def update_connection(self, connection: BankConnection) -> BankConnection:
+        self._connections[connection.id] = connection
+        return connection
+
+    async def delete_connection(self, connection_id: UUID) -> bool:
+        return self._connections.pop(connection_id, None) is not None
 
 
 class DemoDataProvider:
@@ -1308,6 +1352,25 @@ class DemoDataProvider:
             ),
         ]
 
+        # 9. Bank Connection for demo user
+        demo_connections = [
+            BankConnection(
+                id=UUID("00000000-0000-0000-0000-000000000099"),
+                user_id=user_id,
+                provider_name="mock",
+                institution_name="Chase Bank (Demo Link)",
+                encrypted_credentials="mock_credentials_demo",
+                status=BankConnectionStatus.ACTIVE,
+                last_synced_at=datetime.now(UTC) - timedelta(hours=4),
+                last_error_message=None,
+            )
+        ]
+
+        # Link first checking account to the demo bank connection
+        if all_accounts:
+            all_accounts[0].connection_id = demo_connections[0].id
+            all_accounts[0].external_id = "mock_acc_chk_01"
+
         # Instantiate repositories
         self.accounts = DemoAccountRepository(all_accounts)
         self.transactions = DemoTransactionRepository(all_tx)
@@ -1317,3 +1380,4 @@ class DemoDataProvider:
         self.budgets = DemoBudgetRepository(budgets, budget_progress)
         self.goals = DemoGoalRepository(demo_goals)
         self.dashboard = DemoDashboardRepository(dashboard_summary)
+        self.bank_connections = DemoBankConnectionRepository(demo_connections)

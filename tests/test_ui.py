@@ -1,11 +1,18 @@
-"""Integration tests for responsive web routes and UI rendering."""
-
+import pytest
 from fastapi.testclient import TestClient
 
 from kash.main import app
 from kash.services import DEMO_USER_ID
+from kash.web.router import get_data_provider
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_provider():
+    get_data_provider.cache_clear()
+    yield
+    get_data_provider.cache_clear()
 
 
 def test_dashboard_screen() -> None:

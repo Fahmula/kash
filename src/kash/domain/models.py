@@ -53,6 +53,62 @@ class Account(BaseDomainModel):
     updated_at: datetime = Field(default_factory=_utc_now)
 
 
+# --- Bank Connections & Synchronization ---
+
+
+class BankConnectionStatus(StrEnum):
+    ACTIVE = "active"
+    REAUTH_REQUIRED = "reauth_required"
+    ERROR = "error"
+    PAUSED = "paused"
+
+
+class BankConnection(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    provider_name: str  # 'mock', 'simplefin'
+    institution_name: str
+    encrypted_credentials: str
+    status: BankConnectionStatus = BankConnectionStatus.ACTIVE
+    last_synced_at: datetime | None = None
+    last_error_message: str | None = None
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
+
+
+class ExternalAccount(BaseDomainModel):
+    external_id: str
+    name: str
+    account_type: AccountType = AccountType.CHECKING
+    currency: str = "USD"
+    current_balance: Decimal = Field(default=Decimal("0.0000"))
+    available_balance: Decimal | None = None
+    mask: str | None = None
+    institution_name: str | None = None
+
+
+class ExternalTransaction(BaseDomainModel):
+    external_id: str
+    account_external_id: str
+    posted_at: datetime
+    transacted_at: datetime | None = None
+    amount: Decimal  # Negative for debits/expenses, positive for credits/income
+    description: str
+    payee: str | None = None
+    memo: str | None = None
+    is_pending: bool = False
+
+
+class BankSyncResult(BaseDomainModel):
+    connection_id: UUID
+    synced_accounts_count: int = 0
+    new_transactions_count: int = 0
+    updated_transactions_count: int = 0
+    duplicate_transactions_count: int = 0
+    applied_rules_count: int = 0
+    errors: list[str] = Field(default_factory=list)
+
+
 # --- Categories ---
 
 

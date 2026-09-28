@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block title %}Bank Connections - Kash{% endblock %}
+{% block header_title %}Bank Connections{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl mx-auto pb-8">
+
+  <!-- Header & Connect Button -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2">
+        <a href="/more" class="text-slate-400 hover:text-slate-600 md:hidden">
+          {{ icon("arrow_left", "w-5 h-5") }}
+        </a>
+        <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Bank Connections</h2>
+      </div>
+      <p class="text-sm text-slate-500 mt-0.5">Secure automated account synchronization via SimpleFIN Bridge or Mock Provider</p>
+    </div>
+
+    <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border-none shadow-sm gap-2">
+      {{ icon("plus", "w-4 h-4") }}
+      <span>Connect Institution</span>
+    </button>
+  </div>
+
+  <!-- Sync Status Banner if synced -->
+  {% if request.query_params.get('synced') %}
+  <div class="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold">
+        ✓
+      </div>
+      <div>
+        <div class="text-sm font-bold text-emerald-900">Synchronization Complete</div>
+        <div class="text-xs text-emerald-700">Accounts and transactions successfully reconciled and categorized.</div>
+      </div>
+    </div>
+    <a href="/connections" class="text-xs font-semibold text-emerald-600 hover:underline">Dismiss</a>
+  </div>
+  {% endif %}
+
+  {% if request.query_params.get('error') %}
+  <div class="bg-rose-50 border border-rose-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-bold">
+        !
+      </div>
+      <div>
+        <div class="text-sm font-bold text-rose-900">Connection Error</div>
+        <div class="text-xs text-rose-700">{{ request.query_params.get('error') }}</div>
+      </div>
+    </div>
+    <a href="/connections" class="text-xs font-semibold text-rose-600 hover:underline">Dismiss</a>
+  </div>
+  {% endif %}
+
+  <!-- Connected Institutions List -->
+  <div class="space-y-4">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Linked Financial Institutions</h3>
+      <span class="text-xs font-semibold text-slate-400">{{ connections | length }} Connected</span>
+    </div>
+
+    {% if not connections %}
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-8 text-center space-y-4">
+      <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto shadow-inner">
+        {{ icon("bank", "w-7 h-7") }}
+      </div>
+      <div>
+        <h4 class="font-bold text-slate-900 text-base">No Bank Connections Yet</h4>
+        <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+          Link your financial institutions via SimpleFIN Bridge or try our Mock Provider to simulate automated daily synchronization.
+        </p>
+      </div>
+      <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border-none">
+        Connect Your First Bank
+      </button>
+    </div>
+    {% else %}
+    <div class="space-y-3">
+      {% for conn in connections %}
+      <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-5 hover:shadow-md transition-all">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          
+          <!-- Bank Info -->
+          <div class="flex items-start sm:items-center gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 shadow-inner">
+              {{ icon("bank", "w-5 h-5") }}
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-extrabold text-slate-900 text-base">{{ conn.institution_name }}</span>
+                {% if conn.provider_name == 'simplefin' %}
+                <span class="badge badge-sm bg-purple-50 text-purple-700 border border-purple-200/60 font-semibold text-[10px]">
+                  SimpleFIN Bridge
+                </span>
+                {% else %}
+                <span class="badge badge-sm bg-blue-50 text-blue-700 border border-blue-200/60 font-semibold text-[10px]">
+                  Mock Provider
+                </span>
+                {% endif %}
+
+                {% if conn.status == 'active' %}
+                <span class="badge badge-sm bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-medium text-[10px]">
+                  Active
+                </span>
+                {% elif conn.status == 'reauth_required' %}
+                <span class="badge badge-sm bg-amber-50 text-amber-700 border border-amber-200/60 font-medium text-[10px]">
+                  Re-auth Required
+                </span>
+                {% else %}
+                <span class="badge badge-sm bg-rose-50 text-rose-700 border border-rose-200/60 font-medium text-[10px]">
+                  Error
+                </span>
+                {% endif %}
+              </div>
+
+              <div class="flex items-center gap-3 text-xs text-slate-400 mt-1">
+                <span>Last Synced: {{ conn.last_synced_at.strftime('%b %d, %Y %I:%M %p') if conn.last_synced_at else 'Never' }}</span>
+                {% if conn.last_error_message %}
+                <span class="text-rose-500 font-medium truncate max-w-xs" title="{{ conn.last_error_message }}">
+                  {{ conn.last_error_message }}
+                </span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="flex items-center gap-2 self-end sm:self-center">
+            <form action="/connections/{{ conn.id }}/sync" method="POST" class="inline">
+              <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl gap-1.5 shadow-sm">
+                {{ icon("repeat", "w-3.5 h-3.5 text-slate-500") }}
+                <span>Sync Now</span>
+              </button>
+            </form>
+
+            <form action="/connections/{{ conn.id }}/delete" method="POST" onsubmit="return confirm('Are you sure you want to remove this connection? Existing transactions will be preserved.');" class="inline">
+              <button type="submit" class="btn btn-sm btn-ghost hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl p-2" title="Remove connection">
+                {{ icon("trash", "w-4 h-4") }}
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+        <!-- Linked Accounts Sub-List -->
+        {% set linked_accounts = [] %}
+        {% for acc in accounts %}
+          {% if acc.connection_id == conn.id %}
+            {% set _ = linked_accounts.append(acc) %}
+          {% endif %}
+        {% endfor %}
+
+        {% if linked_accounts %}
+        <div class="mt-4 pt-3 border-t border-slate-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Linked Accounts ({{ linked_accounts | length }})</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+            {% for acc in linked_accounts %}
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+              <div>
+                <span class="font-semibold text-slate-800">{{ acc.name }}</span>
+                {% if acc.mask %}
+                <span class="text-slate-400 ml-1">•••• {{ acc.mask }}</span>
+                {% endif %}
+              </div>
+              <span class="font-mono font-bold {{ 'text-rose-600' if acc.current_balance < 0 else 'text-slate-700' }}">
+                ${{ "{:,.2f}".format(acc.current_balance) }}
+              </span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Security & Architecture Information Card -->
+  <div class="kash-card bg-slate-50/60 border border-slate-200/80 rounded-2xl p-5 space-y-3">
+    <div class="flex items-center gap-2.5 text-slate-800 font-bold text-sm">
+      <div class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+        {{ icon("shield", "w-3.5 h-3.5") }}
+      </div>
+      <span>Bank-Grade Encryption & Privacy Architecture</span>
+    </div>
+    <p class="text-xs text-slate-500 leading-relaxed">
+      All bank access tokens and credentials are encrypted at rest using authenticated <strong>AES-256-GCM</strong>. Your financial credentials never leave your self-hosted server. SimpleFIN Bridge queries are strictly rate-limited to 24 requests/day to prevent API throttling.
+    </p>
+  </div>
+
+</div>
+
+<!-- Modal: Connect Institution -->
+<dialog id="add-connection-modal" class="modal">
+  <div class="modal-box bg-white rounded-3xl max-w-lg p-6 shadow-2xl border border-slate-100">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+          {{ icon("bank", "w-5 h-5") }}
+        </div>
+        <h3 class="font-extrabold text-slate-900 text-lg">Connect Financial Institution</h3>
+      </div>
+      <form method="dialog">
+        <button class="btn btn-sm btn-circle btn-ghost text-slate-400 hover:text-slate-700">✕</button>
+      </form>
+    </div>
+
+    <!-- Connection Type Tabs -->
+    <div role="tablist" class="tabs tabs-boxed bg-slate-100 p-1 rounded-2xl mb-4 text-xs font-semibold">
+      <a role="tab" class="tab tab-active rounded-xl text-slate-800" onclick="switchConnTab('simplefin', this)">SimpleFIN Bridge</a>
+      <a role="tab" class="tab rounded-xl text-slate-500" onclick="switchConnTab('mock', this)">Mock Provider (Testing)</a>
+    </div>
+
+    <!-- Tab 1: SimpleFIN Bridge -->
+    <div id="tab-simplefin" class="space-y-4">
+      <form action="/connections/create" method="POST" class="space-y-4">
+        <input type="hidden" name="provider_type" value="simplefin">
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            SimpleFIN Setup Token
+          </label>
+          <textarea 
+            name="token" 
+            rows="3" 
+            required 
+            placeholder="Paste your base64-encoded SimpleFIN Setup Token..."
+            class="textarea textarea-bordered w-full rounded-2xl text-xs font-mono bg-slate-50 border-slate-200 focus:bg-white focus:border-emerald-500"
+          ></textarea>
+          <p class="text-[11px] text-slate-400 mt-1.5">
+            Obtain a Setup Token from your <a href="https://bridge.simplefin.org" target="_blank" class="text-emerald-600 underline font-medium">SimpleFIN Bridge</a> account. Kash will claim the Access URL and store it with AES-256-GCM encryption.
+          </p>
+        </div>
+
+        <div class="modal-action mt-6">
+          <form method="dialog">
+            <button type="button" onclick="document.getElementById('add-connection-modal').close()" class="btn btn-sm btn-ghost rounded-xl text-slate-600">Cancel</button>
+          </form>
+          <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold px-5">
+            Claim & Connect
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tab 2: Mock Provider -->
+    <div id="tab-mock" class="space-y-4 hidden">
+      <div class="text-xs text-slate-500">
+        Simulate instant bank synchronization without external network dependencies. Choose a mock institution:
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_chase">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">C</span>
+            <span>Mock Chase Bank</span>
+          </button>
+        </form>
+
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_wells">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center font-bold">W</span>
+            <span>Mock Wells Fargo</span>
+          </button>
+        </form>
+
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_citi">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold">Ci</span>
+            <span>Mock Citibank</span>
+          </button>
+        </form>
+
+        <form action="/connections/create" method="POST" class="w-full">
+          <input type="hidden" name="provider_type" value="mock">
+          <input type="hidden" name="token" value="mock_token_fidelity">
+          <button type="submit" class="btn btn-sm btn-outline border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-800 rounded-xl w-full justify-start gap-2.5 h-auto py-2.5 text-xs font-bold">
+            <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">F</span>
+            <span>Mock Fidelity</span>
+          </button>
+        </form>
+      </div>
+
+      <div class="modal-action mt-4">
+        <button type="button" onclick="document.getElementById('add-connection-modal').close()" class="btn btn-sm btn-ghost rounded-xl text-slate-600">Close</button>
+      </div>
+    </div>
+
+  </div>
+</dialog>
+
+<script>
+function switchConnTab(tabId, el) {
+  document.querySelectorAll('[role="tab"]').forEach(t => {
+    t.classList.remove('tab-active', 'text-slate-800');
+    t.classList.add('text-slate-500');
+  });
+  el.classList.add('tab-active', 'text-slate-800');
+  el.classList.remove('text-slate-500');
+
+  document.getElementById('tab-simplefin').classList.add('hidden');
+  document.getElementById('tab-mock').classList.add('hidden');
+
+  if (tabId === 'simplefin') {
+    document.getElementById('tab-simplefin').classList.remove('hidden');
+  } else {
+    document.getElementById('tab-mock').classList.remove('hidden');
+  }
+}
+</script>
+{% endblock %}

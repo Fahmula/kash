@@ -4,13 +4,14 @@ Decouples UI routing and business logic from specific persistence engines
 (In-memory Demo Provider vs PostgreSQL Database Provider).
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 from kash.domain.models import (
     Account,
+    BankConnection,
     Bill,
     BillDetectionCandidate,
     BillOccurrence,
@@ -21,6 +22,8 @@ from kash.domain.models import (
     CategoryBudgetProgress,
     CategoryGroup,
     DashboardSummary,
+    ExternalAccount,
+    ExternalTransaction,
     Goal,
     Rule,
     Transaction,
@@ -32,6 +35,7 @@ class AccountRepository(Protocol):
 
     async def list_accounts(self, user_id: UUID) -> list[Account]: ...
     async def get_account(self, account_id: UUID) -> Account | None: ...
+    async def get_by_external_id(self, connection_id: UUID, external_id: str) -> Account | None: ...
     async def create_account(self, account: Account) -> Account: ...
     async def update_account(self, account: Account) -> Account: ...
     async def delete_account(self, account_id: UUID) -> bool: ...
@@ -52,6 +56,12 @@ class TransactionRepository(Protocol):
         offset: int = 0,
     ) -> list[Transaction]: ...
     async def get_transaction(self, tx_id: UUID) -> Transaction | None: ...
+    async def get_by_external_id(
+        self, account_id: UUID, external_id: str
+    ) -> Transaction | None: ...
+    async def find_by_fingerprint(
+        self, account_id: UUID, fingerprint: str
+    ) -> Transaction | None: ...
     async def create_transaction(self, tx: Transaction) -> Transaction: ...
     async def update_transaction(self, tx: Transaction) -> Transaction: ...
     async def delete_transaction(self, tx_id: UUID) -> bool: ...
@@ -137,6 +147,44 @@ class DashboardRepository(Protocol):
     async def get_summary(self, user_id: UUID) -> DashboardSummary: ...
 
 
+class BankConnectionRepository(Protocol):
+    """Protocol for external bank connection persistence and lifecycle."""
+
+    async def list_connections(self, user_id: UUID) -> list[BankConnection]: ...
+    async def get_connection(self, connection_id: UUID) -> BankConnection | None: ...
+    async def create_connection(self, connection: BankConnection) -> BankConnection: ...
+    async def update_connection(self, connection: BankConnection) -> BankConnection: ...
+    async def delete_connection(self, connection_id: UUID) -> bool: ...
+
+
+class BankProvider(Protocol):
+    """Protocol for external bank synchronization providers (SimpleFIN, Mock)."""
+
+    @property
+    def provider_name(self) -> str: ...
+
+    async def exchange_token(self, setup_token: str) -> tuple[str, str]:
+        """Exchange setup token for (institution_name, access_credentials)."""
+        ...
+
+    async def fetch_accounts(self, credentials: str) -> list[ExternalAccount]:
+        """Fetch normalized accounts from provider."""
+        ...
+
+    async def fetch_transactions(
+        self,
+        credentials: str,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[ExternalTransaction]:
+        """Fetch normalized transactions from provider within query window."""
+        ...
+
+    async def test_connection(self, credentials: str) -> bool:
+        """Validate credentials without modifying state."""
+        ...
+
+
 class DataProvider(Protocol):
     """Central unified data provider interface.
 
@@ -166,3 +214,6 @@ class DataProvider(Protocol):
 
     @property
     def dashboard(self) -> DashboardRepository: ...
+
+    @property
+    def bank_connections(self) -> BankConnectionRepository: ...

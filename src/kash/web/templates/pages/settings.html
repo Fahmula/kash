@@ -54,18 +54,23 @@
           To link real banks, obtain a Setup Token from your SimpleFIN Bridge account (rate limited to 24 requests/day). All credentials are AES-GCM encrypted.
         </p>
 
-        <div class="flex flex-col sm:flex-row gap-2">
+        <form action="/connections/create" method="POST" class="flex flex-col sm:flex-row gap-2">
+          <input type="hidden" name="provider_type" value="simplefin">
           <input 
-            type="password" 
+            type="text" 
+            name="token"
             placeholder="Paste SimpleFIN Setup Token (base64 URL)..." 
             class="input input-sm input-bordered flex-1 rounded-xl text-sm" 
-            disabled
+            required
           />
-          <button class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl" disabled>
+          <button type="submit" class="btn btn-sm btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">
             Connect SimpleFIN
           </button>
+        </form>
+        <div class="flex items-center justify-between text-[11px] text-base-content/60 pt-1">
+          <span>Manage all linked institutions, credentials, and manual sync schedules.</span>
+          <a href="/connections" class="text-emerald-600 font-semibold hover:underline">View All Connections →</a>
         </div>
-        <span class="text-[11px] text-base-content/50">Provider is currently operating in local Demo mode. Phase 5 will enable live sync.</span>
       </div>
     </div>
 
