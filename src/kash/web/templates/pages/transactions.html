@@ -22,7 +22,14 @@
 
   <!-- Search & Filter Controls -->
   <div class="kash-card p-4 bg-base-100 border border-base-300 shadow-sm rounded-2xl">
-    <form class="grid grid-cols-1 md:grid-cols-4 gap-3" hx-get="/transactions" hx-target="#tx-table-container" hx-push-url="true">
+    <form 
+      class="grid grid-cols-1 md:grid-cols-4 gap-3" 
+      hx-get="/transactions" 
+      hx-target="#tx-table-container" 
+      hx-swap="outerHTML"
+      hx-trigger="change, keyup delay:300ms from:input"
+      hx-push-url="true"
+    >
       <div class="md:col-span-2 relative">
         <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-base-content/40">
           {{ icon("search", "w-4 h-4") }}
@@ -33,14 +40,11 @@
           value="{{ search_query or '' }}"
           placeholder="Search by merchant, note, or keyword..." 
           class="input input-sm input-bordered w-full pl-9 rounded-xl text-sm"
-          hx-get="/transactions"
-          hx-trigger="keyup changed delay:300ms"
-          hx-target="#tx-table-container"
         />
       </div>
 
       <div>
-        <select name="account_id" class="select select-sm select-bordered w-full rounded-xl text-sm" hx-get="/transactions" hx-target="#tx-table-container">
+        <select name="account_id" class="select select-sm select-bordered w-full rounded-xl text-sm">
           <option value="">All Accounts</option>
           {% for acc in accounts %}
           <option value="{{ acc.id }}" {% if selected_account_id == acc.id|string %}selected{% endif %}>{{ acc.name }}</option>
@@ -49,7 +53,7 @@
       </div>
 
       <div>
-        <select name="category_id" class="select select-sm select-bordered w-full rounded-xl text-sm" hx-get="/transactions" hx-target="#tx-table-container">
+        <select name="category_id" class="select select-sm select-bordered w-full rounded-xl text-sm">
           <option value="">All Categories</option>
           {% for cat in categories %}
           <option value="{{ cat.id }}" {% if selected_category_id == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
@@ -60,64 +64,7 @@
   </div>
 
   <!-- Transactions Table / Feed -->
-  <div id="tx-table-container" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="table table-zebra w-full text-sm">
-        <thead>
-          <tr class="text-xs uppercase text-base-content/50 border-b border-base-200">
-            <th>Date</th>
-            <th>Description</th>
-            <th>Category</th>
-            <th>Account</th>
-            <th class="text-right">Amount</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-base-200">
-          {% for tx in transactions %}
-          <tr class="hover:bg-base-200/50 transition-colors">
-            <td class="text-xs text-base-content/60 font-medium whitespace-nowrap">
-              {{ tx.date.strftime("%b %d, %Y") }}
-            </td>
-            <td>
-              <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-base-200 flex items-center justify-center text-base-content/70">
-                  {{ icon("receipt", "w-4 h-4") }}
-                </div>
-                <div>
-                  <div class="font-bold text-sm text-base-content">{{ tx.clean_description }}</div>
-                  {% if tx.original_description != tx.clean_description %}
-                  <div class="text-[10px] text-base-content/40 font-mono truncate max-w-xs">{{ tx.original_description }}</div>
-                  {% endif %}
-                </div>
-              </div>
-            </td>
-            <td>
-              <span class="badge badge-sm badge-ghost text-xs">
-                {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
-                {{ matched_cat.name if matched_cat else 'General' }}
-              </span>
-            </td>
-            <td>
-              <span class="text-xs text-base-content/70 font-medium">
-                {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
-                {{ matched_acc.name if matched_acc else 'Checking' }}
-              </span>
-            </td>
-            <td class="text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
-              {% if tx.amount > 0 %}+{% endif %}${{ "{:,.2f}".format(tx.amount) }}
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="5" class="py-8 text-center text-base-content/50">
-              No transactions found matching your criteria.
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+  {% include "components/tx_table.html" %}
 
 </div>
 
@@ -125,22 +72,40 @@
 <dialog id="add_tx_modal" class="modal">
   <div class="modal-box rounded-2xl">
     <h3 class="font-bold text-lg mb-4">Add Transaction</h3>
-    <form method="dialog" class="space-y-4">
+    <form hx-post="/transactions/new" hx-target="#tx-table-container" hx-swap="outerHTML" onsubmit="add_tx_modal.close()" class="space-y-4">
       <div class="form-control">
         <label class="label"><span class="label-text font-medium text-xs">Date</span></label>
-        <input type="date" class="input input-bordered rounded-xl text-sm" value="2025-04-01" />
+        <input type="date" name="date" class="input input-bordered rounded-xl text-sm" value="2025-04-01" required />
       </div>
       <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Description</span></label>
-        <input type="text" placeholder="e.g. Grocery Store" class="input input-bordered rounded-xl text-sm" />
+        <label class="label"><span class="label-text font-medium text-xs">Description / Merchant</span></label>
+        <input type="text" name="description" placeholder="e.g. Trader Joe's" class="input input-bordered rounded-xl text-sm" required />
       </div>
       <div class="form-control">
-        <label class="label"><span class="label-text font-medium text-xs">Amount</span></label>
-        <input type="number" step="0.01" placeholder="-50.00" class="input input-bordered rounded-xl text-sm" />
+        <label class="label"><span class="label-text font-medium text-xs">Amount (negative for debits, positive for deposits)</span></label>
+        <input type="number" step="0.01" name="amount" placeholder="-45.50" class="input input-bordered rounded-xl text-sm" required />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium text-xs">Account</span></label>
+          <select name="account_id" class="select select-bordered rounded-xl text-sm">
+            {% for acc in accounts %}
+            <option value="{{ acc.id }}">{{ acc.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium text-xs">Category</span></label>
+          <select name="category_id" class="select select-bordered rounded-xl text-sm">
+            {% for cat in categories %}
+            <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
       </div>
       <div class="modal-action">
-        <button class="btn btn-ghost rounded-xl">Cancel</button>
-        <button class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save</button>
+        <button type="button" onclick="add_tx_modal.close()" class="btn btn-ghost rounded-xl">Cancel</button>
+        <button type="submit" class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save Transaction</button>
       </div>
     </form>
   </div>

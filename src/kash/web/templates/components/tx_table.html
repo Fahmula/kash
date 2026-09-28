@@ -1,0 +1,59 @@
+{% from "components/icons.html" import icon %}
+<div id="tx-table-container" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table table-zebra w-full text-sm">
+      <thead>
+        <tr class="text-xs uppercase text-base-content/50 border-b border-base-200">
+          <th>Date</th>
+          <th>Description</th>
+          <th>Category</th>
+          <th>Account</th>
+          <th class="text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-base-200">
+        {% for tx in transactions %}
+        <tr class="hover:bg-base-200/50 transition-colors">
+          <td class="text-xs text-base-content/60 font-medium whitespace-nowrap">
+            {{ tx.date.strftime("%b %d, %Y") }}
+          </td>
+          <td>
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-lg bg-base-200 flex items-center justify-center text-base-content/70">
+                {{ icon("receipt", "w-4 h-4") }}
+              </div>
+              <div>
+                <div class="font-bold text-sm text-base-content">{{ tx.clean_description }}</div>
+                {% if tx.original_description != tx.clean_description %}
+                <div class="text-[10px] text-base-content/40 font-mono truncate max-w-xs">{{ tx.original_description }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="badge badge-sm badge-ghost text-xs">
+              {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+              {{ matched_cat.name if matched_cat else 'General' }}
+            </span>
+          </td>
+          <td>
+            <span class="text-xs text-base-content/70 font-medium">
+              {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
+              {{ matched_acc.name if matched_acc else 'Checking' }}
+            </span>
+          </td>
+          <td class="text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
+            {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="py-8 text-center text-base-content/50">
+            No transactions found matching your criteria.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

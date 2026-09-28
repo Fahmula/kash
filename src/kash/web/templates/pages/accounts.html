@@ -120,29 +120,29 @@
 <dialog id="add_account_modal" class="modal">
   <div class="modal-box rounded-2xl">
     <h3 class="font-bold text-lg mb-4">Add Account</h3>
-    <form method="dialog" class="space-y-4">
+    <form method="POST" action="/accounts/new" class="space-y-4">
       <div class="form-control">
         <label class="label"><span class="label-text font-medium text-xs">Account Name</span></label>
-        <input type="text" placeholder="e.g. Ally Savings" class="input input-bordered rounded-xl text-sm" />
+        <input type="text" name="name" placeholder="e.g. Ally Savings" class="input input-bordered rounded-xl text-sm" required />
       </div>
       <div class="form-control">
         <label class="label"><span class="label-text font-medium text-xs">Account Type</span></label>
-        <select class="select select-bordered rounded-xl text-sm">
-          <option>Checking</option>
-          <option>Savings</option>
-          <option>Credit Card</option>
-          <option>Cash / Petty Cash</option>
-          <option>Investment</option>
-          <option>Loan</option>
+        <select name="account_type" class="select select-bordered rounded-xl text-sm">
+          <option value="checking">Checking</option>
+          <option value="savings">Savings</option>
+          <option value="credit_card">Credit Card</option>
+          <option value="cash">Cash / Petty Cash</option>
+          <option value="investment">Investment</option>
+          <option value="loan">Loan</option>
         </select>
       </div>
       <div class="form-control">
         <label class="label"><span class="label-text font-medium text-xs">Starting Balance</span></label>
-        <input type="number" step="0.01" placeholder="0.00" class="input input-bordered rounded-xl text-sm" />
+        <input type="number" step="0.01" name="starting_balance" placeholder="0.00" value="0.00" class="input input-bordered rounded-xl text-sm" required />
       </div>
       <div class="modal-action">
-        <button class="btn btn-ghost rounded-xl">Cancel</button>
-        <button class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save Account</button>
+        <button type="button" onclick="add_account_modal.close()" class="btn btn-ghost rounded-xl">Cancel</button>
+        <button type="submit" class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">Save Account</button>
       </div>
     </form>
   </div>

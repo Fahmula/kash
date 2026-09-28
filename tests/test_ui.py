@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from kash.main import app
+from kash.services import DEMO_USER_ID
 
 client = TestClient(app)
 
@@ -84,10 +85,65 @@ def test_transactions_screen_and_search() -> None:
     assert "Transactions" in html
     assert "Whole Foods" in html
 
-    # Filtered search
+    # Filtered search full page
     resp_search = client.get("/transactions?search=Amazon")
     assert resp_search.status_code == 200
     assert "Amazon" in resp_search.text
+
+    # HTMX partial search
+    resp_htmx = client.get("/transactions?search=Amazon", headers={"HX-Request": "true"})
+    assert resp_htmx.status_code == 200
+    assert 'id="tx-table-container"' in resp_htmx.text
+    assert "Amazon" in resp_htmx.text
+    # Should be partial fragment, not containing base HTML shell
+    assert "<!DOCTYPE html>" not in resp_htmx.text
+
+
+def test_create_transaction_post() -> None:
+    # First get an account and category from demo provider
+    import asyncio
+
+    from kash.web.router import get_data_provider
+
+    provider = get_data_provider()
+    accs = asyncio.run(provider.accounts.list_accounts(DEMO_USER_ID))
+    cats = asyncio.run(provider.categories.list_categories(DEMO_USER_ID))
+
+    payload = {
+        "date": "2025-04-15",
+        "description": "Phone Test Coffee",
+        "amount": "-6.75",
+        "account_id": str(accs[0].id),
+        "category_id": str(cats[0].id),
+    }
+
+    # HTMX post returns partial table
+    resp = client.post("/transactions/new", data=payload, headers={"HX-Request": "true"})
+    assert resp.status_code == 200
+    assert "Phone Test Coffee" in resp.text
+    assert "-$6.75" in resp.text
+
+
+def test_create_account_post() -> None:
+    payload = {
+        "name": "Phone Test Savings",
+        "account_type": "savings",
+        "starting_balance": "5000.00",
+    }
+    resp = client.post("/accounts/new", data=payload, follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/accounts"
+
+
+def test_create_bill_post() -> None:
+    payload = {
+        "name": "Gym Membership",
+        "expected_amount": "49.99",
+        "frequency": "monthly",
+    }
+    resp = client.post("/bills/new", data=payload, follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/bills"
 
 
 def test_more_and_secondary_screens() -> None:

@@ -1,13 +1,23 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from kash.config import get_settings
-from kash.domain.models import BillFrequency, CandidateStatus
+from kash.domain.models import (
+    Account,
+    AccountType,
+    Bill,
+    BillFrequency,
+    CandidateStatus,
+    Transaction,
+    TransactionType,
+)
 from kash.domain.protocols import DataProvider
 from kash.services import DEMO_USER_ID, DemoDataProvider
 
@@ -187,6 +197,18 @@ async def transactions(
     all_accounts = await provider.accounts.list_accounts(user_id)
     all_categories = await provider.categories.list_categories(user_id)
 
+    # If requested by HTMX search/filter, return only the partial table
+    if request.headers.get("hx-request") and request.headers.get("hx-target") != "body":
+        return templates.TemplateResponse(
+            request=request,
+            name="components/tx_table.html",
+            context={
+                "transactions": tx_list,
+                "accounts": all_accounts,
+                "categories": all_categories,
+            },
+        )
+
     return templates.TemplateResponse(
         request=request,
         name="pages/transactions.html",
@@ -200,6 +222,93 @@ async def transactions(
             "selected_category_id": category_id,
         },
     )
+
+
+@router.post("/transactions/new", response_class=HTMLResponse)
+async def create_transaction(
+    request: Request,
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    date: Annotated[str, Form()],
+    description: Annotated[str, Form()],
+    amount: Annotated[Decimal, Form()],
+    account_id: Annotated[UUID, Form()],
+    category_id: Annotated[UUID, Form()],
+) -> Response:
+    """Create a new manual transaction."""
+    parsed_date = datetime.strptime(date, "%Y-%m-%d").date()
+    tx_type = TransactionType.DEBIT if amount < 0 else TransactionType.CREDIT
+
+    new_tx = Transaction(
+        id=uuid4(),
+        user_id=DEMO_USER_ID,
+        account_id=account_id,
+        category_id=category_id,
+        date=parsed_date,
+        amount=amount,
+        type=tx_type,
+        clean_description=description,
+        original_description=description,
+    )
+    await provider.transactions.create_transaction(new_tx)
+
+    if request.headers.get("hx-request"):
+        templates = get_templates(request)
+        tx_list = await provider.transactions.list_transactions(DEMO_USER_ID, limit=100)
+        all_accounts = await provider.accounts.list_accounts(DEMO_USER_ID)
+        all_categories = await provider.categories.list_categories(DEMO_USER_ID)
+        return templates.TemplateResponse(
+            request=request,
+            name="components/tx_table.html",
+            context={
+                "transactions": tx_list,
+                "accounts": all_accounts,
+                "categories": all_categories,
+            },
+        )
+
+    return RedirectResponse(url="/transactions", status_code=303)
+
+
+@router.post("/accounts/new", response_class=HTMLResponse)
+async def create_account(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    account_type: Annotated[str, Form()],
+    starting_balance: Annotated[Decimal, Form()] = Decimal("0.00"),
+) -> Response:
+    """Create a new account."""
+    new_acc = Account(
+        id=uuid4(),
+        user_id=DEMO_USER_ID,
+        name=name,
+        account_type=AccountType(account_type.lower()),
+        current_balance=starting_balance,
+    )
+    await provider.accounts.create_account(new_acc)
+    return RedirectResponse(url="/accounts", status_code=303)
+
+
+@router.post("/bills/new", response_class=HTMLResponse)
+async def create_bill(
+    provider: Annotated[DataProvider, Depends(get_data_provider)],
+    name: Annotated[str, Form()],
+    expected_amount: Annotated[Decimal, Form()],
+    frequency: Annotated[str, Form()] = "monthly",
+) -> Response:
+    """Create a new recurring bill."""
+    today = date.today()
+    new_bill = Bill(
+        id=uuid4(),
+        user_id=DEMO_USER_ID,
+        name=name,
+        merchant_name=name,
+        expected_amount=expected_amount,
+        frequency=BillFrequency(frequency.lower()),
+        due_day=today.day,
+        next_due_date=today + timedelta(days=14),
+    )
+    await provider.bills.create_bill(new_bill)
+    return RedirectResponse(url="/bills", status_code=303)
 
 
 @router.get("/more", response_class=HTMLResponse)
