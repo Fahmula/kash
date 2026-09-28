@@ -1,0 +1,222 @@
+"""Mappers between SQLAlchemy ORM models and Pydantic domain models."""
+
+from uuid import UUID
+
+from kash.db.models import (
+    AccountModel,
+    BillDetectionCandidateModel,
+    BillModel,
+    BillOccurrenceModel,
+    BudgetModel,
+    CategoryGroupModel,
+    CategoryModel,
+    GoalModel,
+    RuleModel,
+    TransactionModel,
+    TransactionSplitModel,
+)
+from kash.domain.models import (
+    Account,
+    AccountType,
+    Bill,
+    BillDetectionCandidate,
+    BillFrequency,
+    BillOccurrence,
+    BillOccurrenceStatus,
+    BillStatus,
+    Budget,
+    CandidateStatus,
+    Category,
+    CategoryGroup,
+    Goal,
+    Rule,
+    Transaction,
+    TransactionSource,
+    TransactionSplit,
+    TransactionType,
+)
+
+
+def account_to_domain(m: AccountModel) -> Account:
+    return Account(
+        id=m.id,
+        user_id=m.user_id,
+        connection_id=m.connection_id,
+        name=m.name,
+        account_type=AccountType(m.account_type),
+        currency=m.currency,
+        current_balance=m.current_balance,
+        available_balance=m.available_balance,
+        mask=m.mask,
+        is_active=m.is_active,
+        include_in_net_worth=m.include_in_net_worth,
+        external_id=m.external_id,
+        last_reconciled_at=m.last_reconciled_at,
+        last_reconciled_balance=m.last_reconciled_balance,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def category_group_to_domain(m: CategoryGroupModel) -> CategoryGroup:
+    return CategoryGroup(
+        id=m.id,
+        user_id=m.user_id,
+        name=m.name,
+        sort_order=m.sort_order,
+        created_at=m.created_at,
+    )
+
+
+def category_to_domain(m: CategoryModel) -> Category:
+    return Category(
+        id=m.id,
+        user_id=m.user_id,
+        group_id=m.group_id,
+        name=m.name,
+        icon=m.icon,
+        color=m.color,
+        is_system=m.is_system,
+        is_hidden=m.is_hidden,
+        sort_order=m.sort_order,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def transaction_to_domain(m: TransactionModel) -> Transaction:
+    return Transaction(
+        id=m.id,
+        user_id=m.user_id,
+        account_id=m.account_id,
+        category_id=m.category_id,
+        date=m.date,
+        amount=m.amount,
+        type=TransactionType(m.type),
+        original_description=m.original_description,
+        clean_description=m.clean_description,
+        merchant_name=m.merchant_name,
+        notes=m.notes,
+        is_pending=m.is_pending,
+        is_transfer=m.is_transfer,
+        matched_transfer_id=m.matched_transfer_id,
+        is_ignored=m.is_ignored,
+        source=TransactionSource(m.source),
+        external_id=m.external_id,
+        fingerprint=m.fingerprint,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def transaction_split_to_domain(m: TransactionSplitModel) -> TransactionSplit:
+    return TransactionSplit(
+        id=m.id,
+        transaction_id=m.transaction_id,
+        category_id=m.category_id,
+        amount=m.amount,
+        notes=m.notes,
+        created_at=m.created_at,
+    )
+
+
+def rule_to_domain(m: RuleModel) -> Rule:
+    return Rule(
+        id=m.id,
+        user_id=m.user_id,
+        name=m.name,
+        priority=m.priority,
+        is_active=m.is_active,
+        conditions_op=m.conditions_op,
+        conditions=m.conditions,
+        actions=m.actions,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def bill_to_domain(m: BillModel) -> Bill:
+    return Bill(
+        id=m.id,
+        user_id=m.user_id,
+        account_id=m.account_id,
+        category_id=m.category_id,
+        name=m.name,
+        merchant_name=m.merchant_name,
+        expected_amount=m.expected_amount,
+        is_variable_amount=m.is_variable_amount,
+        frequency=BillFrequency(m.frequency),
+        due_day=m.due_day,
+        next_due_date=m.next_due_date,
+        status=BillStatus(m.status),
+        detected_automatically=m.detected_automatically,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def bill_occurrence_to_domain(m: BillOccurrenceModel) -> BillOccurrence:
+    return BillOccurrence(
+        id=m.id,
+        bill_id=m.bill_id,
+        due_date=m.due_date,
+        expected_amount=m.expected_amount,
+        status=BillOccurrenceStatus(m.status),
+        matched_transaction_id=m.matched_transaction_id,
+        paid_at=m.paid_at,
+        paid_amount=m.paid_amount,
+        created_at=m.created_at,
+    )
+
+
+def candidate_to_domain(m: BillDetectionCandidateModel) -> BillDetectionCandidate:
+    return BillDetectionCandidate(
+        id=m.id,
+        user_id=m.user_id,
+        merchant_name=m.merchant_name,
+        normalized_merchant=m.normalized_merchant,
+        detected_frequency=BillFrequency(m.detected_frequency),
+        average_amount=m.average_amount,
+        last_amount=m.last_amount,
+        is_variable=m.is_variable,
+        confidence_score=m.confidence_score,
+        evidence_transaction_ids=[
+            UUID(tid) if isinstance(tid, str) else tid for tid in m.evidence_transaction_ids
+        ],
+        status=CandidateStatus(m.status),
+        suggested_category_id=m.suggested_category_id,
+        suggested_account_id=m.suggested_account_id,
+        next_estimated_date=m.next_estimated_date,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def budget_to_domain(m: BudgetModel) -> Budget:
+    return Budget(
+        id=m.id,
+        user_id=m.user_id,
+        category_id=m.category_id,
+        period=m.period,
+        budgeted_amount=m.budgeted_amount,
+        enable_rollover=m.enable_rollover,
+        rollover_balance=m.rollover_balance,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def goal_to_domain(m: GoalModel) -> Goal:
+    return Goal(
+        id=m.id,
+        user_id=m.user_id,
+        name=m.name,
+        target_amount=m.target_amount,
+        current_amount=m.current_amount,
+        target_date=m.target_date,
+        icon=m.icon,
+        color=m.color,
+        notes=m.notes,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )

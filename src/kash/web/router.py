@@ -29,9 +29,10 @@ router = APIRouter()
 def get_data_provider() -> DataProvider:
     """Return configured data provider (DemoDataProvider or DatabaseDataProvider)."""
     settings = get_settings()
-    if settings.data_provider == "demo":
-        return DemoDataProvider()
-    # In Phase 3, this will return DatabaseDataProvider
+    if settings.data_provider == "database":
+        from kash.db.repositories.provider import DatabaseDataProvider
+
+        return DatabaseDataProvider()
     return DemoDataProvider()
 
 
