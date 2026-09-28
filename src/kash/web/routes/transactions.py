@@ -18,7 +18,12 @@ from kash.domain.models import (
     Transaction,
     TransactionType,
 )
-from kash.services.ledger import CashFlowKind, cash_flow_kind, income_category_ids
+from kash.services.ledger import (
+    CashFlowKind,
+    cash_flow_kind,
+    counts_as_cash_flow,
+    income_category_ids,
+)
 from kash.services.rules.engine import apply_rules_to_transaction
 from kash.services.transfers import unlink_transfer
 from kash.web.deps import (
@@ -35,12 +40,13 @@ router = APIRouter()
 
 BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 LEDGER_LIMIT = 500
+UNCATEGORIZED = "none"  # ?category_id=none lists transactions that need a category
 
 # ?type= filters, matching how the dashboard counts income and spending
 TYPE_FILTERS: dict[str, tuple[set[CashFlowKind], str]] = {
     "income": ({CashFlowKind.EARNED, CashFlowKind.OTHER_INCOME}, "Income"),
     "earned": ({CashFlowKind.EARNED}, "Salary & earned income"),
-    "other_income": ({CashFlowKind.OTHER_INCOME}, "Other income"),
+    "other_income": ({CashFlowKind.OTHER_INCOME}, "Uncategorized money in"),
     "expense": ({CashFlowKind.EXPENSE, CashFlowKind.REFUND}, "Expenses & refunds"),
 }
 
@@ -78,6 +84,7 @@ async def transactions(
     """
     user_id = OWNER_USER_ID
     templates = get_templates(request)
+    uncategorized = category_id == UNCATEGORIZED
 
     start_date: date | None = None
     end_date: date | None = None
@@ -93,7 +100,7 @@ async def transactions(
     tx_list = await provider.transactions.list_transactions(
         user_id,
         account_id=_uuid_or_none(account_id),
-        category_id=_uuid_or_none(category_id),
+        category_id=None if uncategorized else _uuid_or_none(category_id),
         start_date=start_date,
         end_date=end_date,
         search=search,
@@ -119,16 +126,27 @@ async def transactions(
     else:
         period_text = ""
 
+    transfer_cats = transfer_category_ids(all_categories)
+    if uncategorized:
+        # Only transactions that count toward income/spending need a category.
+        tx_list = [
+            tx
+            for tx in tx_list
+            if tx.category_id is None and counts_as_cash_flow(tx, transfer_cats)
+        ]
+
     filter_label = None
     if type in TYPE_FILTERS:
         kinds, noun = TYPE_FILTERS[type]
-        transfer_cats = transfer_category_ids(all_categories)
         income_cats = income_category_ids(
             await provider.categories.list_groups(user_id), all_categories
         )
         tx_list = [tx for tx in tx_list if cash_flow_kind(tx, transfer_cats, income_cats) in kinds]
         prefix = f"{period_text}: " if period_text else ""
         filter_label = f"{prefix}{noun} ({len(tx_list)} transactions)"
+    elif uncategorized:
+        prefix = f"{period_text}: " if period_text else ""
+        filter_label = f"{prefix}Needs a category ({len(tx_list)} transactions)"
     elif period_text:
         filter_label = f"{period_text} ({len(tx_list)} transactions)"
 

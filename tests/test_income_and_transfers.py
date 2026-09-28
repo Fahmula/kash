@@ -122,7 +122,9 @@ def test_income_split_and_refunds(client, run, provider) -> None:
     assert summary.monthly_surplus == Decimal("3105.00")  # same as all money in minus out
 
     html = client.get("/").text
-    assert "Salary $3,000" in html and "Other $580" in html
+    assert "$3,580.00" in html  # one Income number on the card
+    assert "Salary $3,000" not in html
+    assert "1 deposit needs a category" in html
     assert "after $100 refunds" in html
 
     earned = client.get("/transactions?type=earned").text
@@ -219,3 +221,39 @@ def test_create_rule_recategorizes_existing_matches(client, run, provider) -> No
     assert run(provider.transactions.get_transaction, first.id).category_id == dining.id
     assert run(provider.transactions.get_transaction, second.id).category_id == dining.id
     assert run(provider.transactions.get_transaction, unrelated.id).category_id != dining.id
+
+
+def test_needs_category_banner_and_filter(client, run, provider) -> None:
+    acc = _account(run, provider)
+    groceries = _category(run, provider, "Groceries")
+    transfers = _category(run, provider, "Transfers")
+    _tx(run, provider, acc, "Mystery shop", "-12.00")
+    _tx(run, provider, acc, "Mystery deposit", "50.00")
+    _tx(run, provider, acc, "Known shop", "-20.00", category_id=groceries.id)
+    _tx(run, provider, acc, "Move to savings", "-100.00", category_id=transfers.id)
+    _tx(run, provider, acc, "Flagged transfer", "-30.00", is_transfer=True)
+
+    html = client.get("/").text
+    assert "2 transactions this month need a category" in html
+    assert "/transactions?category_id=none&start=" in html
+    assert "1 deposit needs a category" in html
+
+    listed = client.get("/transactions?category_id=none").text
+    assert "Mystery shop" in listed and "Mystery deposit" in listed
+    for hidden in ("Known shop", "Move to savings", "Flagged transfer"):
+        assert hidden not in listed
+    assert "Needs a category (2 transactions)" in listed
+    assert '<option value="none" selected' in listed
+
+    # Searching keeps the filters that came from a dashboard link.
+    kept = client.get("/transactions?type=expense&start=2026-01-01").text
+    assert '<input type="hidden" name="type" value="expense">' in kept
+    assert '<input type="hidden" name="start" value="2026-01-01">' in kept
+
+
+def test_no_banner_when_everything_is_categorized(client, run, provider) -> None:
+    acc = _account(run, provider)
+    groceries = _category(run, provider, "Groceries")
+    _tx(run, provider, acc, "Known shop", "-20.00", category_id=groceries.id)
+    html = client.get("/").text
+    assert "need a category" not in html and "needs a category" not in html

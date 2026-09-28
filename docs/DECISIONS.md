@@ -117,6 +117,6 @@ This document records the foundational architectural and design decisions made f
   - Money in, uncategorized → *Other income* (e.g. a Zelle from family).
   - Money in, any other category → a *refund* that reduces that category's spending (e.g. a payback filed under Groceries).
   - Money out → spending.
-  Income = Salary + Other. Net cash flow is always all money in minus all money out, whichever buckets it lands in.
+  Income = Salary + Other (shown as one number on the dashboard; Reports shows the breakdown). A payback bigger than the purchase it covers simply leaves that category slightly negative, which lowers total spending; splitting the deposit is the exact alternative once splits have a UI. Net cash flow is always all money in minus all money out, whichever buckets it lands in.
   Payment apps (Zelle, Cash App, Venmo, Xoom) are not transfers by default: money sent goes to a "Person to Person" spending category, money received stays uncategorized. Active transfer matching rules in "links" mode pair a debit and a credit with the same amount in different accounts within a few days; this runs after every sync and on "apply all rules". The "Transfers" and "Credit Card Payment" default categories are flagged as transfers (existing installs are backfilled on startup if no category is flagged yet).
 - **Consequences**: Salary is reliable regardless of other deposits, and paybacks no longer inflate both income and spending. Money you receive for shared costs should be filed under the spending category it covers.

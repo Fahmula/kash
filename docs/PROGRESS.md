@@ -70,7 +70,8 @@ Removed everything fake and fixed bugs found in a full code review.
 - Income is split into Salary (Income-group categories) and Other (uncategorized money in); money in under a spending category is a refund that reduces spending (dashboard, reports, budgets). `?type=earned|other_income` transaction filters.
 - Default rules: Zelle/Cash App/Venmo/Xoom moved out of Transfers; outgoing payments go to a new "Person to Person" category (added to existing installs on "Reset and reapply").
 - Dashboard: month navigation like Reports (arrows + month list) replaces the preset periods; only Total Banking Balance is shown (no investments, debt, or net worth).
-- Budgets: click a budget to edit or remove it; budgets carry forward to later months until changed. 120 tests passing.
+- Budgets: click a budget to edit or remove it; budgets carry forward to later months until changed.
+- Dashboard Income card is a single number again (Salary/Other breakdown stays on Reports). New "needs a category" nudges: a banner with the month's uncategorized transactions and a "deposits need a category" link on the Income card. Transactions has an "Uncategorized" category filter (`?category_id=none`), and search keeps filters that came from dashboard links. 122 tests passing.
 
 ---
 

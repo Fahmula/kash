@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
-from kash.services.ledger import income_category_ids, spending_by_category
+from kash.services.ledger import counts_as_cash_flow, income_category_ids, spending_by_category
 from kash.web.deps import (
     OWNER_USER_ID,
     Provider,
@@ -84,6 +84,12 @@ async def dashboard(
             }
         )
 
+    # Transactions this month that count as income/spending but have no category
+    needs_category = [
+        t for t in period_txs if t.category_id is None and counts_as_cash_flow(t, transfer_cats)
+    ]
+    uncategorized_deposits = sum(1 for t in needs_category if t.amount > 0)
+
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut: list[dict[str, Any]] = []
     offset = Decimal("0")
@@ -121,6 +127,8 @@ async def dashboard(
             "range_query": f"start={rng.start.isoformat()}&end={rng.end.isoformat()}",
             "compare_label": rng.compare_label,
             "period_phrase": "this month" if rng.is_current else f"in {rng.month.label}",
+            "uncategorized_count": len(needs_category),
+            "uncategorized_deposits": uncategorized_deposits,
             "dashboard_categories": donut,
             "spending_total": total_spending,
             # For the transaction detail modal

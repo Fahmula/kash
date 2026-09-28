@@ -29,6 +29,10 @@
       hx-trigger="change, keyup delay:300ms from:input"
       hx-push-url="true"
     >
+      {# Keep filters from dashboard/report links while searching #}
+      {% for name, value in (("type", current_type), ("month", current_month), ("start", current_start), ("end", current_end), ("account_type", current_account_type)) %}
+      {% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}
+      {% endfor %}
       <div class="md:col-span-2 relative">
         <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
           {{ icon("search", "w-4 h-4") }}
@@ -54,6 +58,7 @@
       <div>
         <select name="category_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           <option value="">All Categories</option>
+          <option value="none" {% if selected_category_id == "none" %}selected{% endif %}>Uncategorized</option>
           {% for cat in categories %}
           <option value="{{ cat.id }}" {% if selected_category_id == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
           {% endfor %}

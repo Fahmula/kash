@@ -28,13 +28,24 @@
   </a>
 </div>
 {%- endmacro %}
-{% macro income_split(extra="") -%}
-{% if summary.monthly_earned or summary.monthly_other_income %}
-<div class="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1 {{ extra }}">
-  <span onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=earned&{{ range_query }}'" class="hover:text-emerald-700 hover:underline" title="Money in Income categories (salary, freelance, dividends)">Salary ${{ "{:,.0f}".format(summary.monthly_earned) }}</span>
-  <span class="text-slate-300">·</span>
-  <span onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=other_income&{{ range_query }}'" class="hover:text-emerald-700 hover:underline" title="Uncategorized money in (Zelle, deposits, interest...)">Other ${{ "{:,.0f}".format(summary.monthly_other_income) }}</span>
+{% macro deposits_nudge() -%}
+{% if uncategorized_deposits %}
+<div onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=other_income&{{ range_query }}'"
+  class="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 hover:text-amber-700 hover:underline mt-1"
+  title="Money in without a category counts as income. File paybacks under the category they covered.">
+  {{ uncategorized_deposits }} deposit{{ "s" if uncategorized_deposits != 1 }} need{{ "s" if uncategorized_deposits == 1 }} a category ›
 </div>
+{% endif %}
+{%- endmacro %}
+{% macro needs_category_banner() -%}
+{% if uncategorized_count %}
+<a href="/transactions?category_id=none&{{ range_query }}" class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 transition-colors">
+  <span class="flex items-center gap-2.5 text-xs font-semibold">
+    <span class="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0"></span>
+    {{ uncategorized_count }} transaction{{ "s" if uncategorized_count != 1 }} {{ period_phrase }} need{{ "s" if uncategorized_count == 1 }} a category
+  </span>
+  <span class="text-xs font-bold whitespace-nowrap">Review ›</span>
+</a>
 {% endif %}
 {%- endmacro %}
 {% macro refund_note(extra="") -%}
@@ -75,6 +86,8 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     {{ month_nav() }}
   </div>
 
+  {{ needs_category_banner() }}
+
   <!-- Card 1: Total Banking Balance -->
   <a href="/accounts" class="block kash-hero-card relative overflow-hidden rounded-2xl p-5 hover:ring-2 hover:ring-white/20 transition-all cursor-pointer group">
     <div class="flex items-start justify-between">
@@ -114,7 +127,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold mt-0.5">
         {{ delta(summary.monthly_income_delta_pct) }}
       </div>
-      {{ income_split() }}
+      {{ deposits_nudge() }}
     </a>
 
     <!-- Expenses Card -->
@@ -223,6 +236,8 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     </div>
   </div>
 
+  {{ needs_category_banner() }}
+
   <!-- Row 1: 4 Stat Cards in a row (Total Banking Balance, Income, Expenses, Monthly Surplus) -->
   <div class="grid grid-cols-4 gap-4">
     <!-- Total Banking Balance Card (Excludes Investments) -->
@@ -251,7 +266,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <div class="text-xs font-semibold">
         {{ delta(summary.monthly_income_delta_pct) }}
       </div>
-      {{ income_split() }}
+      {{ deposits_nudge() }}
     </a>
 
     <!-- Expenses Card (Filterable) -->
