@@ -178,7 +178,7 @@ def test_edit_account(client, run, provider) -> None:
 
 def test_bills_page_and_create_bill(client) -> None:
     html = client.get("/bills").text
-    assert "No recurring bills yet" in html
+    assert "No bills yet" in html
     due = (date.today() + timedelta(days=3)).isoformat()
     resp = client.post(
         "/bills/new",

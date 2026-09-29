@@ -128,3 +128,16 @@ This document records the foundational architectural and design decisions made f
 - **Context**: Templates are written for Tailwind 3, but the vendored file was the full Tailwind 2.2.19 build (2.9 MB). About 100 classes in use (arbitrary sizes like `text-[11px]`, most hover/tint variants) did not exist, and `app.css` patched some colors with `!important`, which also blocked hover states.
 - **Decision**: Compile `static/css/tailwind.min.css` with the standalone Tailwind CLI (v3.4.17, pinned in `scripts/build_css.sh`) from `tailwind.config.js`, scanning templates and web Python files. Commit the output so running Kash needs no Node or build step. DaisyUI stays a vendored stylesheet and loads before Tailwind so utility classes win. A test fails when a template uses a class missing from the build.
 - **Consequences**: 32 KB CSS instead of 2.9 MB; classes render as written. Changing template classes requires re-running the build script.
+
+---
+
+## ADR-013: Bill Payment Matching and Dismissals
+- **Status**: Accepted (2026-09-29)
+- **Context**: Detected and manual bills need their due dates marked paid from bank data without false matches, and dismissed suggestions must stay dismissed.
+- **Decision**:
+  1. A payment matches a bill when its normalized merchant starts with the bill's merchant key (`merchant_name`, editable as "Match payments from"), it falls inside a window around the due date (by frequency, or the "Recurring" matching rule's `days_early`/`days_late`), and, for fixed bills, the amount is within the rule's tolerance (default 25%). The closest date wins; a transaction pays at most one due date.
+  2. Fixed bills adopt a changed price after a matched payment; variable bills expect the average of the last three payments.
+  3. Dismissals are stored as `MERCHANT|amount`, so dismissing one plan does not hide another plan at the same merchant at a different price.
+  4. Matching and rolling run on the Bills page and after every sync; the active "Recurring" matching rule can switch matching off.
+- **Consequences**: Transparent, adjustable matching with no schema changes. A bill paid from an account Kash can't see is marked missed unless marked paid by hand.
+

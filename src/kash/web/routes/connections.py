@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import BankConnection, BankConnectionStatus
 from kash.services.bank import BankProviderError, BankSyncService
+from kash.services.bills.service import after_import_hook
 from kash.services.security import encrypt_credentials
 from kash.web.deps import (
     OWNER_USER_ID,
@@ -77,9 +78,9 @@ async def create_connection(
             status=BankConnectionStatus.ACTIVE,
         )
     )
-    result = await BankSyncService(provider, providers=bank_providers).sync_connection(
-        saved.id, OWNER_USER_ID
-    )
+    result = await BankSyncService(
+        provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
+    ).sync_connection(saved.id, OWNER_USER_ID)
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
@@ -95,9 +96,9 @@ async def sync_connection(
     """Sync one connection now."""
     target = safe_local_path(redirect_url, "/connections")
     try:
-        result = await BankSyncService(provider, providers=bank_providers).sync_connection(
-            connection_id, OWNER_USER_ID
-        )
+        result = await BankSyncService(
+            provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
+        ).sync_connection(connection_id, OWNER_USER_ID)
     except ValueError as exc:
         return redirect_to(target, error=str(exc))
     if result.errors:

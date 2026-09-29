@@ -340,12 +340,12 @@ DEFAULT_MATCHING_RULES: list[dict[str, Any]] = [
         "priority": 10,
         "is_active": True,
         "action_mode": "links",
+        # Links bank payments to bill due dates (services/bills/service.py).
+        # Without days_early/days_late the window depends on the bill's frequency.
         "config": {
             "same_account": True,
-            "amount_match": "exact",
-            "date_window_before": 3,
-            "date_window_after": 5,
-            "description_similarity": 0.6,
+            "amount_match_mode": "within_percent",
+            "amount_tolerance_percent": 25,
         },
     },
 ]

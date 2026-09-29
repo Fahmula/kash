@@ -6,7 +6,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from kash.db.models import BillDetectionCandidateModel, BillModel, BillOccurrenceModel
+from kash.db.models import (
+    BillDetectionCandidateModel,
+    BillDismissalModel,
+    BillModel,
+    BillOccurrenceModel,
+)
 from kash.db.repositories.mappers import (
     bill_occurrence_to_domain,
     bill_to_domain,
@@ -154,3 +159,97 @@ class SqlBillRepository:
             model.status = status.value
             await session.commit()
             return True
+
+    async def get_candidate(self, candidate_id: UUID) -> BillDetectionCandidate | None:
+        async with self._session_factory() as session:
+            model = await session.get(BillDetectionCandidateModel, candidate_id)
+            return candidate_to_domain(model) if model else None
+
+    async def save_candidate(self, candidate: BillDetectionCandidate) -> BillDetectionCandidate:
+        """Insert or update a detection candidate."""
+        async with self._session_factory() as session:
+            model = await session.get(BillDetectionCandidateModel, candidate.id)
+            if model is None:
+                model = BillDetectionCandidateModel(id=candidate.id, user_id=candidate.user_id)
+                session.add(model)
+            model.merchant_name = candidate.merchant_name
+            model.normalized_merchant = candidate.normalized_merchant
+            model.detected_frequency = candidate.detected_frequency.value
+            model.average_amount = candidate.average_amount
+            model.last_amount = candidate.last_amount
+            model.is_variable = candidate.is_variable
+            model.confidence_score = candidate.confidence_score
+            model.evidence_transaction_ids = [str(t) for t in candidate.evidence_transaction_ids]
+            model.status = candidate.status.value
+            model.suggested_category_id = candidate.suggested_category_id
+            model.suggested_account_id = candidate.suggested_account_id
+            model.next_estimated_date = candidate.next_estimated_date
+            await session.commit()
+            await session.refresh(model)
+            return candidate_to_domain(model)
+
+    async def delete_candidate(self, candidate_id: UUID) -> bool:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                delete(BillDetectionCandidateModel).where(
+                    BillDetectionCandidateModel.id == candidate_id
+                )
+            )
+            await session.commit()
+            return bool(result.rowcount)
+
+    async def list_dismissed_merchants(self, user_id: UUID) -> set[str]:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(BillDismissalModel.normalized_merchant).where(
+                    BillDismissalModel.user_id == user_id
+                )
+            )
+            return set(result.scalars().all())
+
+    async def add_dismissal(self, user_id: UUID, normalized_merchant: str) -> None:
+        async with self._session_factory() as session:
+            exists = await session.execute(
+                select(BillDismissalModel.id).where(
+                    BillDismissalModel.user_id == user_id,
+                    BillDismissalModel.normalized_merchant == normalized_merchant,
+                )
+            )
+            if exists.first() is None:
+                session.add(
+                    BillDismissalModel(
+                        id=uuid4(), user_id=user_id, normalized_merchant=normalized_merchant
+                    )
+                )
+                await session.commit()
+
+    async def list_occurrences(self, bill_id: UUID) -> list[BillOccurrence]:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(BillOccurrenceModel)
+                .where(BillOccurrenceModel.bill_id == bill_id)
+                .order_by(BillOccurrenceModel.due_date.asc())
+            )
+            return [bill_occurrence_to_domain(row) for row in result.scalars().all()]
+
+    async def get_occurrence(self, occurrence_id: UUID) -> BillOccurrence | None:
+        async with self._session_factory() as session:
+            model = await session.get(BillOccurrenceModel, occurrence_id)
+            return bill_occurrence_to_domain(model) if model else None
+
+    async def save_occurrence(self, occurrence: BillOccurrence) -> BillOccurrence:
+        """Insert or update one due date of a bill."""
+        async with self._session_factory() as session:
+            model = await session.get(BillOccurrenceModel, occurrence.id)
+            if model is None:
+                model = BillOccurrenceModel(id=occurrence.id, bill_id=occurrence.bill_id)
+                session.add(model)
+            model.due_date = occurrence.due_date
+            model.expected_amount = occurrence.expected_amount
+            model.status = occurrence.status.value
+            model.matched_transaction_id = occurrence.matched_transaction_id
+            model.paid_at = occurrence.paid_at
+            model.paid_amount = occurrence.paid_amount
+            await session.commit()
+            await session.refresh(model)
+            return bill_occurrence_to_domain(model)

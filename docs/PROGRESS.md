@@ -77,6 +77,14 @@ Removed everything fake and fixed bugs found in a full code review.
 - Found: templates use Tailwind 3 classes but the vendored `tailwind.min.css` is Tailwind 2.2.19 (with a few colors shimmed in `app.css`), so ~100 utilities (e.g. `text-[11px]`, many hover/amber/rose shades, opacity modifiers, `shrink-0`) did nothing.
 - Fixed (TASK-P55-14): Tailwind 3 build from the templates via `scripts/build_css.sh` (32 KB instead of 2.9 MB); `app.css` color shims removed; CSS order is DaisyUI → Tailwind → app.css. Small text, hover states, and tinted backgrounds now render as designed. 128 tests passing.
 
+## Phase 6: Automatic Bill Detection (2026-09-29) — done
+- Merchant normalization, cadence detection, confidence scoring with reasons (`services/bills/detection.py`).
+- Review list on Bills: "Scan history", Add Bill (with optional name/amount edits), "Not a bill"; runs automatically after every bank sync.
+- Payment matching and rolling due dates: paid / missed / price changed, "Mark paid", one upcoming due date per bill.
+- Bills can be edited, paused, archived, or deleted; manual bills can say which merchant pays them.
+- Default "Recurring Payment Match" rule now uses the keys the matcher reads (25% amount tolerance; window by frequency).
+- No schema changes (existing tables `bill_detection_candidates`, `bill_dismissals`, `bill_occurrences` are used as they were). 159 tests passing.
+
 ---
 
 ## Decision Log
@@ -88,10 +96,13 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-28 | Bank balance is authoritative for linked accounts. | ADR-009 |
 | 2026-09-28 | Single fixed owner id until authentication. | ADR-010 |
 | 2026-09-28 | Transfers (paired or by category) are never income or spending. | ADR-011 |
+| 2026-09-29 | Tailwind CSS built from templates and committed. | ADR-012 |
+| 2026-09-29 | Bill payments matched by merchant key + frequency window; dismissals remember price. | ADR-013 |
 
 ---
 
-## Next Steps: Phase 6 (Automatic Bill Detection)
-1. `TASK-P6-01`/`P6-02`: merchant normalization, clustering, cadence detection, confidence scoring with explanations.
-2. `TASK-P6-03`/`P6-04`: persist candidates, wire the sync hook, real accept/dismiss that creates bills and occurrences.
-3. `TASK-P6-05`/`P6-06`: match payments to occurrences and keep occurrences rolling forward.
+## Next Steps: Phase 7 (Recurring Transactions, Reports & Polish)
+1. `TASK-P7-02`: recurring income and transfers (paychecks, savings transfers) for cash-flow forecasts.
+2. `TASK-P7-03`: reports across months (net worth over time, custom ranges, charts).
+3. `TASK-P7-06`: settings persistence (currency, locale, theme).
+4. Open from 5.5: `TASK-P55-13` split-transaction UI.

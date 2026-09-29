@@ -16,6 +16,7 @@ from kash.domain.models import Category
 from kash.domain.protocols import BankProvider, DataProvider
 from kash.owner import OWNER_USER_ID
 from kash.services.bank import SimpleFINProvider
+from kash.services.dates import shift_months
 from kash.services.ledger import income_category_ids
 
 __all__ = [
@@ -136,15 +137,6 @@ async def rule_choices(
 def transfer_category_ids(categories: Sequence[Category]) -> set[UUID]:
     """Categories flagged "treat as transfer" (never income or spending)."""
     return {c.id for c in categories if c.is_transfer}
-
-
-def shift_months(day: date, months: int) -> date:
-    """Move ``day`` by whole months, clamping to the last day of the target month."""
-    index = day.year * 12 + day.month - 1 + months
-    year, month = divmod(index, 12)
-    first = date(year, month + 1, 1)
-    last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-    return first.replace(day=min(day.day, last.day))
 
 
 @dataclass(frozen=True)

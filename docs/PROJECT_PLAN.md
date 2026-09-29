@@ -26,7 +26,7 @@
 | **Phase 4** | Categories, rules engine, budgets & matching rules | [x] Completed |
 | **Phase 5** | Bank provider abstraction & SimpleFIN sync | [x] Completed |
 | **Phase 5.5** | Cleanup: remove demo/mock data, bug fixes, router split | [x] Completed |
-| **Phase 6** | Automatic bill detection, recurrence engine & review workflow | [ ] Next |
+| **Phase 6** | Automatic bill detection, recurrence engine & review workflow | [x] Completed |
 | **Phase 7** | Recurring transactions, reports, dashboard widgets & polish | [~] Partially done |
 | **Phase 8** | Authentication, security hardening, tests/CI, backups & deployment | [ ] Pending |
 | **Phase 9** | Optional AI insights & future enhancements | [ ] Backlog |
@@ -63,15 +63,15 @@ Task-level history for these phases is in `docs/PROGRESS.md`. Summary:
 - [x] `TASK-P55-14`: **Build Tailwind 3 CSS** — `tailwind.config.js` + `scripts/build_css.sh` (standalone Tailwind CLI v3.4.17) build a 32 KB `tailwind.min.css` from the templates, replacing the 2.9 MB Tailwind 2.2.19 file; color shims removed from `app.css`; DaisyUI loads before Tailwind so utilities win; `tests/test_css_build.py` catches stale builds.
 - [x] `TASK-P55-10`: **Dashboard period + quick edit** — period selector (this month, last month, last 3 months) on web and mobile; recent transactions open the detail modal to set a category, mark as transfer, or create a rule; net worth removed from the dashboard balance (it lives on Accounts); bank sync card removed from Settings (it lives on Accounts/Connections).
 
-### Phase 6: Automatic Bill Detection (next)
-- [ ] `TASK-P6-01`: **Merchant normalization & clustering** — normalize merchant names (strip store numbers, dates, reference ids) and group outflows by merchant similarity.
-  - *Acceptance*: variants like `NETFLIX.COM 866-579` and `Netflix.com` fall into one cluster. Unit tests on messy real descriptions.
-- [ ] `TASK-P6-02`: **Cadence detection & confidence scoring** — weekly / biweekly / monthly / quarterly / yearly from interval gaps; confidence from occurrence count, interval variance, amount variance; a readable "why" per candidate.
-  - *Acceptance*: candidates at >= 75% confidence surface for review (ADR-004). Benchmark fixtures with real bills, one-offs, and near-misses.
-- [ ] `TASK-P6-03`: **Candidate persistence & sync hook** — store `BillDetectionCandidate`, respect `BillDismissal`, run detection from `BankSyncService.on_transactions_imported` and from an on-demand "scan history" action.
-- [ ] `TASK-P6-04`: **Review workflow & upcoming occurrences** — accept creates a `Bill` and future `BillOccurrence` rows; dismiss records a `BillDismissal`.
-- [ ] `TASK-P6-05`: **Bill payment matching** — link imported transactions to open occurrences (paid / missed / amount changed).
-- [ ] `TASK-P6-06`: **Keep occurrences rolling** — after a bill is paid or its due date passes, create the next occurrence from its frequency.
+### Phase 6: Automatic Bill Detection (completed 2026-09-29)
+Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services/dates.py`, `web/routes/bills.py`.
+- [x] `TASK-P6-01`: **Merchant normalization & clustering** — strips bank/processor prefixes (POS, ACH, "authorized on 09/01", SQ *, ...), reference tails (DES:/ID:), domains, numbers, states and filler words; charges group by first merchant word, and the words they share become the merchant key. `NETFLIX.COM 866-579` and `Netflix.com` both become `NETFLIX`.
+- [x] `TASK-P6-02`: **Cadence detection & confidence scoring** — weekly / every 2 weeks / monthly / quarterly / yearly from the median gap; score = 45% gap regularity + 30% amount stability + 15% number of charges + 10% recency; ≥ 75% surfaces for review. Variable amounts become "variable" bills (utilities); frequent variable charges (shopping) and stopped subscriptions are skipped; two plans at one merchant are split by amount. Each candidate lists its reasons.
+- [x] `TASK-P6-03`: **Candidate persistence & sync hook** — "Scan history" button and an after-sync hook; re-scans update suggestions instead of duplicating, drop ones that no longer qualify, and skip existing bills, accepted, and dismissed merchants (dismissals remember the price, so a second plan at the same merchant can still be suggested).
+- [x] `TASK-P6-04`: **Review workflow & upcoming occurrences** — Add Bill (optionally renamed / different amount) creates the bill and its first due date; "Not a bill" records a dismissal.
+- [x] `TASK-P6-05`: **Bill payment matching** — a charge from the bill's merchant inside the due-date window marks it paid (window depends on frequency; settings come from the active "Recurring" matching rule; disabling that rule turns matching off). Fixed bills match within 25% and adopt a new price when it changes ("Price changed" on the bill); variable bills match any amount and expect the average of the last 3. No payment after the window → missed. "Mark paid" for payments Kash can't see.
+- [x] `TASK-P6-06`: **Keep occurrences rolling** — every refresh (bills page, sync) keeps exactly one upcoming due date per active bill, keeping the billing day (e.g. the 31st) across short months.
+- Also: edit/pause/archive/delete bills, "match payments from" text for manual bills, overdue / due-soon labels.
 
 ### Phase 7: Recurring Transactions, Reports & Polish
 - [x] `TASK-P7-01`: **Database-only data provider** — done in P5.5 (demo mode removed).

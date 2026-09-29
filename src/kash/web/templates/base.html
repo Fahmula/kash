@@ -147,6 +147,8 @@
         <div role="alert" class="mb-4 max-w-4xl mx-auto bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3">{{ flash_error }}</div>
         {% elif request.query_params.get("synced") %}
         <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">Bank sync finished.</div>
+        {% elif request.query_params.get("notice") %}
+        <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">{{ request.query_params.get("notice") }}</div>
         {% endif %}
       {% endif %}
       {% block content %}{% endblock %}

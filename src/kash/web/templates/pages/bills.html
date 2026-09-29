@@ -2,19 +2,72 @@
 
 {% block title %}Bills - Kash{% endblock %}
 
+{% macro money(value) -%}${{ "{:,.2f}".format(value) }}{%- endmacro %}
+
+{% macro bill_form_fields(prefix) %}
+<div>
+  <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_name">Bill Name</label>
+  <input id="{{ prefix }}_name" type="text" name="name" placeholder="e.g. Water Utility" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+</div>
+<div class="grid grid-cols-2 gap-3">
+  <div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_amount">Expected Amount</label>
+    <input id="{{ prefix }}_amount" type="number" step="0.01" min="0" name="expected_amount" placeholder="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
+  </div>
+  <div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_frequency">Frequency</label>
+    <select id="{{ prefix }}_frequency" name="frequency" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+      {% for value, label in frequency_labels.items() %}
+      <option value="{{ value.value }}" {% if value.value == "monthly" %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+<label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+  <input id="{{ prefix }}_variable" type="checkbox" name="is_variable" value="1" class="checkbox checkbox-xs rounded" />
+  Amount changes each time (e.g. electricity)
+</label>
+<div class="grid grid-cols-2 gap-3">
+  <div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_due">Next Due Date</label>
+    <input id="{{ prefix }}_due" type="date" name="next_due_date" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" {% if prefix == "add" %}required{% endif %} />
+  </div>
+  <div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_category">Category</label>
+    <select id="{{ prefix }}_category" name="category_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+      <option value="">None</option>
+      {% for cat in categories %}
+      <option value="{{ cat.id }}">{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+<div>
+  <label class="block text-xs font-semibold text-slate-700 mb-1" for="{{ prefix }}_merchant">Match payments from</label>
+  <input id="{{ prefix }}_merchant" type="text" name="merchant" placeholder="e.g. NETFLIX (defaults to the bill name)" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+  <p class="text-[11px] text-slate-400 mt-1">Bank charges whose merchant starts with this mark the bill as paid.</p>
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
   <div class="flex items-center justify-between pt-1 pb-1">
     <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Bills</h2>
     <div class="flex items-center gap-2">
-      <button onclick="add_bill_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
+      <form method="post" action="/bills/scan">
+        <button type="submit" class="h-9 px-3 rounded-full bg-white border border-slate-200 flex items-center gap-1.5 text-xs font-semibold text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Look through your transactions for recurring bills">
+          {{ icon("search", "w-3.5 h-3.5") }}
+          <span>Scan history</span>
+        </button>
+      </form>
+      <button onclick="add_bill_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Add a bill">
         {{ icon("plus", "w-4 h-4") }}
       </button>
     </div>
   </div>
 
-  <!-- Automatic Bill Detection Review Banner (Flagship Heuristic Engine) -->
+  <!-- Detected bills to review -->
   {% if candidates %}
   <div id="detection-banner" class="kash-card p-4 bg-emerald-50 border border-emerald-100 rounded-2xl space-y-3">
     <div class="flex items-start gap-3">
@@ -22,78 +75,90 @@
         {{ icon("zap", "w-4 h-4") }}
       </div>
       <div>
-        <h4 class="font-bold text-sm text-slate-900">We detected {{ candidates | length }} possible recurring bill{{ "s" if candidates | length != 1 }}</h4>
-        <p class="text-xs text-slate-500">Identified automatically from your recurring transaction patterns.</p>
+        <h4 class="font-bold text-sm text-slate-900">We found {{ candidates | length }} possible recurring bill{{ "s" if candidates | length != 1 }}</h4>
+        <p class="text-xs text-slate-500">Found in your transactions. Add the ones that are real bills; dismissed ones won't be suggested again.</p>
       </div>
     </div>
 
-    <!-- Candidate Items List -->
     <div class="space-y-2">
       {% for c in candidates %}
-      <div id="candidate-{{ c.id }}" class="p-3 bg-white rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-bold text-xs text-slate-900">{{ c.merchant_name }}</span>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-semibold">{{ c.confidence_score }}% Confidence</span>
+      <div id="candidate-{{ c.id }}" class="p-3 bg-white rounded-xl border border-slate-200/80 shadow-xs space-y-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm text-slate-900">{{ c.merchant_name }}</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-semibold">{{ c.confidence_score | int }}% sure</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              {{ frequency_labels[c.detected_frequency] }} •
+              {% if c.is_variable %}about {{ money(c.average_amount) }}{% else %}{{ money(c.last_amount) }}{% endif %} •
+              next around {{ c.next_estimated_date.strftime("%b %-d") }}
+            </p>
           </div>
-          <p class="text-[11px] text-slate-500 mt-0.5">
-            {{ c.detected_frequency.capitalize() }} • Approx. ${{ "{:,.2f}".format(c.average_amount) }} • Next est. {{ c.next_estimated_date.strftime("%b %d") }}
-          </p>
+          <div class="flex items-center gap-2 self-end sm:self-auto">
+            <form method="post" action="/bills/candidates/{{ c.id }}/dismiss">
+              <button type="submit" class="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-rose-600 rounded-lg transition-colors">Not a bill</button>
+            </form>
+            <form method="post" action="/bills/candidates/{{ c.id }}/accept">
+              <button type="submit" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors">Add Bill</button>
+            </form>
+          </div>
         </div>
-
-        <div class="flex items-center gap-2 self-end sm:self-auto">
-          <button 
-            class="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-rose-600 rounded-lg transition-colors"
-            hx-post="/bills/candidates/{{ c.id }}/dismiss"
-            hx-target="#candidate-{{ c.id }}"
-            hx-swap="outerHTML"
-          >
-            Dismiss
-          </button>
-          <button 
-            class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
-            hx-post="/bills/candidates/{{ c.id }}/accept"
-            hx-target="#candidate-{{ c.id }}"
-            hx-swap="outerHTML"
-          >
-            Add Bill
-          </button>
-        </div>
+        <details class="text-[11px] text-slate-500">
+          <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">Why this looks like a bill · edit before adding</summary>
+          <ul class="mt-1.5 ml-4 list-disc space-y-0.5">
+            {% for reason in candidate_reasons[c.id] %}<li>{{ reason }}</li>{% endfor %}
+          </ul>
+          <form method="post" action="/bills/candidates/{{ c.id }}/accept" class="mt-2 flex flex-wrap items-end gap-2">
+            <label class="flex flex-col gap-0.5">
+              <span class="font-semibold text-slate-600">Name</span>
+              <input type="text" name="name" value="{{ c.merchant_name }}" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="font-semibold text-slate-600">Amount</span>
+              <input type="number" step="0.01" min="0" name="amount" value="{{ '%.2f' | format(c.average_amount if c.is_variable else c.last_amount) }}" class="w-28 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+            </label>
+            <button type="submit" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors">Add with changes</button>
+          </form>
+        </details>
       </div>
       {% endfor %}
     </div>
   </div>
   {% endif %}
 
-  <!-- Upcoming bills -->
+  <!-- Upcoming due dates -->
   <div class="space-y-2.5">
     <div class="flex items-end justify-between px-1">
       <div>
         <div class="text-xs font-medium text-slate-500">Upcoming Bills</div>
-        <div class="text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">
-          ${{ "{:,.2f}".format(total_upcoming) }}
-        </div>
+        <div class="text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">{{ money(total_upcoming) }}</div>
         <div class="text-[11px] text-slate-400">Due in the next {{ upcoming_days }} days</div>
       </div>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
       {% for bill, occ in upcoming_bills %}
-      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-        <div class="flex items-center gap-3">
-          {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
+      {% set days = (occ.due_date - today).days %}
+      {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
+      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
+        <div class="flex items-center gap-3 min-w-0">
           <div class="kash-icon-box rounded-xl bg-slate-100 text-slate-600" {% if cat %}style="color: {{ cat.color }};"{% endif %}>
             {{ icon(cat.icon if cat else "calendar", "w-5 h-5") }}
           </div>
-
-          <div>
-            <div class="font-bold text-sm text-slate-900 leading-snug">{{ bill.name }}</div>
-            <div class="text-xs text-slate-400">{{ occ.due_date.strftime("%b %-d") }}</div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm text-slate-900 leading-snug truncate">{{ bill.name }}</div>
+            <div class="text-xs {% if days < 0 %}text-rose-600 font-semibold{% elif days <= 2 %}text-amber-600 font-semibold{% else %}text-slate-400{% endif %}">
+              {{ occ.due_date.strftime("%b %-d") }} ·
+              {% if days < 0 %}overdue {{ -days }} day{{ "s" if days != -1 }}{% elif days == 0 %}due today{% elif days == 1 %}tomorrow{% else %}in {{ days }} days{% endif %}
+            </div>
           </div>
         </div>
-
-        <div class="text-right">
-          <div class="font-bold text-sm text-slate-900">${{ "{:,.2f}".format(bill.expected_amount) }}</div>
+        <div class="flex items-center gap-3 flex-shrink-0">
+          <div class="font-bold text-sm text-slate-900">{% if bill.is_variable_amount %}≈ {% endif %}{{ money(occ.expected_amount) }}</div>
+          <form method="post" action="/bills/occurrences/{{ occ.id }}/paid">
+            <button type="submit" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors" title="Paid outside your linked accounts? Mark it here.">Mark paid</button>
+          </form>
         </div>
       </div>
       {% else %}
@@ -102,32 +167,55 @@
     </div>
   </div>
 
-  <!-- All recurring bills -->
+  <!-- All bills -->
   <div class="space-y-2.5 pt-2">
     <div class="flex items-center justify-between px-1">
       <h3 class="font-bold text-base text-slate-900">Recurring</h3>
+      <span class="text-[11px] text-slate-400">Tap a bill to edit</span>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
       {% for bill in recurring_bills %}
-      <div class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-        <div class="flex items-center gap-3">
-          {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
+      {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
+      {% set last = last_closed.get(bill.id) %}
+      {% set bill_data = {
+        "id": bill.id | string, "name": bill.name, "merchant": bill.merchant_name,
+        "amount": "%.2f" | format(bill.expected_amount), "frequency": bill.frequency.value,
+        "due": bill.next_due_date.isoformat(), "category": (bill.category_id | string) if bill.category_id else "",
+        "variable": bill.is_variable_amount, "status": bill.status.value
+      } %}
+      <div role="button" tabindex="0" onclick="openBillModal({{ bill_data | tojson | forceescape }})" onkeydown="if (event.key === 'Enter') this.click()"
+        class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer {% if bill.status.value == 'paused' %}opacity-60{% endif %}">
+        <div class="flex items-center gap-3 min-w-0">
           <div class="kash-icon-box rounded-xl bg-emerald-100 text-emerald-600" {% if cat %}style="color: {{ cat.color }};"{% endif %}>
             {{ icon(cat.icon if cat else "calendar", "w-5 h-5") }}
           </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 leading-snug">{{ bill.name }}</div>
-            <div class="text-xs text-slate-400"><span class="capitalize">{{ bill.frequency | replace("_", " ") }}</span> · next {{ bill.next_due_date.strftime("%b %-d") }}</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-sm text-slate-900 leading-snug truncate">{{ bill.name }}</span>
+              {% if bill.status.value == "paused" %}<span class="px-1.5 py-px rounded bg-slate-100 text-slate-500 text-[9px] font-bold uppercase">Paused</span>{% endif %}
+              {% if bill.detected_automatically %}<span class="px-1.5 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold uppercase" title="Found by bill detection">Auto</span>{% endif %}
+            </div>
+            <div class="text-xs text-slate-400">{{ frequency_labels[bill.frequency] }} · next {{ bill.next_due_date.strftime("%b %-d") }}</div>
+            {% if last %}
+            <div class="text-[11px] mt-0.5">
+              {% if last.status.value == "missed" %}
+              <span class="text-rose-600 font-semibold">No payment found for {{ last.due_date.strftime("%b %-d") }}</span>
+              {% elif bill.id in price_changed %}
+              <span class="text-amber-600 font-semibold">Price changed: {{ money(last.expected_amount) }} → {{ money(last.paid_amount) }}</span>
+              {% else %}
+              <span class="text-emerald-600">Paid {{ last.paid_at.strftime("%b %-d") if last.paid_at else "" }}{% if last.paid_amount %} · {{ money(last.paid_amount) }}{% endif %}</span>
+              {% endif %}
+            </div>
+            {% endif %}
           </div>
         </div>
-
-        <div class="text-right">
-          <div class="font-bold text-sm text-slate-900">${{ "{:,.2f}".format(bill.expected_amount) }}</div>
+        <div class="text-right flex-shrink-0">
+          <div class="font-bold text-sm text-slate-900">{% if bill.is_variable_amount %}≈ {% endif %}{{ money(bill.expected_amount) }}</div>
         </div>
       </div>
       {% else %}
-      <div class="p-5 text-center text-xs text-slate-400">No recurring bills yet. Add one with the + button.</div>
+      <div class="p-5 text-center text-xs text-slate-400">No bills yet. Add one with + or use “Scan history” to find them in your transactions.</div>
       {% endfor %}
     </div>
   </div>
@@ -136,31 +224,10 @@
 
 <!-- Add Bill Modal -->
 <dialog id="add_bill_modal" class="modal">
-  <div class="modal-box rounded-2xl bg-white border border-slate-200">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 max-h-[90vh]">
     <h3 class="font-bold text-lg text-slate-900 mb-4">Add Bill</h3>
     <form method="POST" action="/bills/new" class="space-y-4">
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Bill Name</label>
-        <input type="text" name="name" placeholder="e.g. Water Utility" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Amount</label>
-        <input type="number" step="0.01" name="expected_amount" placeholder="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Frequency</label>
-        <select name="frequency" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
-          <option value="monthly">Monthly</option>
-          <option value="weekly">Weekly</option>
-          <option value="biweekly">Bi-weekly</option>
-          <option value="quarterly">Quarterly</option>
-          <option value="annual">Annual</option>
-        </select>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Next Due Date</label>
-        <input type="date" name="next_due_date" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500" required />
-      </div>
+      {{ bill_form_fields("add") }}
       <div class="flex items-center justify-end gap-2 pt-2">
         <button type="button" onclick="add_bill_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
         <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Bill</button>
@@ -168,4 +235,56 @@
     </form>
   </div>
 </dialog>
+
+<!-- Edit Bill Modal -->
+<dialog id="edit_bill_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 max-h-[90vh]">
+    <h3 class="font-bold text-lg text-slate-900 mb-4">Edit Bill</h3>
+    <form id="edit_bill_form" method="POST" class="space-y-4">
+      {{ bill_form_fields("edit") }}
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1" for="edit_status">Status</label>
+        <select id="edit_status" name="status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          <option value="active">Active</option>
+          <option value="paused">Paused (no due dates or reminders)</option>
+          <option value="archived">Archived (hidden)</option>
+        </select>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button type="submit" form="delete_bill_form" class="px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors" onclick="return confirmDelete()">Delete</button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="edit_bill_modal.close()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+        </div>
+      </div>
+    </form>
+    <form id="delete_bill_form" method="POST"></form>
+  </div>
+</dialog>
+
+<script>
+  function openBillModal(bill) {
+    document.getElementById("edit_bill_form").action = `/bills/${bill.id}/edit`;
+    document.getElementById("delete_bill_form").action = `/bills/${bill.id}/delete`;
+    document.getElementById("edit_name").value = bill.name;
+    document.getElementById("edit_amount").value = bill.amount;
+    document.getElementById("edit_frequency").value = bill.frequency;
+    document.getElementById("edit_variable").checked = !!bill.variable;
+    document.getElementById("edit_due").value = bill.due;
+    document.getElementById("edit_category").value = bill.category || "";
+    document.getElementById("edit_merchant").value = bill.merchant;
+    document.getElementById("edit_status").value = bill.status;
+    edit_bill_modal.showModal();
+  }
+  // Two clicks instead of a browser confirm() dialog
+  let deleteArmed = false;
+  function confirmDelete() {
+    const btn = document.querySelector('[form="delete_bill_form"]');
+    if (deleteArmed) return true;
+    deleteArmed = true;
+    btn.textContent = "Tap again to delete";
+    setTimeout(() => { deleteArmed = false; btn.textContent = "Delete"; }, 3000);
+    return false;
+  }
+</script>
 {% endblock %}
