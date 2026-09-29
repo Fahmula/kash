@@ -15,6 +15,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -103,6 +105,16 @@ class UserSettingsModel(Base, TimestampMixin):
     sync_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     sync_interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sync_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Optional AI categorization (0005, docs/AI_PLAN.md). Off unless enabled.
+    ai_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    ai_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    ai_base_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ai_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ai_api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_auto_apply_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ai_monthly_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dashboard_widgets: Mapped[list[str]] = mapped_column(
         JsonType,
         default=lambda: [

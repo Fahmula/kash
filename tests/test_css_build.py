@@ -21,6 +21,7 @@ JS_HOOKS = {
     "condition-row",
     "group-container",
     "group-content",
+    "htmx-indicator",  # styled by HTMX itself
     "rule-existing",
     "rule-new",
     "rule-section",

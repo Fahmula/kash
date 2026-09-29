@@ -424,6 +424,14 @@ class UserSettings(BaseDomainModel):
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None
     sync_timezone: str | None = None
+    # Optional AI categorization (docs/AI_PLAN.md); the key is stored encrypted.
+    ai_enabled: bool = False
+    ai_provider: str | None = None
+    ai_base_url: str | None = None
+    ai_model: str | None = None
+    ai_api_key_encrypted: str | None = None
+    ai_auto_apply_threshold: float | None = None  # None = never auto-apply
+    ai_monthly_limit: int | None = None
 
 
 # --- Dashboard Summary ---
