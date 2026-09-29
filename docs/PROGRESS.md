@@ -74,7 +74,8 @@ Removed everything fake and fixed bugs found in a full code review.
 - Dashboard Income card is a single number again (Salary/Other breakdown stays on Reports). New "needs a category" nudges: a banner with the month's uncategorized transactions and a "deposits need a category" link on the Income card. Transactions has an "Uncategorized" category filter (`?category_id=none`), and search keeps filters that came from dashboard links.
 - Transactions table: fixed layout so long descriptions truncate instead of hiding the Amount column; card list below 1024px.
 - Transaction modal: "Add to existing rule" alongside "New rule". The match text becomes an extra "or" alternative on the chosen rule (multi-condition "and" rules are kept together as a group); only the new alternative is applied to history. 126 tests passing.
-- Found: templates use Tailwind 3 classes but the vendored `tailwind.min.css` is Tailwind 2.2.19 (with a few colors shimmed in `app.css`), so ~100 utilities (e.g. `text-[11px]`, many hover/amber/rose shades, opacity modifiers, `shrink-0`) do nothing. See TASK-P55-14.
+- Found: templates use Tailwind 3 classes but the vendored `tailwind.min.css` is Tailwind 2.2.19 (with a few colors shimmed in `app.css`), so ~100 utilities (e.g. `text-[11px]`, many hover/amber/rose shades, opacity modifiers, `shrink-0`) did nothing.
+- Fixed (TASK-P55-14): Tailwind 3 build from the templates via `scripts/build_css.sh` (32 KB instead of 2.9 MB); `app.css` color shims removed; CSS order is DaisyUI → Tailwind → app.css. Small text, hover states, and tinted backgrounds now render as designed. 128 tests passing.
 
 ---
 

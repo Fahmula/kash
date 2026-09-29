@@ -120,3 +120,11 @@ This document records the foundational architectural and design decisions made f
   Income = Salary + Other (shown as one number on the dashboard; Reports shows the breakdown). A payback bigger than the purchase it covers simply leaves that category slightly negative, which lowers total spending; splitting the deposit is the exact alternative once splits have a UI. Net cash flow is always all money in minus all money out, whichever buckets it lands in.
   Payment apps (Zelle, Cash App, Venmo, Xoom) are not transfers by default: money sent goes to a "Person to Person" spending category, money received stays uncategorized. Active transfer matching rules in "links" mode pair a debit and a credit with the same amount in different accounts within a few days; this runs after every sync and on "apply all rules". The "Transfers" and "Credit Card Payment" default categories are flagged as transfers (existing installs are backfilled on startup if no category is flagged yet).
 - **Consequences**: Salary is reliable regardless of other deposits, and paybacks no longer inflate both income and spending. Money you receive for shared costs should be filed under the spending category it covers.
+
+---
+
+## ADR-012: Build Tailwind CSS From the Templates
+- **Status**: Accepted (2026-09-29)
+- **Context**: Templates are written for Tailwind 3, but the vendored file was the full Tailwind 2.2.19 build (2.9 MB). About 100 classes in use (arbitrary sizes like `text-[11px]`, most hover/tint variants) did not exist, and `app.css` patched some colors with `!important`, which also blocked hover states.
+- **Decision**: Compile `static/css/tailwind.min.css` with the standalone Tailwind CLI (v3.4.17, pinned in `scripts/build_css.sh`) from `tailwind.config.js`, scanning templates and web Python files. Commit the output so running Kash needs no Node or build step. DaisyUI stays a vendored stylesheet and loads before Tailwind so utility classes win. A test fails when a template uses a class missing from the build.
+- **Consequences**: 32 KB CSS instead of 2.9 MB; classes render as written. Changing template classes requires re-running the build script.

@@ -64,3 +64,6 @@ Thumbs.db
 # Node / Tailwind build artifacts (if applicable)
 node_modules/
 .npm
+
+# Tailwind CLI download (scripts/build_css.sh)
+.cache/

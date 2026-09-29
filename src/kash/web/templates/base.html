@@ -6,8 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{% block title %}Kash - Personal Finance{% endblock %}</title>
   
-  <link rel="stylesheet" href="/static/css/tailwind.min.css">
+  {# DaisyUI components first, then Tailwind utilities so utility classes win #}
   <link rel="stylesheet" href="/static/css/daisyui.min.css">
+  <link rel="stylesheet" href="/static/css/tailwind.min.css">
   <link rel="stylesheet" href="/static/css/app.css">
   
   <script src="/static/js/htmx.min.js"></script>

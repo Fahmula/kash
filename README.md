@@ -38,5 +38,13 @@ Open [http://localhost:8000](http://localhost:8000). On first start Kash creates
 
 Run the tests with `pytest` (they use a throwaway SQLite database, never your real one).
 
+### Styles (Tailwind CSS)
+The compiled `src/kash/web/static/css/tailwind.min.css` is committed, so running Kash needs no Node or build step. After adding or changing Tailwind classes in templates, rebuild it:
+```bash
+./scripts/build_css.sh          # one-off build (downloads the standalone Tailwind CLI once into .cache/)
+./scripts/build_css.sh --watch  # rebuild while you edit
+```
+`tests/test_css_build.py` fails if a template uses a class that isn't in the built file.
+
 ## License
 MIT. See [LICENSE](LICENSE).

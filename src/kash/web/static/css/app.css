@@ -37,88 +37,10 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* ==========================================================================
-   Color Palette Utilities (Full support for Slate, Emerald, Rose, Amber, Indigo)
-   ========================================================================== */
-
-/* Slate */
-.bg-slate-50 { background-color: #f8fafc !important; }
-.bg-slate-100 { background-color: #f1f5f9 !important; }
-.bg-slate-200 { background-color: #e2e8f0 !important; }
-.bg-slate-300 { background-color: #cbd5e1 !important; }
-.bg-slate-700 { background-color: #334155 !important; }
-.bg-slate-800 { background-color: #1e293b !important; }
-.bg-slate-900 { background-color: #0f172a !important; }
-.bg-kash-dark { background-color: #182232 !important; }
-.bg-sidebar-dark { background-color: #131b26 !important; }
-
-.text-slate-900 { color: #0f172a !important; }
-.text-slate-800 { color: #1e293b !important; }
-.text-slate-700 { color: #334155 !important; }
-.text-slate-600 { color: #475569 !important; }
-.text-slate-500 { color: #64748b !important; }
-.text-slate-400 { color: #94a3b8 !important; }
-.text-slate-300 { color: #cbd5e1 !important; }
-
-.border-slate-100 { border-color: #f1f5f9 !important; }
-.border-slate-200 { border-color: #e2e8f0 !important; }
-.border-slate-300 { border-color: #cbd5e1 !important; }
-.border-slate-800 { border-color: #1e293b !important; }
-
-/* Emerald (Green / Income) */
-.bg-emerald-50 { background-color: #ecfdf5 !important; }
-.bg-emerald-100 { background-color: #d1fae5 !important; }
-.bg-emerald-500 { background-color: #10b981 !important; }
-.bg-emerald-600 { background-color: #059669 !important; }
-.bg-emerald-700 { background-color: #047857 !important; }
-
-.text-emerald-400 { color: #34d399 !important; }
-.text-emerald-500 { color: #10b981 !important; }
-.text-emerald-600 { color: #059669 !important; }
-.text-emerald-700 { color: #047857 !important; }
-
-.border-emerald-100 { border-color: #d1fae5 !important; }
-.border-emerald-500 { border-color: #10b981 !important; }
-.border-emerald-600 { border-color: #059669 !important; }
-
-/* Rose (Red / Expense) */
-.bg-rose-50 { background-color: #fff1f2 !important; }
-.bg-rose-100 { background-color: #ffe4e6 !important; }
-.bg-rose-500 { background-color: #f43f5e !important; }
-.bg-rose-600 { background-color: #e11d48 !important; }
-
-.text-rose-400 { color: #fb7185 !important; }
-.text-rose-500 { color: #f43f5e !important; }
-.text-rose-600 { color: #e11d48 !important; }
-
-/* Blue & Indigo */
-.bg-blue-50 { background-color: #eff6ff !important; }
-.bg-blue-100 { background-color: #dbeafe !important; }
-.bg-blue-500 { background-color: #3b82f6 !important; }
-.bg-blue-600 { background-color: #2563eb !important; }
-.text-blue-500 { color: #3b82f6 !important; }
-.text-blue-600 { color: #2563eb !important; }
-
-/* Amber & Orange */
-.bg-amber-50 { background-color: #fffbeb !important; }
-.bg-amber-100 { background-color: #fef3c7 !important; }
-.bg-amber-500 { background-color: #f59e0b !important; }
-.text-amber-500 { color: #f59e0b !important; }
-.text-amber-600 { color: #d97706 !important; }
-.bg-orange-50 { background-color: #fff7ed !important; }
-.bg-orange-100 { background-color: #ffedd5 !important; }
-.text-orange-500 { color: #f97316 !important; }
-.text-orange-600 { color: #ea580c !important; }
-
-/* Purple */
-.bg-purple-50 { background-color: #faf5ff !important; }
-.bg-purple-100 { background-color: #f3e8ff !important; }
-.text-purple-600 { color: #9333ea !important; }
-
-/* Teal */
-.bg-teal-50 { background-color: #f0fdfa !important; }
-.bg-teal-100 { background-color: #ccfbf1 !important; }
-.text-teal-600 { color: #0d9488 !important; }
+/* Tailwind 3 colors (slate, emerald, rose, amber, ...) come from tailwind.min.css,
+   built by scripts/build_css.sh. Only Kash-specific colors live here. */
+.bg-kash-dark { background-color: #182232; }
+.bg-sidebar-dark { background-color: #131b26; }
 
 /* ==========================================================================
    Cards & Component Styling
