@@ -76,8 +76,8 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 
 ### Phase 7: Recurring Transactions, Reports & Polish
 - [x] `TASK-P7-01`: **Database-only data provider** — done in P5.5 (demo mode removed).
-- [ ] `TASK-P7-02`: **General recurring transactions** — recurring income, transfers, and debt payments, separate from Bills (ADR-005), feeding cash-flow forecasts.
-- [~] `TASK-P7-03`: **Reports** — monthly report and CSV export done. Remaining: net worth over time, custom date ranges, charts across months.
+- [-] `TASK-P7-02`: **General recurring transactions** — dropped (2026-09-29): Bills cover what's needed. A prototype (Income & Transfers page + end-of-month forecast) was built and removed before commit. The `recurring_transactions` table stays unused.
+- [x] `TASK-P7-03`: **Reports** — date ranges (this/last month, last 3/6/12 months, year to date, all time, custom) with month arrows for single months; income vs. expenses by month (bars + table); net worth over time (SVG line) rebuilt from transactions and daily balance snapshots (ADR-014); all links follow the range. Code: `services/reports.py`, `web/routes/reports.py`. Still open: JSON export of reports.
 - [ ] `TASK-P7-04`: **Customizable dashboard widgets** — reorder/toggle widgets, persisted per user.
 - [x] `TASK-P7-05`: **Router refactor** — done in P5.5. Remaining: `rules.html` (~70KB) could be split into partials.
 - [ ] `TASK-P7-06`: **Settings persistence** — currency, locale, theme stored in `user_settings` and used for formatting.

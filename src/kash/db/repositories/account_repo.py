@@ -5,9 +5,9 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from kash.db.models import AccountModel
+from kash.db.models import AccountModel, BalanceSnapshotModel
 from kash.db.repositories.mappers import account_to_domain
-from kash.domain.models import Account
+from kash.domain.models import Account, BalanceSnapshot
 
 
 class SqlAccountRepository:
@@ -92,3 +92,39 @@ class SqlAccountRepository:
             result = await session.execute(stmt)
             await session.commit()
             return bool(result.rowcount and result.rowcount > 0)
+
+    async def list_balance_snapshots(self, user_id: UUID) -> list[BalanceSnapshot]:
+        """Every saved daily balance of the user's accounts, oldest first."""
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(BalanceSnapshotModel)
+                .join(AccountModel, AccountModel.id == BalanceSnapshotModel.account_id)
+                .where(AccountModel.user_id == user_id)
+                .order_by(BalanceSnapshotModel.date.asc())
+            )
+            return [
+                BalanceSnapshot(account_id=m.account_id, date=m.date, balance=m.balance)
+                for m in result.scalars().all()
+            ]
+
+    async def save_balance_snapshot(self, snapshot: BalanceSnapshot) -> None:
+        """Insert or replace one account's balance for one day."""
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(BalanceSnapshotModel).where(
+                    BalanceSnapshotModel.account_id == snapshot.account_id,
+                    BalanceSnapshotModel.date == snapshot.date,
+                )
+            )
+            model = result.scalar_one_or_none()
+            if model is None:
+                session.add(
+                    BalanceSnapshotModel(
+                        account_id=snapshot.account_id, date=snapshot.date, balance=snapshot.balance
+                    )
+                )
+            elif model.balance != snapshot.balance:
+                model.balance = snapshot.balance
+            else:
+                return
+            await session.commit()

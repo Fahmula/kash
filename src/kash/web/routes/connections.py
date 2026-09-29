@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from kash.domain.models import BankConnection, BankConnectionStatus
 from kash.services.bank import BankProviderError, BankSyncService
 from kash.services.bills.service import after_import_hook
+from kash.services.reports import record_snapshots
 from kash.services.security import encrypt_credentials
 from kash.web.deps import (
     OWNER_USER_ID,
@@ -81,6 +82,7 @@ async def create_connection(
     result = await BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
     ).sync_connection(saved.id, OWNER_USER_ID)
+    await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
@@ -101,6 +103,7 @@ async def sync_connection(
         ).sync_connection(connection_id, OWNER_USER_ID)
     except ValueError as exc:
         return redirect_to(target, error=str(exc))
+    await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")

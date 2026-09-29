@@ -141,3 +141,14 @@ This document records the foundational architectural and design decisions made f
   4. Matching and rolling run on the Bills page and after every sync; the active "Recurring" matching rule can switch matching off.
 - **Consequences**: Transparent, adjustable matching with no schema changes. A bill paid from an account Kash can't see is marked missed unless marked paid by hand.
 
+
+---
+
+## ADR-014: Net Worth History From Transactions and Daily Snapshots
+- **Status**: Accepted (2026-09-29)
+- **Context**: Reports need net worth over time, but accounts only store today's balance. Transaction history exists for bank accounts; investment values also change without transactions.
+- **Decision**:
+  1. New table `balance_snapshots` (account, day, balance; unique per account per day). It is a new table, so `create_all` adds it to existing databases; Alembic `0002` creates it for Alembic-managed ones. Snapshots are saved on Dashboard and Reports visits and after every sync (replacing that day's row).
+  2. An account's balance at the end of day D = the earliest snapshot on or after D (or today's balance if none) minus the posted transactions after D up to that anchor. Net worth then uses the same rules as today's figure (`calculate_net_worth`: active accounts included in net worth; liabilities stored negative).
+  3. Charts are server-rendered (CSS bars, a stretched SVG line with non-scaling strokes and HTML labels) with no JavaScript library.
+- **Consequences**: History is available immediately for bank accounts and becomes exact from the first snapshot on. Investment gains before the first snapshot are not visible, and a transaction imported late with an earlier date can make days before a snapshot slightly off.

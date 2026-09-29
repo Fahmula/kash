@@ -294,6 +294,19 @@ CREATE TABLE recurring_transactions (
 CREATE INDEX idx_recurring_user ON recurring_transactions(user_id);
 ```
 
+### 2.11a `balance_snapshots`
+One balance per account per day, saved as Kash sees it, for net worth history (ADR-014).
+```sql
+CREATE TABLE balance_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    balance NUMERIC(18, 4) NOT NULL,
+    CONSTRAINT uq_snapshot_account_date UNIQUE (account_id, date)
+);
+CREATE INDEX idx_snapshots_date ON balance_snapshots(date);
+```
+
 ### 2.12 `budgets`
 Monthly category allocations.
 ```sql

@@ -87,6 +87,14 @@ Removed everything fake and fixed bugs found in a full code review.
 - Monthly bills progress card on Bills: paid so far, left to pay, overdue, and each due date this month (`month_progress` in `services/bills/service.py`). 162 tests passing.
 - Fixed: bills added from detection start at their next due date, so the payment just made (e.g. this month's) was never recorded and the progress card and "Paid" lines stayed empty. `refresh_bills` now looks one period back for a bill with no paid/missed history and records that payment as paid (linked to the transaction); nothing is marked missed if there isn't one. Existing bills are corrected on the next Bills page load or sync. Removed duplicate `bills-1.html` and `tailwind.min-1.css`. 164 tests passing.
 
+## Phase 7: Reports (2026-09-29)
+- `TASK-P7-02` (recurring income/transfers) dropped: Bills cover it. A prototype was built and removed before commit; its 8 unused columns remain on `recurring_transactions` in the dev database (nullable/defaulted, harmless).
+- Removed two test transactions from the dev database (a 1970-01-01 card hold and "Phone Test Coffee"); backup at `data/kash.db.bak-2026-09-29-before-test-cleanup`. The 1970 date came from SimpleFIN pending items with `posted: 0` (separate fix).
+- `TASK-P7-03`: Reports take a date range (presets or custom `start`/`end`); `?period=YYYY-MM` still works with the month arrows. New "Income vs. Expenses" by month (CSS bars, monthly totals table) and "Net Worth" over time (server-rendered SVG, weekly points up to ~3 months, month ends beyond). Cards and category links open Transactions for the same range.
+- New `balance_snapshots` table (one row per account per day), saved on Dashboard/Reports visits and after every sync. Net worth on a past day = the nearest later snapshot (or today's balance) minus the transactions in between (ADR-014).
+- Fixed the `arrow-left-right` icon (it drew a mountain), used by the Transfers category and Rules.
+- 170 tests passing.
+
 ---
 
 ## Decision Log
@@ -100,11 +108,12 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-28 | Transfers (paired or by category) are never income or spending. | ADR-011 |
 | 2026-09-29 | Tailwind CSS built from templates and committed. | ADR-012 |
 | 2026-09-29 | Bill payments matched by merchant key + frequency window; dismissals remember price. | ADR-013 |
+| 2026-09-29 | TASK-P7-02 (recurring income/transfers) dropped; Bills are enough. | PROJECT_PLAN |
+| 2026-09-29 | Net worth history rebuilt from transactions, anchored on daily balance snapshots. | ADR-014 |
 
 ---
 
-## Next Steps: Phase 7 (Recurring Transactions, Reports & Polish)
-1. `TASK-P7-02`: recurring income and transfers (paychecks, savings transfers) for cash-flow forecasts.
-2. `TASK-P7-03`: reports across months (net worth over time, custom ranges, charts).
-3. `TASK-P7-06`: settings persistence (currency, locale, theme).
-4. Open from 5.5: `TASK-P55-13` split-transaction UI.
+## Next Steps: Phase 7 (Polish)
+1. `TASK-P7-06`: settings persistence (currency, locale, theme).
+2. `TASK-P7-04`: customizable dashboard widgets.
+3. Open from 5.5: `TASK-P55-13` split-transaction UI.

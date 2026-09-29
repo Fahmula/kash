@@ -8,9 +8,9 @@
 - **Transactions**: Search, filters, manual entry, quick "make a rule from this" flow, and CSV export.
 - **Categories**: Two-level groups and categories with icons, colors, and hide/transfer flags.
 - **Rules engine**: Automatic categorization and description cleanup with nested and/or conditions, safe regex, and a live preview before saving.
-- **Bills**: Upcoming due dates and recurring bills. Automatic bill detection is in progress.
+- **Bills**: Upcoming due dates, monthly paid/left-to-pay progress, automatic bill detection with review, and payment matching.
 - **Budgets**: Monthly per-category budgets.
-- **Reports**: Monthly income, spending, and savings rate by category.
+- **Reports**: Income, spending, and savings rate by category for any month or date range, income vs. expenses by month, and net worth over time.
 - **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM).
 
 ## Documentation

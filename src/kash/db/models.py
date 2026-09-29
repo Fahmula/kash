@@ -576,6 +576,25 @@ class RecurringTransactionModel(Base, TimestampMixin):
     category: Mapped[CategoryModel | None] = relationship("CategoryModel")
 
 
+class BalanceSnapshotModel(Base):
+    """An account's balance on one day, saved as Kash sees it (net worth history)."""
+
+    __tablename__ = "balance_snapshots"
+    __table_args__ = (
+        UniqueConstraint("account_id", "date", name="uq_snapshot_account_date"),
+        Index("idx_snapshots_date", "date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    balance: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+
+
 class BudgetModel(Base, TimestampMixin):
     """Monthly budget envelope for a category."""
 

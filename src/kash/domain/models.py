@@ -53,6 +53,14 @@ class Account(BaseDomainModel):
     updated_at: datetime = Field(default_factory=_utc_now)
 
 
+class BalanceSnapshot(BaseDomainModel):
+    """An account's balance at the end of one day (for net worth history)."""
+
+    account_id: UUID
+    date: date
+    balance: Decimal
+
+
 # --- Bank Connections & Synchronization ---
 
 

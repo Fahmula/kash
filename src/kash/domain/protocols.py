@@ -11,6 +11,7 @@ from uuid import UUID
 
 from kash.domain.models import (
     Account,
+    BalanceSnapshot,
     BankConnection,
     Bill,
     BillDetectionCandidate,
@@ -41,6 +42,8 @@ class AccountRepository(Protocol):
     async def create_account(self, account: Account) -> Account: ...
     async def update_account(self, account: Account) -> Account: ...
     async def delete_account(self, account_id: UUID) -> bool: ...
+    async def list_balance_snapshots(self, user_id: UUID) -> list[BalanceSnapshot]: ...
+    async def save_balance_snapshot(self, snapshot: BalanceSnapshot) -> None: ...
 
 
 class TransactionRepository(Protocol):

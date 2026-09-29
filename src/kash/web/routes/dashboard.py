@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
 from kash.services.ledger import counts_as_cash_flow, income_category_ids, spending_by_category
+from kash.services.reports import record_snapshots
 from kash.web.deps import (
     OWNER_USER_ID,
     Provider,
@@ -43,6 +44,7 @@ async def dashboard(
     """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month)."""
     user_id = OWNER_USER_ID
     rng = dashboard_range(period)
+    await record_snapshots(provider, user_id)  # daily balances for net worth history
 
     summary = await provider.dashboard.get_summary(
         user_id,
