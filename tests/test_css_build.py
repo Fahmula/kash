@@ -12,7 +12,7 @@ CSS = WEB / "static" / "css"
 
 # Provided by the vendored DaisyUI stylesheet, not by Tailwind.
 DAISYUI = re.compile(
-    r"^(?:[a-z-]+:)*(?:(?:badge|btn|checkbox|modal|select|textarea|toggle)(?:-[a-z0-9-]+)?"
+    r"^(?:[a-z-]+:)*(?:(?:badge|btn|checkbox|input|modal|select|textarea|toggle)(?:-[a-z0-9-]+)?"
     r"|(?:bg|text|border|divide)-base-(?:100|200|300|content)(?:/\d+)?)$"
 )
 # Hooks for JavaScript / HTMX, not styles.

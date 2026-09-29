@@ -19,9 +19,11 @@ FROM python:3.13-slim AS runner
 
 WORKDIR /app
 
+# tzdata: time zones for SYNC_TIMEZONE (the slim image has none)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
+    tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
@@ -38,4 +40,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/healthz || exit 1
 
-CMD ["uvicorn", "kash.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# One worker: the automatic bank sync runs inside the app process.
+# Behind a reverse proxy, set FORWARDED_ALLOW_IPS to the proxy's address so the
+# real client IP (used to limit failed logins) and https scheme are trusted.
+CMD ["uvicorn", "kash.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

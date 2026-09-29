@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from argon2 import PasswordHasher
 
 _TMP_DIR = Path(tempfile.mkdtemp(prefix="kash-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP_DIR / 'app.db'}"
@@ -21,30 +22,52 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from kash.db import session as db_session  # noqa: E402
 from kash.main import app  # noqa: E402
-from kash.services import formatting  # noqa: E402
+from kash.services import auth, formatting  # noqa: E402
 from kash.web.deps import get_bank_providers, get_data_provider  # noqa: E402
 from tests.fakes import MockBankProvider  # noqa: E402
 
+# Argon2's real cost is deliberately slow; tests only need it to work.
+auth._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
 
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    """App client backed by a brand-new SQLite database (seeded with default categories/rules).
+# Login used by the ``client`` fixture (test database only).
+TEST_EMAIL = "owner@example.test"
+TEST_PASSWORD = "test-password-123"
 
-    Bank sync uses the in-test fake provider instead of SimpleFIN.
-    """
+
+def _app_client(logged_in: bool) -> Iterator[TestClient]:
     db_file = _TMP_DIR / "app.db"
     if db_file.exists():
         db_file.unlink()
     db_session._engine = None
     db_session._session_factory = None
     get_data_provider.cache_clear()
+    auth.throttle = auth.LoginThrottle()
     app.dependency_overrides[get_bank_providers] = lambda: {"mock": MockBankProvider()}
 
     with TestClient(app) as test_client:
+        if logged_in:
+            test_client.post(
+                "/setup",
+                data={"email": TEST_EMAIL, "password": TEST_PASSWORD, "confirm": TEST_PASSWORD},
+            )
         yield test_client
 
     app.dependency_overrides.clear()
     get_data_provider.cache_clear()
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    """Logged-in app client backed by a brand-new SQLite database (seeded with default
+    categories/rules). Bank sync uses the in-test fake provider instead of SimpleFIN.
+    """
+    yield from _app_client(logged_in=True)
+
+
+@pytest.fixture
+def fresh_client() -> Iterator[TestClient]:
+    """Like ``client`` but on an instance where no account has been created yet."""
+    yield from _app_client(logged_in=False)
 
 
 @pytest.fixture

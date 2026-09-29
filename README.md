@@ -12,7 +12,8 @@
 - **Budgets**: Monthly per-category budgets.
 - **Reports**: Income, spending, and savings rate by category for any month or date range, income vs. expenses by month, and net worth over time.
 - **Settings**: Display currency, number/date format, and Light / Dark / Follow-system theme.
-- **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM).
+- **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM); optional automatic sync at fixed hours.
+- **Login**: One account per instance (Argon2id passwords, secure session cookies).
 
 ## Documentation
 - [Project Plan & Roadmap](docs/PROJECT_PLAN.md)
@@ -22,6 +23,7 @@
 - [Decision Records](docs/DECISIONS.md)
 - [Progress Log](docs/PROGRESS.md)
 - [Testing Strategy](docs/TESTING.md)
+- [Deploying with Docker](docs/DEPLOYMENT.md)
 
 ## Quick start (development)
 ```bash
@@ -32,10 +34,12 @@ uv venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 
-cp .env.example .env   # then edit DATABASE_URL, OWNER_NAME, DATA_ENCRYPTION_KEY
+cp .env.example .env   # for local use, uncomment the "Local development" lines
 uvicorn kash.main:app --reload --port 8000
 ```
-Open [http://localhost:8000](http://localhost:8000). On first start Kash creates the database tables and a default set of categories and rules.
+Open [http://localhost:8000](http://localhost:8000). On first start Kash creates the database tables and a default set of categories and rules, and asks you to create your account.
+
+To run it on a server with Docker and PostgreSQL (including automatic bank sync every 4 hours), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Run the tests with `pytest` (they use a throwaway SQLite database, never your real one).
 

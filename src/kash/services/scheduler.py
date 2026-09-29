@@ -1,0 +1,85 @@
+"""Automatic bank sync at fixed hours of the day (e.g. every 4 hours: 0, 4, 8, 12, 16, 20).
+
+Runs inside the app process (one uvicorn worker). Each run syncs every active
+connection the same way the "Sync with Bank" button does. Six runs a day stay
+well under SimpleFIN's 24 requests/day; the provider's own rate-limit guard
+still applies.
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from kash.domain.models import BankConnectionStatus
+from kash.domain.protocols import BankProvider, DataProvider
+from kash.owner import OWNER_USER_ID
+from kash.services.bank.sync import BankSyncService
+from kash.services.bills.service import after_import_hook
+from kash.services.reports import record_snapshots
+
+logger = logging.getLogger(__name__)
+
+
+def parse_hours(value: str) -> list[int]:
+    """``"0,4,8"`` -> ``[0, 4, 8]``; empty means off. Raises ValueError on bad input."""
+    hours = sorted({int(part) for part in value.replace(" ", "").split(",") if part})
+    if any(h < 0 or h > 23 for h in hours):
+        raise ValueError(f"Sync hours must be between 0 and 23: {value!r}")
+    return hours
+
+
+def next_run(now: datetime, hours: list[int]) -> datetime:
+    """The next time (after ``now``, same time zone) at one of ``hours``:00."""
+    for day in range(2):
+        base = (now + timedelta(days=day)).replace(minute=0, second=0, microsecond=0)
+        for hour in hours:
+            candidate = base.replace(hour=hour)
+            if candidate > now:
+                return candidate
+    raise ValueError("no sync hours")
+
+
+async def sync_all(provider: DataProvider, bank_providers: dict[str, BankProvider]) -> int:
+    """Sync every active connection; returns how many synced without errors."""
+    service = BankSyncService(
+        provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
+    )
+    ok = 0
+    for connection in await provider.bank_connections.list_connections(OWNER_USER_ID):
+        if connection.status != BankConnectionStatus.ACTIVE:
+            continue
+        try:
+            result = await service.sync_connection(connection.id, OWNER_USER_ID)
+        except Exception:
+            logger.exception("Scheduled sync failed for %s", connection.institution_name)
+            continue
+        if result.errors:
+            logger.warning(
+                "Scheduled sync of %s: %s", connection.institution_name, "; ".join(result.errors)
+            )
+        else:
+            ok += 1
+    await record_snapshots(provider, OWNER_USER_ID)
+    return ok
+
+
+async def run_forever(
+    hours: list[int],
+    timezone: str,
+    get_provider: Callable[[], DataProvider],
+    get_bank_providers: Callable[[], dict[str, BankProvider]],
+) -> None:
+    """Sleep until each scheduled hour, then sync. Cancel the task to stop it."""
+    zone = ZoneInfo(timezone)
+    while True:
+        now = datetime.now(zone)
+        due = next_run(now, hours)
+        logger.info("Next bank sync at %s", due.isoformat())
+        await asyncio.sleep(max(0.0, due.timestamp() - now.timestamp()))  # DST-safe
+        try:
+            synced = await sync_all(get_provider(), get_bank_providers())
+            logger.info("Scheduled bank sync done (%d connection(s))", synced)
+        except Exception:
+            logger.exception("Scheduled bank sync failed")

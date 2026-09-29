@@ -28,13 +28,15 @@ async def load_display_settings() -> None:
 
 
 @router.get("/settings", response_class=HTMLResponse)
-async def settings_page(request: Request) -> HTMLResponse:
+async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
     """Application preferences."""
+    user = await provider.users.get_user(OWNER_USER_ID)
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/settings.html",
         context={
             "active_page": "settings",
+            "account_email": user.email if user else "",
             "current": formatting.current(),
             "currencies": formatting.CURRENCIES,
             "locales": formatting.LOCALES,

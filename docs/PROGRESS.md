@@ -102,6 +102,12 @@ Removed everything fake and fixed bugs found in a full code review.
 - Known issue (reported 2026-09-29): dark mode does not look right on the owner's phone yet; to revisit.
 - Fixed: Budget's ring counted spending in categories without a budget against the budgeted total (683% with only Groceries budgeted; now 63%, matching the dashboard). Unbudgeted spending is shown on its own line. The ring's track follows the theme.
 
+## Phase 8: Login, Docker, scheduled sync (2026-09-29)
+- `TASK-P8-01` (one account per instance; you and your brother each run your own): first visit shows "Create your account" (optional `SETUP_TOKEN`), then login/logout (sidebar and More), password change in Settings. Argon2id, signed HttpOnly/SameSite=Lax session cookie (7 days) that dies when the password or `SECRET_KEY` changes, same-origin check on all form posts, 5 failed logins per 15 min per client. Older installs' placeholder owner password counts as "no account yet", so existing databases go to setup instead of being locked out.
+- `TASK-P8-04` (part): Dockerfile gets tzdata and `--proxy-headers`; compose takes secrets from `.env` (refuses to start without `SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`), no published database port, schedule and time zone settings; `.dockerignore`; `docs/DEPLOYMENT.md`. Production refuses an example or short `SECRET_KEY`.
+- Automatic bank sync (`services/scheduler.py`) at fixed hours in a time zone (DST-safe), syncing every active connection like the Sync button and saving balance snapshots. Off unless `SYNC_SCHEDULE_HOURS` is set (Docker default: every 4 hours).
+- Not verified: Docker build and PostgreSQL (no Docker on the dev machine). 190 tests passing.
+
 ---
 
 ## Decision Log
@@ -118,10 +124,13 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | TASK-P7-02 (recurring income/transfers) dropped; Bills are enough. | PROJECT_PLAN |
 | 2026-09-29 | Net worth history rebuilt from transactions, anchored on daily balance snapshots. | ADR-014 |
 | 2026-09-29 | One display currency/locale; dark theme by re-mapping light utility colors in app.css. | ADR-015 |
+| 2026-09-29 | One login per instance (multi-user later); stateless signed session cookie; Origin check for CSRF. | ADR-016 |
 
 ---
 
 ## Next Steps
-1. `TASK-P8-01`: authentication & sessions (Phase 8).
-2. `TASK-P7-04`: customizable dashboard widgets (kept for later).
+1. Run the Docker setup (docs/DEPLOYMENT.md) on a real server and fix what comes up.
+2. Revisit dark mode on the owner's phone (reported not right).
+3. `TASK-P8-06` password reset command; `TASK-P8-02` CI; `TASK-P8-03` backup & restore.
+4. `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (kept for later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.

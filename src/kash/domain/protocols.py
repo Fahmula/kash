@@ -28,6 +28,7 @@ from kash.domain.models import (
     Goal,
     Rule,
     Transaction,
+    User,
     UserSettings,
 )
 
@@ -208,6 +209,13 @@ class BankProvider(Protocol):
         ...
 
 
+class UserRepository(Protocol):
+    """Protocol for login accounts."""
+
+    async def get_user(self, user_id: UUID) -> User | None: ...
+    async def save_credentials(self, user_id: UUID, email: str, hashed_password: str) -> None: ...
+
+
 class SettingsRepository(Protocol):
     """Protocol for the owner's display settings."""
 
@@ -250,3 +258,6 @@ class DataProvider(Protocol):
 
     @property
     def settings(self) -> SettingsRepository: ...
+
+    @property
+    def users(self) -> UserRepository: ...

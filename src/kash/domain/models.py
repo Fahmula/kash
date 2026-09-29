@@ -396,6 +396,18 @@ class Goal(BaseDomainModel):
         return min(100, int((self.current_amount / self.target_amount * 100).to_integral_value()))
 
 
+# --- Users ---
+
+
+class User(BaseDomainModel):
+    """The instance owner's login (one account per instance for now, ADR-016)."""
+
+    id: UUID
+    email: str
+    hashed_password: str
+    is_active: bool = True
+
+
 # --- Settings ---
 
 

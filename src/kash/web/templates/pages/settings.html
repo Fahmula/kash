@@ -51,6 +51,31 @@
       </div>
     </form>
 
+    <!-- Password -->
+    <form method="post" action="/settings/password" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 class="font-bold text-lg mb-1">Password</h3>
+        <p class="text-xs text-base-content/60">Logged in as <span class="font-semibold text-base-content">{{ account_email }}</span>. Changing the password logs out your other devices.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Current password</span>
+          <input type="password" name="current" autocomplete="current-password" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">New password</span>
+          <input type="password" name="password" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Confirm new password</span>
+          <input type="password" name="confirm" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+      </div>
+      <div class="flex justify-end">
+        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Change password</button>
+      </div>
+    </form>
+
     <!-- Instance -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
       <h3 class="font-bold text-lg mb-1">Instance</h3>

@@ -119,6 +119,9 @@
           <p class="text-xs font-semibold text-white truncate">{{ owner_name or "Kash" }}</p>
           <p class="text-[10px] text-emerald-400 font-medium">Self-Hosted</p>
         </div>
+        <form method="post" action="/logout">
+          <button type="submit" class="text-[11px] font-semibold text-slate-400 hover:text-white transition-colors" title="Log out">Log out</button>
+        </form>
       </div>
     </div>
   </aside>

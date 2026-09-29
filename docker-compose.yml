@@ -1,3 +1,9 @@
+# Kash + PostgreSQL. Secrets come from .env next to this file (copy .env.example);
+# compose refuses to start while a required one is missing.
+#
+#   cp .env.example .env    # then fill in the values marked "required"
+#   docker compose up -d --build
+#   open http://<server>:8000 and create your account
 services:
   app:
     build:
@@ -6,43 +12,40 @@ services:
     container_name: kash_app
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${KASH_PORT:-8000}:8000"
     environment:
-      - ENVIRONMENT=production
-      - DEBUG=false
-      - APP_HOST=0.0.0.0
-      - APP_PORT=8000
-      - POSTGRES_USER=kash_user
-      - POSTGRES_PASSWORD=kash_secure_password
-      - POSTGRES_DB=kash_db
-      - POSTGRES_HOST=db
-      - POSTGRES_PORT=5432
-      - DATABASE_URL=postgresql+asyncpg://kash_user:kash_secure_password@db:5432/kash_db
-      - SECRET_KEY=replace-with-a-production-secret-key-at-least-32-chars
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kash_user}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-kash_db}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in .env}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      OWNER_NAME: ${OWNER_NAME:-}
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      SYNC_SCHEDULE_HOURS: ${SYNC_SCHEDULE_HOURS:-0,4,8,12,16,20}
+      SYNC_TIMEZONE: ${SYNC_TIMEZONE:-America/New_York}
+      TZ: ${SYNC_TIMEZONE:-America/New_York}
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - kash_data:/app/data
 
   db:
     image: postgres:16-alpine
     container_name: kash_postgres
     restart: unless-stopped
-    ports:
-      - "5432:5432"
+    # No published port: only the app container can reach the database.
     environment:
-      - POSTGRES_USER=kash_user
-      - POSTGRES_PASSWORD=kash_secure_password
-      - POSTGRES_DB=kash_db
+      POSTGRES_USER: ${POSTGRES_USER:-kash_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-kash_db}
     volumes:
       - kash_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kash_user -d kash_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
 volumes:
-  kash_data:
   kash_pgdata:

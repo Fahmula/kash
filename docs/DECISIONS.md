@@ -164,3 +164,18 @@ This document records the foundational architectural and design decisions made f
   2. Dark theme: `app.css` re-maps each light color class the templates use, under `[data-theme="dark"]` (including hover/focus/group-hover and `/opacity` variants), instead of adding `dark:` variants to every template. Dark-surface classes (sidebar, hero cards, `text-white`) are untouched. A template that starts using a new light color needs a matching line there.
   3. The theme is rendered on `<html>` by the server; "system" is resolved before paint from `prefers-color-scheme`.
 - **Consequences**: Formatting and theming change in one place; per-user settings need a request-scoped formatter once authentication (P8-01) adds users.
+
+
+---
+
+## ADR-016: One Login per Instance, Stateless Sessions, Origin-Checked Posts
+- **Status**: Accepted (2026-09-29)
+- **Context**: Kash is going on servers others can reach. Each person (owner, brother) runs their own instance, so an instance needs exactly one login now; multi-user in one instance (replacing `OWNER_USER_ID`, ADR-010) is deferred to `TASK-P8-05`.
+- **Decision**:
+  1. The seeded owner row gets real credentials on the first-run setup page; only an Argon2 hash counts as an account (older placeholder values go to setup). An optional `SETUP_TOKEN` must be entered there.
+  2. Session cookie = user id, expiry and an HMAC-SHA256 signature keyed by `SECRET_KEY` plus a fingerprint of the password hash: no session table, and a password change or new secret logs everyone out. HttpOnly, SameSite=Lax, `Secure` via `SECURE_COOKIES`.
+  3. CSRF: every POST/PUT/PATCH/DELETE with an `Origin`/`Referer` from another site (or `null`) is refused; together with SameSite=Lax this covers all existing forms and HTMX calls without per-form tokens.
+  4. A middleware requires the session on every path except `/login`, `/setup`, `/static/`, `/healthz`, `/readyz`; HTMX requests get `HX-Redirect`.
+  5. Failed logins are limited in memory per client address (5 per 15 minutes); behind a proxy, `FORWARDED_ALLOW_IPS` makes the real address visible.
+  6. Scheduled sync runs in the app process at fixed local hours (`SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE`), off by default outside Docker.
+- **Consequences**: Simple to run and reason about. One uvicorn worker only (scheduler and throttle live in the process). No "forgot password" e-mail; a reset command is planned (`TASK-P8-06`).

@@ -83,10 +83,12 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P7-06`: **Settings persistence** — Settings → Display: currency (11), number/date format (12 locales) and theme (Light / Dark / Follow system), stored in `user_settings` and applied to every page (Jinja `money`/`day`/`fulldate`/`clock` filters, `window.kashMoney` in the browser, Python-built reasons). Dark mode fixed (ADR-015); the sidebar switch saves to the server. Code: `services/formatting.py`, `web/routes/settings.py`.
 
 ### Phase 8: Security, Testing & Deployment
-- [ ] `TASK-P8-01`: **Authentication & sessions** — Argon2id passwords, HTTP-only cookies, session expiry, CSRF on HTMX forms; replace `OWNER_USER_ID` with the logged-in user (ADR-010). Remove insecure default `SECRET_KEY` and hardcoded compose credentials.
+- [x] `TASK-P8-01`: **Authentication & sessions** (one account per instance, ADR-016) — first-run account creation (optional `SETUP_TOKEN`), login/logout, Argon2id passwords, signed HttpOnly SameSite=Lax cookies with expiry, same-origin check on every form post (CSRF), failed-login limit, password change (logs out other devices). Production refuses an example/short `SECRET_KEY`; compose secrets moved to `.env`.
+- [ ] `TASK-P8-05`: **Multi-user** (follow-up) — several logins with separate data in one instance: replace `OWNER_USER_ID` (63 uses) with the logged-in user, per-user settings, seeding and sync.
+- [ ] `TASK-P8-06`: **Password reset command** — e.g. `python -m kash.reset_password` inside the container.
 - [ ] `TASK-P8-02`: **CI** — lint, type-check, and tests on every push; coverage report.
 - [ ] `TASK-P8-03`: **Backup & restore** — full JSON export/import and SQL dump instructions.
-- [ ] `TASK-P8-04`: **Production deployment** — finalize Dockerfile/compose, scheduled background sync (every 12 hours within SimpleFIN's 24 requests/day).
+- [~] `TASK-P8-04`: **Production deployment** — Dockerfile (tzdata, proxy headers, single worker), compose with secrets from `.env` and a private database, `docs/DEPLOYMENT.md`; automatic sync at fixed hours (`SYNC_SCHEDULE_HOURS`, default in Docker 0/4/8/12/16/20 America/New_York; off for local dev). Remaining: run the Docker/PostgreSQL setup end to end (not possible on the dev machine), HTTPS reverse-proxy example.
 
 ### Phase 9: Optional AI & Backlog
 - [ ] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it.
