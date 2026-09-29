@@ -141,6 +141,10 @@ Removed everything fake and fixed bugs found in a full code review.
 ## Fix: stale CSS after updates (2026-09-29)
 - Browsers could keep an old `app.css` / `tailwind.min.css` after an update (the owner's phone showed the old, broken dark mode until its cache was cleared). Templates now link `static_url("css/app.css")` -> `/static/css/app.css?v=<8-hex hash of the file>` (`web/static_files.py`): the URL changes only when the file does, recomputed when its modification time changes. No build argument needed. 209 tests passing.
 
+## Mobile dashboard cards (2026-09-29)
+- Removed "net cash flow" under Total Banking Balance (the Surplus/Deficit pill shows it). Instead, like the reference design, the balance card (mobile and desktop) shows the change since the end of last month ("↑ $235.83 (54.7%) this month") and a trend line of the daily banking balance (`balance_series` in `services/reports.py`, from transactions and snapshots); red when down. A past month shows its closing balance ("· Aug 31") and its own change.
+- Income and Expenses cards show the amount with a ⌄ to expand: % vs the compared period, last month's amount (same days; a past month names the month), Salary/Other for income, refunds, spending before refunds and the top category for expenses. The "deposits need a category" nudge stays visible. Native `<details>`, no JavaScript. `DashboardSummary` gains `compare_income`/`compare_expenses`. 212 tests passing.
+
 ---
 
 ## Decision Log

@@ -440,6 +440,9 @@ class DashboardSummary(BaseDomainModel):
     monthly_earned: Decimal = Field(default=Decimal("0.0000"))  # Income-group categories
     monthly_other_income: Decimal = Field(default=Decimal("0.0000"))  # uncategorized money in
     monthly_refunds: Decimal = Field(default=Decimal("0.0000"))  # netted against spending
+    # The period compared with (same days last month, or the whole previous month)
+    compare_income: Decimal = Field(default=Decimal("0.0000"))
+    compare_expenses: Decimal = Field(default=Decimal("0.0000"))
     available_funds: Decimal
     budget_total_budgeted: Decimal
     budget_total_spent: Decimal

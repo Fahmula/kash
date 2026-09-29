@@ -268,3 +268,36 @@ def test_transactions_csv_export(client, run, provider) -> None:
     assert resp.headers["content-type"].startswith("text/csv")
     assert "Bookshop" in resp.text
     assert "-15.00" in resp.text
+
+
+def test_mobile_income_expense_cards_expand_to_details(client, run, provider) -> None:
+    cats = {c.name: c for c in run(provider.categories.list_categories, OWNER_USER_ID)}
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "Payroll", "2000", category_id=cats["Salary & Income"].id)
+    _tx(run, provider, acc, "Market", "-300", category_id=cats["Groceries"].id)
+    _tx(run, provider, acc, "Store refund", "25", category_id=cats["Groceries"].id)
+
+    mobile = client.get("/").text.split("DESKTOP VIEW")[0]
+    assert "net cash flow" not in mobile  # the Surplus/Deficit pill covers it
+    assert mobile.count('class="kash-card-details') == 2
+    assert 'aria-label="Income details"' in mobile and 'aria-label="Expense details"' in mobile
+    assert "Last month" in mobile and "Salary" in mobile
+    assert "Refunds" in mobile and "-$25.00" in mobile and "Before refunds" in mobile
+    assert "Top category" in mobile and "Groceries" in mobile
+
+    past = client.get("/?period=2020-01").text.split("DESKTOP VIEW")[0]
+    assert "December" in past  # a past month names the month it is compared with
+
+
+def test_balance_card_shows_change_since_last_month(client, run, provider) -> None:
+    acc = _account(run, provider, balance="1000")
+    _tx(run, provider, acc, "Paycheck", "250", when=date.today())
+
+    mobile = client.get("/").text.split("DESKTOP VIEW")[0]
+    assert "$1,250.00" in mobile
+    assert "↑ $250.00 (25.0%)" in mobile and "this month" in mobile
+    assert '<svg viewBox="0 0 100 40"' in mobile  # the trend line
+
+    last = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    past = client.get(f"/?period={last}").text.split("DESKTOP VIEW")[0]
+    assert "Total Banking Balance ·" in past and "$1,000.00" in past  # that month's closing balance

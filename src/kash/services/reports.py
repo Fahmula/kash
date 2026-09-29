@@ -102,6 +102,23 @@ def balance_on(
     return balance - undo
 
 
+def _by_account(
+    accounts: Sequence[Account],
+    txs: Sequence[Transaction],
+    snapshots: Sequence[BalanceSnapshot],
+) -> tuple[dict[UUID, list[Transaction]], dict[UUID, list[BalanceSnapshot]]]:
+    """Each account's transactions and snapshots, oldest first."""
+    by_txs: dict[UUID, list[Transaction]] = {a.id: [] for a in accounts}
+    for tx in sorted(txs, key=lambda t: t.date):
+        if tx.account_id in by_txs:
+            by_txs[tx.account_id].append(tx)
+    by_snaps: dict[UUID, list[BalanceSnapshot]] = {a.id: [] for a in accounts}
+    for snap in sorted(snapshots, key=lambda s: s.date):
+        if snap.account_id in by_snaps:
+            by_snaps[snap.account_id].append(snap)
+    return by_txs, by_snaps
+
+
 def net_worth_series(
     accounts: Sequence[Account],
     txs: Sequence[Transaction],
@@ -111,29 +128,39 @@ def net_worth_series(
 ) -> list[tuple[date, Decimal]]:
     """Net worth (assets − debts, same rules as today's figure) on each of ``days``."""
     included = [a for a in accounts if a.is_active and a.include_in_net_worth]
-    by_account_txs: dict[UUID, list[Transaction]] = {a.id: [] for a in included}
-    for tx in sorted(txs, key=lambda t: t.date):
-        if tx.account_id in by_account_txs:
-            by_account_txs[tx.account_id].append(tx)
-    by_account_snaps: dict[UUID, list[BalanceSnapshot]] = {a.id: [] for a in included}
-    for snap in sorted(snapshots, key=lambda s: s.date):
-        if snap.account_id in by_account_snaps:
-            by_account_snaps[snap.account_id].append(snap)
-
+    by_txs, by_snaps = _by_account(included, txs, snapshots)
     series = []
     for day in days:
         on_day = [
             a.model_copy(
-                update={
-                    "current_balance": balance_on(
-                        a, day, by_account_txs[a.id], by_account_snaps[a.id], today
-                    )
-                }
+                update={"current_balance": balance_on(a, day, by_txs[a.id], by_snaps[a.id], today)}
             )
             for a in included
         ]
         series.append((day, calculate_net_worth(on_day)))
     return series
+
+
+def balance_series(
+    accounts: Sequence[Account],
+    txs: Sequence[Transaction],
+    snapshots: Sequence[BalanceSnapshot],
+    days: Sequence[date],
+    today: date,
+) -> list[tuple[date, Decimal]]:
+    """The summed balance of ``accounts`` at the end of each of ``days``
+    (e.g. the dashboard's banking balance)."""
+    by_txs, by_snaps = _by_account(accounts, txs, snapshots)
+    return [
+        (
+            day,
+            sum(
+                (balance_on(a, day, by_txs[a.id], by_snaps[a.id], today) for a in accounts),
+                Decimal("0"),
+            ),
+        )
+        for day in days
+    ]
 
 
 async def record_snapshots(
