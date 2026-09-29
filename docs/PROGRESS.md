@@ -163,6 +163,6 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. Merge PR #1 (P8-10 name at signup, P8-06 password reset).
-3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
+1. `TASK-P8-03` backup & restore (in-app export/import; Unraid appdata backup notes).
+2. Later: `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets.
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.
