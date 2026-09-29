@@ -53,6 +53,25 @@
 <div class="text-[11px] text-slate-500 mt-1 {{ extra }}" title="Money back in a spending category (refunds, paybacks) reduces spending">after {{ summary.monthly_refunds | money(0) }} refunds</div>
 {% endif %}
 {%- endmacro %}
+{% macro balance_change_line(on_dark=false) -%}
+{% if balance_change is not none %}
+{% set up = balance_change >= 0 %}
+<div class="text-xs font-semibold {% if up %}{{ 'text-emerald-400' if on_dark else 'text-emerald-600' }}{% else %}{{ 'text-rose-300' if on_dark else 'text-rose-600' }}{% endif %}">
+  {{ "↑" if up else "↓" }} {{ balance_change | abs | money }}{% if balance_change_pct is not none %} ({{ "{:.1f}".format(balance_change_pct | abs) }}%){% endif %}
+  <span class="font-medium text-slate-400">{{ "this month" if range.is_current else "in " ~ range.month.start.strftime("%B") }}</span>
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro balance_trend(classes, on_dark=false) -%}
+{% if balance_chart %}
+{% set down = balance_change is not none and balance_change < 0 %}
+{% set color = ('text-rose-300' if on_dark else 'text-rose-500') if down else ('text-emerald-400' if on_dark else 'text-emerald-500') %}
+<svg viewBox="0 0 100 40" preserveAspectRatio="none" class="{{ classes }} {{ color }}" aria-hidden="true">
+  <path d="{{ balance_chart.area }}" fill="currentColor" fill-opacity="0.12" />
+  <path d="{{ balance_chart.path }}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+</svg>
+{% endif %}
+{%- endmacro %}
 {% macro tx_click(tx) -%}
 openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (account_names.get(tx.account_id, '')) | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})
 {%- endmacro %}
@@ -91,17 +110,18 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 
   <!-- Card 1: Total Banking Balance -->
   <a href="/accounts" class="block kash-hero-card relative overflow-hidden rounded-2xl p-5 hover:ring-2 hover:ring-white/20 transition-all cursor-pointer group">
-    <div class="flex items-start justify-between">
-      <div>
-        <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400 group-hover:text-white transition-colors">
-          <span>Total Banking Balance</span>
-          <span class="text-[10px] text-slate-500 group-hover:text-slate-300">View Accounts ›</span>
-        </div>
+    <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400 group-hover:text-white transition-colors">
+      <span>Total Banking Balance{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
+      <span class="text-[10px] text-slate-500 group-hover:text-slate-300">View Accounts ›</span>
+    </div>
+    <div class="flex items-end justify-between gap-3">
+      <div class="min-w-0">
         <div class="text-3xl font-extrabold tracking-tight text-white my-1">
-          {{ summary.total_banking_balance | money }}
+          {{ banking_balance | money }}
         </div>
+        {{ balance_change_line(on_dark=true) }}
       </div>
-
+      {{ balance_trend("w-24 h-12 flex-shrink-0", on_dark=true) }}
     </div>
   </a>
 
@@ -269,14 +289,19 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     <!-- Total Banking Balance Card (Excludes Investments) -->
     <a href="/accounts" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-slate-300 hover:shadow-md transition-all cursor-pointer block group">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">Total Banking Balance</span>
+        <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">Total Banking Balance{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
         <span class="text-[10px] text-slate-400 group-hover:text-emerald-600 font-semibold transition-colors">Accounts ›</span>
       </div>
-      <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1 group-hover:text-emerald-700 transition-colors">
-        {{ summary.total_banking_balance | money }}
-      </div>
-      <div class="text-xs font-medium text-slate-400">
-        Checking, savings &amp; cash
+      <div class="flex items-end justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-2xl font-extrabold tracking-tight text-slate-900 mt-1.5 mb-1 group-hover:text-emerald-700 transition-colors">
+            {{ banking_balance | money }}
+          </div>
+          {% if balance_change is not none %}{{ balance_change_line() }}{% else %}
+          <div class="text-xs font-medium text-slate-400">Checking, savings &amp; cash</div>
+          {% endif %}
+        </div>
+        {{ balance_trend("w-16 h-9 flex-shrink-0") }}
       </div>
     </a>
 

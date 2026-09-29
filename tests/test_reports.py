@@ -140,3 +140,16 @@ def test_reports_page_ranges(client, run, provider) -> None:
     # Single months keep the month arrows; one month has no trend chart.
     month = client.get(f"/reports?period={today:%Y-%m}").text
     assert 'title="Previous Month"' in month and "Income vs. Expenses" not in month
+
+
+def test_balance_series_sums_accounts(client, run, provider) -> None:
+    from kash.services.reports import balance_series
+
+    checking = _account(run, provider, balance="1000")
+    savings = _account(run, provider, "Savings", "500", account_type=AccountType.SAVINGS)
+    _tx(run, provider, checking, "Paycheck", "2000", when=date(2026, 9, 5))
+    _tx(run, provider, savings, "Interest", "1", when=date(2026, 9, 10))
+    accounts = run(provider.accounts.list_accounts, OWNER_USER_ID)
+    txs = run(provider.transactions.list_transactions, OWNER_USER_ID)
+    series = balance_series(accounts, txs, [], [date(2026, 8, 31), TODAY], TODAY)
+    assert series == [(date(2026, 8, 31), Decimal("1500")), (TODAY, Decimal("3501"))]

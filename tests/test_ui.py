@@ -287,3 +287,17 @@ def test_mobile_income_expense_cards_expand_to_details(client, run, provider) ->
 
     past = client.get("/?period=2020-01").text.split("DESKTOP VIEW")[0]
     assert "December" in past  # a past month names the month it is compared with
+
+
+def test_balance_card_shows_change_since_last_month(client, run, provider) -> None:
+    acc = _account(run, provider, balance="1000")
+    _tx(run, provider, acc, "Paycheck", "250", when=date.today())
+
+    mobile = client.get("/").text.split("DESKTOP VIEW")[0]
+    assert "$1,250.00" in mobile
+    assert "↑ $250.00 (25.0%)" in mobile and "this month" in mobile
+    assert '<svg viewBox="0 0 100 40"' in mobile  # the trend line
+
+    last = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    past = client.get(f"/?period={last}").text.split("DESKTOP VIEW")[0]
+    assert "Total Banking Balance ·" in past and "$1,000.00" in past  # that month's closing balance

@@ -1,6 +1,6 @@
 """Dashboard screen."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
 from kash.services.ledger import counts_as_cash_flow, income_category_ids, spending_by_category
-from kash.services.reports import record_snapshots
+from kash.services.reports import balance_series, line_chart, record_snapshots
 from kash.web.deps import (
     OWNER_USER_ID,
     Provider,
@@ -24,6 +24,7 @@ router = APIRouter()
 DONUT_CIRCUMFERENCE = Decimal("238.76")  # 2 * pi * r for the r=38 SVG ring
 DONUT_MAX_SLICES = 6
 RECENT_COUNT = 5
+BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 HISTORY_LIMIT = 20_000
 
 
@@ -115,6 +116,26 @@ async def dashboard(
     )
     periods = [(m.strftime("%Y-%m"), m.strftime("%b %Y")) for m in months]
 
+    # Banking balance each day of the month, from the end of the month before
+    # (the "↑ $342.17 (2.8%) this month" line and trend on the balance card).
+    today = date.today()
+    baseline = rng.month.start - timedelta(days=1)
+    last_day = min(rng.month.end, today)
+    trend = balance_series(
+        [a for a in accounts if a.is_active and a.account_type in BANKING_TYPES],
+        [t for t in history if t.date > baseline],
+        await provider.accounts.list_balance_snapshots(user_id),
+        [baseline + timedelta(days=i) for i in range((last_day - baseline).days + 1)],
+        today,
+    )
+    balance_change = trend[-1][1] - trend[0][1] if len(trend) > 1 else None
+    start_balance = trend[0][1] if trend else Decimal("0")
+    balance_change_pct = (
+        balance_change / abs(start_balance) * 100
+        if balance_change is not None and start_balance
+        else None
+    )
+
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/dashboard.html",
@@ -124,6 +145,12 @@ async def dashboard(
             "summary": summary,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
+            # Today's balance, or the month-end balance when looking at a past month
+            "banking_balance": trend[-1][1] if trend else summary.total_banking_balance,
+            "balance_as_of": trend[-1][0] if trend else today,
+            "balance_change": balance_change,
+            "balance_change_pct": balance_change_pct,
+            "balance_chart": line_chart(trend),
             "range": rng,
             "month": rng.month,
             "available_periods": periods,
