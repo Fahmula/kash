@@ -87,4 +87,10 @@ To guarantee the quality of the Automatic Bill Detection Engine, Kash maintains 
 ## Current Setup (2026-09-28)
 - Run everything with `pytest`. `tests/conftest.py` points the app at a fresh temporary SQLite database for each UI test, so your real data is never touched.
 - `client` fixture: app client with the fake bank provider injected. `run` fixture: call async repository methods on the app's event loop. `provider` fixture: the app's data provider.
-- 194 tests passing (2026-09-29), including migrations.
+- 205 tests passing (2026-09-29), including migrations, on both SQLite and PostgreSQL 16.
+
+### PostgreSQL
+The Docker/Unraid installs use PostgreSQL, so the whole suite also runs there (CI job `test-postgres`, postgres:16). Locally, point it at an empty, disposable database; its `public` schema is wiped before every test:
+```bash
+KASH_TEST_POSTGRES_URL=postgresql+asyncpg://postgres:pw@localhost:5432/kash_test pytest -q
+```

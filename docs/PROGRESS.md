@@ -134,6 +134,10 @@ Removed everything fake and fixed bugs found in a full code review.
 - Workflow change: feature work now goes on a branch with one pull request per feature set (`phase8/account`, PR #1); only merges to `main` publish an image.
 - 205 tests passing.
 
+## Fix: fresh PostgreSQL installs (2026-09-29)
+- The first Unraid install (new, empty Postgres) crashed on start: migration 0001, generated on SQLite, gave `categories.is_transfer` the default `0`, which PostgreSQL rejects for a boolean. Earlier Postgres installs worked only because they were created by `create_all`. Changed to `sa.false()` (same schema on SQLite; no Postgres database can have run the old version, and the failed attempt rolled back).
+- Nothing had ever tested Postgres. The suite now also runs on PostgreSQL (`KASH_TEST_POSTGRES_URL`, schema wiped per test) and CI has a `test-postgres` job (postgres:16); the image is only published when both pass. Checked locally on PostgreSQL 16.2: 205/205 tests, migrated schema == models, an 0002-era install stamps and upgrades to 0004 with data kept.
+
 ---
 
 ## Decision Log

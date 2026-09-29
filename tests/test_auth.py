@@ -177,6 +177,10 @@ def test_setup_token_protects_first_run(fresh_client, monkeypatch) -> None:
     assert ok.headers["location"] == "/"
 
 
-def test_older_install_placeholder_goes_to_setup(fresh_client, run, provider) -> None:
-    run(provider.users.save_credentials, OWNER_USER_ID, "owner@kash.local", "kash_local_x")
+def test_older_install_placeholder_goes_to_setup(fresh_client) -> None:
+    from kash.web.deps import get_data_provider
+
+    fresh_client.portal.call(
+        get_data_provider().users.save_credentials, OWNER_USER_ID, "owner@kash.local", "kash_x"
+    )
     assert fresh_client.get("/", follow_redirects=False).headers["location"] == "/setup"

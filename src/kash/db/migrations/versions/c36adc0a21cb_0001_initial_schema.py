@@ -260,7 +260,7 @@ def upgrade() -> None:
         sa.Column("color", sa.String(length=20), nullable=False),
         sa.Column("is_system", sa.Boolean(), nullable=False),
         sa.Column("is_hidden", sa.Boolean(), nullable=False),
-        sa.Column("is_transfer", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("is_transfer", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column("sort_order", sa.Integer(), nullable=False),
         sa.Column(
             "created_at",
