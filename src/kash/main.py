@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from kash.config import check_production_secrets, get_settings
 from kash.db.session import close_db, init_db, seed_initial_defaults
 from kash.services import formatting
+from kash.web.static_files import static_url
 
 settings = get_settings()
 logger = logging.getLogger("kash")
@@ -62,6 +63,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["display"] = formatting.current  # {{ display().theme }}
+templates.env.globals["static_url"] = static_url  # {{ static_url("css/app.css") }}
 templates.env.filters["money"] = (
     formatting.money
 )  # {{ amount | money }}, money(0), money(sign=True)

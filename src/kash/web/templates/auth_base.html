@@ -13,9 +13,9 @@
       html.setAttribute("data-theme", dark ? "dark" : "light");
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/daisyui.min.css">
-  <link rel="stylesheet" href="/static/css/tailwind.min.css">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="{{ static_url("css/daisyui.min.css") }}">
+  <link rel="stylesheet" href="{{ static_url("css/tailwind.min.css") }}">
+  <link rel="stylesheet" href="{{ static_url("css/app.css") }}">
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex items-center justify-center px-4 py-10">
   <main class="w-full max-w-sm space-y-6">
