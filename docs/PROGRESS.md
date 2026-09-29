@@ -85,6 +85,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - Default "Recurring Payment Match" rule now uses the keys the matcher reads (25% amount tolerance; window by frequency).
 - No schema changes (existing tables `bill_detection_candidates`, `bill_dismissals`, `bill_occurrences` are used as they were).
 - Monthly bills progress card on Bills: paid so far, left to pay, overdue, and each due date this month (`month_progress` in `services/bills/service.py`). 162 tests passing.
+- Fixed: bills added from detection start at their next due date, so the payment just made (e.g. this month's) was never recorded and the progress card and "Paid" lines stayed empty. `refresh_bills` now looks one period back for a bill with no paid/missed history and records that payment as paid (linked to the transaction); nothing is marked missed if there isn't one. Existing bills are corrected on the next Bills page load or sync. Removed duplicate `bills-1.html` and `tailwind.min-1.css`. 164 tests passing.
 
 ---
 

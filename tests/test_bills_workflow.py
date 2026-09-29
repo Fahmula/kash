@@ -189,7 +189,9 @@ def test_bills_page_and_routes(client, run, provider) -> None:
     html = client.get("/bills").text
     assert "openBillModal(" in html
 
-    [occ] = run(provider.bills.list_occurrences, bill.id)
+    # The page recorded last month's payment; the open due date is the last one.
+    *_, occ = run(provider.bills.list_occurrences, bill.id)
+    assert occ.status == BillOccurrenceStatus.UPCOMING
     client.post(f"/bills/occurrences/{occ.id}/paid")
     occs = run(provider.bills.list_occurrences, bill.id)
     assert (
@@ -269,3 +271,42 @@ def test_occurrence_repo_round_trip(client, run, provider) -> None:
     )
     run(provider.bills.save_occurrence, occ)
     assert run(provider.bills.get_occurrence, occ.id).due_date == occ.due_date
+
+
+def test_accepted_bill_records_the_payment_just_made(client, run, provider) -> None:
+    acc = _account(run, provider)
+    txs = _monthly(run, provider, acc, "NETFLIX.COM 866-579-7172", "-15.49")
+    run(scan_for_bills, provider, OWNER_USER_ID)
+    [candidate] = _pending(run, provider)
+    bill = run(accept_candidate, provider, candidate.id, None, None)
+
+    result = run(refresh_bills, provider, OWNER_USER_ID)
+    assert result.paid == 1
+    paid, upcoming = run(provider.bills.list_occurrences, bill.id)
+    assert paid.status == BillOccurrenceStatus.PAID
+    assert paid.matched_transaction_id == txs[-1].id and paid.paid_amount == Decimal("15.49")
+    assert upcoming.status == BillOccurrenceStatus.UPCOMING
+    assert upcoming.due_date == bill.next_due_date
+
+    # Only once: refreshing again finds nothing new.
+    assert run(refresh_bills, provider, OWNER_USER_ID).paid == 0
+    assert "Paid " in client.get("/bills").text
+
+
+def test_new_bill_without_recent_payment_is_not_backfilled(client, run, provider) -> None:
+    bill = run(
+        provider.bills.create_bill,
+        Bill(
+            id=uuid4(),
+            user_id=OWNER_USER_ID,
+            name="Gym",
+            merchant_name="GYM",
+            expected_amount=Decimal("40"),
+            frequency=BillFrequency.MONTHLY,
+            due_day=(TODAY + timedelta(days=10)).day,
+            next_due_date=TODAY + timedelta(days=10),
+        ),
+    )
+    run(refresh_bills, provider, OWNER_USER_ID)
+    occs = run(provider.bills.list_occurrences, bill.id)
+    assert [o.status for o in occs] == [BillOccurrenceStatus.UPCOMING]

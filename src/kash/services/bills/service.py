@@ -32,7 +32,7 @@ from kash.services.bills.merchant import (
     same_merchant,
     transaction_merchant,
 )
-from kash.services.dates import next_due
+from kash.services.dates import next_due, previous_due
 from kash.services.ledger import counts_as_cash_flow
 
 HISTORY_DAYS = 400
@@ -330,6 +330,34 @@ def _pays_bill(tx: Transaction, bill: Bill, key: list[str], settings: MatchSetti
     return expected > 0 and float(abs(paid - expected) / expected) * 100 <= settings.tolerance_pct
 
 
+def _find_payment(
+    history: list[Transaction],
+    used: set[UUID],
+    bill: Bill,
+    key: list[str],
+    settings: MatchSettings,
+    due: date,
+) -> Transaction | None:
+    """The unused payment for this bill closest to ``due``, inside its window."""
+    if not settings.enabled:
+        return None
+    early, late = settings.window(bill.frequency)
+    lo, hi = due - timedelta(days=early), due + timedelta(days=late)
+    hits = [
+        t
+        for t in history
+        if lo <= t.date <= hi and t.id not in used and _pays_bill(t, bill, key, settings)
+    ]
+    return min(hits, key=lambda t: abs((t.date - due).days), default=None)
+
+
+def _record_payment(occ: BillOccurrence, payment: Transaction) -> None:
+    occ.status = BillOccurrenceStatus.PAID
+    occ.matched_transaction_id = payment.id
+    occ.paid_amount = abs(payment.amount)
+    occ.paid_at = datetime.combine(payment.date, time(12), tzinfo=UTC)
+
+
 @dataclass
 class RefreshResult:
     paid: int = 0
@@ -382,37 +410,40 @@ async def refresh_bills(
                 continue
 
             occ = upcoming[0]
-            early, late = settings.window(bill.frequency)
-            lo, hi = occ.due_date - timedelta(days=early), occ.due_date + timedelta(days=late)
-            payment = None
-            if settings.enabled:
-                hits = [
-                    t
-                    for t in history
-                    if lo <= t.date <= hi
-                    and t.id not in used
-                    and _pays_bill(t, bill, key, settings)
-                ]
-                payment = min(hits, key=lambda t: abs((t.date - occ.due_date).days), default=None)
+            hi = occ.due_date + timedelta(days=settings.window(bill.frequency)[1])
+            payment = _find_payment(history, used, bill, key, settings, occ.due_date)
 
             if payment is not None:
-                occ.status = BillOccurrenceStatus.PAID
-                occ.matched_transaction_id = payment.id
-                occ.paid_amount = abs(payment.amount)
-                occ.paid_at = datetime.combine(payment.date, time(12), tzinfo=UTC)
+                _record_payment(occ, payment)
                 used.add(payment.id)
                 await provider.bills.save_occurrence(occ)
                 result.paid += 1
+                paid_amount = abs(payment.amount)
                 if not bill.is_variable_amount and not _similar_amount(
-                    occ.paid_amount, bill.expected_amount, float(PRICE_CHANGE)
+                    paid_amount, bill.expected_amount, float(PRICE_CHANGE)
                 ):
-                    bill.expected_amount = occ.paid_amount  # price changed: expect the new one
+                    bill.expected_amount = paid_amount  # price changed: expect the new one
             elif today > hi:
                 occ.status = BillOccurrenceStatus.MISSED
                 await provider.bills.save_occurrence(occ)
                 result.missed += 1
             else:
                 break
+
+        # A new bill starts at its next due date; record the payment just before it
+        # (e.g. this month's charge on a bill added from detection) so it shows as paid.
+        if all(o.status == BillOccurrenceStatus.UPCOMING for o in occs):
+            prev = previous_due(occs[0].due_date, bill.frequency, anchor)
+            payment = _find_payment(history, used, bill, key, settings, prev)
+            if payment is not None:
+                occ = BillOccurrence(
+                    id=uuid4(), bill_id=bill.id, due_date=prev, expected_amount=bill.expected_amount
+                )
+                _record_payment(occ, payment)
+                used.add(payment.id)
+                await provider.bills.save_occurrence(occ)
+                occs.insert(0, occ)
+                result.paid += 1
 
         open_occ = next(o for o in occs if o.status == BillOccurrenceStatus.UPCOMING)
         if bill.is_variable_amount:

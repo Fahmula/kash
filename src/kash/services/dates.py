@@ -38,3 +38,12 @@ def next_due(day: date, frequency: BillFrequency, anchor_day: int | None = None)
     if frequency == BillFrequency.SEMI_MONTHLY:
         return day + timedelta(days=15)
     return day + timedelta(days=int(PERIOD_DAYS[frequency]))
+
+
+def previous_due(day: date, frequency: BillFrequency, anchor_day: int | None = None) -> date:
+    """The due date before ``day`` for a bill with this frequency."""
+    if frequency in _MONTHS:
+        return shift_months(day, -_MONTHS[frequency], anchor_day)
+    if frequency == BillFrequency.SEMI_MONTHLY:
+        return day - timedelta(days=15)
+    return day - timedelta(days=int(PERIOD_DAYS[frequency]))
