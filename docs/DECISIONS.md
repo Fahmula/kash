@@ -179,3 +179,12 @@ This document records the foundational architectural and design decisions made f
   5. Failed logins are limited in memory per client address (5 per 15 minutes); behind a proxy, `FORWARDED_ALLOW_IPS` makes the real address visible.
   6. Scheduled sync runs in the app process at fixed local hours (`SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE`), off by default outside Docker.
 - **Consequences**: Simple to run and reason about. One uvicorn worker only (scheduler and throttle live in the process). No "forgot password" e-mail; a reset command is planned (`TASK-P8-06`).
+
+
+---
+
+## ADR-017: Alembic Migrations at Startup
+- **Status**: Accepted (2026-09-29)
+- **Context**: Instances created their schema with `create_all`, which adds new tables but never new columns, and the migrations folder was not even in the Docker image. With real deployed instances, later changes (e.g. new settings columns) must reach existing databases safely.
+- **Decision**: Migrations live in `src/kash/db/migrations/` and are configured in code (`alembic_config`), so they ship in the package. `init_db` at startup: no tables -> `upgrade head`; tables but no `alembic_version` (every earlier install) -> `create_all` for missing tables, then `stamp head`; otherwise `upgrade head`. In-memory SQLite keeps `create_all`. Migrations are additive by default; a test compares models with the migrated schema.
+- **Consequences**: Schema changes ship as reviewed migrations and apply on container restart. Downgrades stay a manual `alembic downgrade`. Supersedes the startup `create_all` from ADR-001's setup.

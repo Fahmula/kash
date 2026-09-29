@@ -41,6 +41,7 @@ flowchart TD
   - Verifies database transactions, foreign key cascades, and unique constraints.
 - **Alembic Migrations**:
   - Automated test verifying a full migration run: `alembic upgrade head` followed by `alembic downgrade base` and re-upgrade.
+  - Startup migrations (`tests/test_migrations.py`): new database, stamping a `create_all` database once, and models == migrated schema (fails when a model change has no migration).
 - **Bank Synchronization & Deduplication**:
   - Tests `BankSyncService` against the fake provider in `tests/fakes.py`.
   - Simulates initial sync, followed by incremental sync with overlapping dates, verifying zero duplicate transactions are created.
@@ -86,4 +87,4 @@ To guarantee the quality of the Automatic Bill Detection Engine, Kash maintains 
 ## Current Setup (2026-09-28)
 - Run everything with `pytest`. `tests/conftest.py` points the app at a fresh temporary SQLite database for each UI test, so your real data is never touched.
 - `client` fixture: app client with the fake bank provider injected. `run` fixture: call async repository methods on the app's event loop. `provider` fixture: the app's data provider.
-- 105 tests passing (migration test excluded from that count; run it separately with `pytest tests/test_migrations.py`).
+- 194 tests passing (2026-09-29), including migrations.

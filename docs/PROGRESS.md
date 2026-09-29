@@ -108,6 +108,11 @@ Removed everything fake and fixed bugs found in a full code review.
 - Automatic bank sync (`services/scheduler.py`) at fixed hours in a time zone (DST-safe), syncing every active connection like the Sync button and saving balance snapshots. Off unless `SYNC_SCHEDULE_HOURS` is set (Docker default: every 4 hours).
 - Not verified: Docker build and PostgreSQL (no Docker on the dev machine). 190 tests passing.
 
+## Phase 8: Unraid plan, automatic migrations (2026-09-29)
+- Owner verified the Docker deployment on a real server. New Phase 8 tasks for running on Unraid: P8-02 CI + public image on ghcr.io (repo stays private), P8-07 Unraid template and bind mounts, P8-09 sync settings in the app, P8-10 name at signup.
+- `TASK-P8-08`: migrations moved from `migrations/` to `src/kash/db/migrations/` (they were not in the Docker image). Startup now runs Alembic instead of `create_all`: empty database -> all migrations; existing database without Alembic history -> missing tables created, then stamped at head; otherwise upgrade. In-memory SQLite (tests) still uses `create_all`. Checked on a copy of the dev database (stamped, data intact). Not yet run on PostgreSQL.
+- New migration workflow: change a model, run `alembic revision --autogenerate -m "..."`, review, commit; `test_models_match_the_migrations` fails if one is missing. 194 tests passing.
+
 ---
 
 ## Decision Log
@@ -125,12 +130,12 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | Net worth history rebuilt from transactions, anchored on daily balance snapshots. | ADR-014 |
 | 2026-09-29 | One display currency/locale; dark theme by re-mapping light utility colors in app.css. | ADR-015 |
 | 2026-09-29 | One login per instance (multi-user later); stateless signed session cookie; Origin check for CSRF. | ADR-016 |
+| 2026-09-29 | Alembic migrations run at startup; `create_all` databases stamped once. | ADR-017 |
 
 ---
 
 ## Next Steps
-1. Run the Docker setup (docs/DEPLOYMENT.md) on a real server and fix what comes up.
+1. `TASK-P8-02` CI + image build, `TASK-P8-07` Unraid, `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
 2. Revisit dark mode on the owner's phone (reported not right).
-3. `TASK-P8-06` password reset command; `TASK-P8-02` CI; `TASK-P8-03` backup & restore.
-4. `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (kept for later).
+3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.

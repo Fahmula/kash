@@ -86,9 +86,14 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P8-01`: **Authentication & sessions** (one account per instance, ADR-016) — first-run account creation (optional `SETUP_TOKEN`), login/logout, Argon2id passwords, signed HttpOnly SameSite=Lax cookies with expiry, same-origin check on every form post (CSRF), failed-login limit, password change (logs out other devices). Production refuses an example/short `SECRET_KEY`; compose secrets moved to `.env`.
 - [ ] `TASK-P8-05`: **Multi-user** (follow-up) — several logins with separate data in one instance: replace `OWNER_USER_ID` (63 uses) with the logged-in user, per-user settings, seeding and sync.
 - [ ] `TASK-P8-06`: **Password reset command** — e.g. `python -m kash.reset_password` inside the container.
-- [ ] `TASK-P8-02`: **CI** — lint, type-check, and tests on every push; coverage report.
+- [ ] `TASK-P8-02`: **CI + image build** — GitHub Actions on every push to `main`: lint and tests, then build the Docker image and push it to `ghcr.io/fahmula/kash` (`:latest` and `:<commit>`); the package is public, the repo stays private.
 - [ ] `TASK-P8-03`: **Backup & restore** — full JSON export/import and SQL dump instructions.
-- [~] `TASK-P8-04`: **Production deployment** — Dockerfile (tzdata, proxy headers, single worker), compose with secrets from `.env` and a private database, `docs/DEPLOYMENT.md`; automatic sync at fixed hours (`SYNC_SCHEDULE_HOURS`, default in Docker 0/4/8/12/16/20 America/New_York; off for local dev). Remaining: run the Docker/PostgreSQL setup end to end (not possible on the dev machine), HTTPS reverse-proxy example.
+- [x] `TASK-P8-04`: **Production deployment** — Dockerfile (tzdata, proxy headers, single worker), compose with secrets from `.env` and a private database, `docs/DEPLOYMENT.md`; automatic sync at fixed hours (`SYNC_SCHEDULE_HOURS`, default in Docker 0/4/8/12/16/20 America/New_York; off for local dev). Verified by the owner on a real server (2026-09-29).
+- [ ] `TASK-P8-07`: **Unraid support** — container template (XML) for Unraid's UI with Postgres host/user/password/database as separate fields (`DATABASE_URL` still works), port and secrets; the app container needs no storage, Postgres uses a bind mount (e.g. `/mnt/user/appdata/kash-postgres`); compose also switches to a bind mount and stays for development and other installs; Unraid section in `docs/DEPLOYMENT.md`.
+- [x] `TASK-P8-08`: **Automatic migrations** — Alembic runs at startup from `src/kash/db/migrations/` (now inside the package and the Docker image); databases created by `create_all` get any missing tables and are stamped as current once (ADR-017). A test fails when models and migrations differ.
+- [ ] `TASK-P8-09`: **Sync settings in the app** — Settings → Bank sync: on/off, every N hours (default 4, aligned to midnight), time zone, last and next run; `SYNC_*` env vars become first-run defaults only.
+- [ ] `TASK-P8-10`: **Name at signup** — "Create your account" asks for a display name (greeting, sidebar; editable in Settings); `OWNER_NAME` removed.
+- Order: P8-08 → P8-02 → P8-07 → P8-09 → P8-10, then P8-06.
 
 ### Phase 9: Optional AI & Backlog
 - [ ] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it.

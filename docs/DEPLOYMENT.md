@@ -50,7 +50,7 @@ Data lives in the `kash_pgdata` Docker volume.
 git pull
 docker compose up -d --build
 ```
-Tables are created or extended on start-up; nothing is dropped.
+Database changes are applied automatically on start-up (Alembic migrations); back up first if you like (see below).
 
 ## 5. Back up
 ```bash

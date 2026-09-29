@@ -1,10 +1,12 @@
 """Database engine, session factory, and transaction management."""
 
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -15,6 +17,9 @@ from sqlalchemy.ext.asyncio import (
 from kash.config import get_settings
 from kash.db.base import Base
 from kash.owner import OWNER_USER_ID
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
@@ -92,13 +97,48 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
-async def init_db(engine: AsyncEngine | None = None) -> None:
-    """Initialize database schema by creating all tables."""
+MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+
+
+def alembic_config(url: str) -> "Config":
+    """Alembic settings for ``url`` without alembic.ini (migrations ship in the package)."""
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    return config
+
+
+async def init_db(engine: AsyncEngine | None = None) -> str:
+    """Bring the database schema up to date at startup (ADR-017). Returns what was done.
+
+    - Empty database: run every migration ("created").
+    - Tables but no Alembic history (created by ``create_all`` before migrations
+      ran at startup): create any missing tables, then record it as current ("stamped").
+    - Otherwise: apply new migrations ("upgraded").
+    """
+    from alembic import command
+
     import kash.db.models  # noqa: F401
 
     eng = engine or get_engine()
-    async with eng.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if eng.url.get_backend_name() == "sqlite" and eng.url.database in (None, "", ":memory:"):
+        # In-memory (tests): Alembic's own connection would see a different, empty database.
+        async with eng.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        return "created"
+    async with eng.connect() as conn:
+        tables = set(await conn.run_sync(lambda sync: inspect(sync).get_table_names()))
+    config = alembic_config(eng.url.render_as_string(hide_password=False))
+
+    if tables and "alembic_version" not in tables:
+        async with eng.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        await asyncio.to_thread(command.stamp, config, "head")
+        return "stamped"
+    await asyncio.to_thread(command.upgrade, config, "head")
+    return "upgraded" if tables else "created"
 
 
 async def drop_db(engine: AsyncEngine | None = None) -> None:

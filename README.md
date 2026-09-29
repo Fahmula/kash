@@ -51,5 +51,12 @@ The compiled `src/kash/web/static/css/tailwind.min.css` is committed, so running
 ```
 `tests/test_css_build.py` fails if a template uses a class that isn't in the built file.
 
+### Database changes
+Migrations live in `src/kash/db/migrations/` and run automatically at startup. After changing a model:
+```bash
+alembic revision --autogenerate -m "describe the change"
+```
+Review the generated file and commit it; `tests/test_migrations.py` fails if models and migrations differ.
+
 ## License
 MIT. See [LICENSE](LICENSE).
