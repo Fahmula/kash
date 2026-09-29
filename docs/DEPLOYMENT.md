@@ -52,6 +52,21 @@ mappings: all data is in the Postgres folder.
   or `docker exec kash-postgres pg_dump -U kash kash > /mnt/user/backups/kash.sql`.
 - Stay on `postgres:16`: a new major version needs a dump and restore.
 
+### Bank sync says "Temporary failure in name resolution"
+The container couldn't look up SimpleFIN's address (DNS). Kash retries a few times and
+the scheduled sync keeps trying, but if it happens often, fix DNS for the container:
+1. Check while it's failing:
+   `docker exec kash python -c "import socket; print(socket.gethostbyname('beta-bridge.simplefin.org'))"`
+   and `docker exec kash cat /etc/resolv.conf`.
+2. Common Unraid cause: the server's DNS (Settings → Network Settings) points at a
+   Pi-hole/AdGuard container on `br0`, which containers on other networks often can't reach.
+   Use your router or a public resolver there, or give the `kash` container its own:
+   edit the container → **Advanced View** → *Extra Parameters*: `--dns=1.1.1.1 --dns=9.9.9.9`
+   (or your router's IP), then **Apply**.
+
+`beta-bridge.simplefin.org` in the connection name is normal: it's the address in the Access
+URL that SimpleFIN issued for your setup token (`bridge.simplefin.org` is their website).
+
 ---
 
 ## Docker Compose
