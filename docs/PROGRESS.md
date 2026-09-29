@@ -129,6 +129,11 @@ Removed everything fake and fixed bugs found in a full code review.
 - `TASK-P8-10`: "Create your account" asks for your name; Settings → Your name changes it (the old read-only "Instance" card is gone). Stored on `users.display_name` (migration 0004) and read by the login middleware on each request. `OWNER_NAME` removed; an install that used it shows the plain greeting until a name is saved in Settings.
 - 199 tests passing.
 
+## Phase 8: Password reset (2026-09-29)
+- `TASK-P8-06`: `python -m kash.reset_password` (`src/kash/reset_password.py`), using the container's database settings: prints the login email, asks for the new password twice, `--email` to change the email, `--password-stdin` for scripts. Refuses short passwords and instances without an account. Resetting logs out every session (they are signed with the password hash). Documented in `docs/DEPLOYMENT.md` for Unraid's container console and compose.
+- Workflow change: feature work now goes on a branch with one pull request per feature set (`phase8/account`, PR #1); only merges to `main` publish an image.
+- 205 tests passing.
+
 ---
 
 ## Decision Log
@@ -151,7 +156,7 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. `TASK-P8-06` password reset command.
+1. Merge PR #1 (P8-10 name at signup, P8-06 password reset).
 2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.
