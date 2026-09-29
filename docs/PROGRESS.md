@@ -145,6 +145,12 @@ Removed everything fake and fixed bugs found in a full code review.
 - Removed "net cash flow" under Total Banking Balance (the Surplus/Deficit pill shows it). Instead, like the reference design, the balance card (mobile and desktop) shows the change since the end of last month ("↑ $235.83 (54.7%) this month") and a trend line of the daily banking balance (`balance_series` in `services/reports.py`, from transactions and snapshots); red when down. A past month shows its closing balance ("· Aug 31") and its own change.
 - Income and Expenses cards show the amount with a ⌄ to expand: % vs the compared period, last month's amount (same days; a past month names the month), Salary/Other for income, refunds, spending before refunds and the top category for expenses. The "deposits need a category" nudge stays visible. Native `<details>`, no JavaScript. `DashboardSummary` gains `compare_income`/`compare_expenses`. 212 tests passing.
 
+## Fix: bank sync after a network blip (2026-09-29)
+- Reported on Unraid: "Temporary failure in name resolution" (the container's DNS) on scheduled and manual syncs, fixed only by a restart.
+- Kash made it worse: any network error set the connection to `ERROR`, and the scheduler only synced `ACTIVE` connections, so one DNS blip stopped automatic sync until a manual sync succeeded. The scheduler now also retries `ERROR` connections (still skips paused and needs-new-token ones).
+- SimpleFIN requests retry failures to connect (DNS/connection, never reached SimpleFIN, so no quota used) after 2, 5 and 15 s; read timeouts are not retried (could be counted twice).
+- `docs/DEPLOYMENT.md`: diagnosing container DNS on Unraid and setting `--dns` for the container.
+
 ---
 
 ## Decision Log

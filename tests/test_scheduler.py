@@ -48,8 +48,12 @@ def test_sync_all_syncs_active_connections(client, run, provider) -> None:
         )
 
     _connection("Active Bank", BankConnectionStatus.ACTIVE)
+    failed = _connection("Failed Last Time", BankConnectionStatus.ERROR)  # e.g. a DNS blip
     _connection("Paused Bank", BankConnectionStatus.PAUSED)
-    assert run(sync_all, provider, {"mock": MockBankProvider()}) == 1
+    _connection("Needs New Token", BankConnectionStatus.REAUTH_REQUIRED)
+    assert run(sync_all, provider, {"mock": MockBankProvider()}) == 2
+    recovered = run(provider.bank_connections.get_connection, failed.id)
+    assert recovered.status == BankConnectionStatus.ACTIVE  # retried and healthy again
     assert run(provider.accounts.list_accounts, OWNER_USER_ID)  # accounts were imported
     assert run(provider.accounts.list_balance_snapshots, OWNER_USER_ID)  # and snapshotted
 

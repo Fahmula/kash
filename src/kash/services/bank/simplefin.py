@@ -1,6 +1,8 @@
 """SimpleFIN Bridge bank synchronization provider implementation."""
 
+import asyncio
 import base64
+import logging
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -18,6 +20,13 @@ from kash.services.bank.exceptions import (
     BankNetworkError,
     BankRateLimitError,
 )
+
+logger = logging.getLogger(__name__)
+
+# Waits before retrying when SimpleFIN can't be reached at all (DNS lookup or
+# connection failed, e.g. a container's resolver hiccup). Such attempts never
+# reach SimpleFIN, so they don't use its daily request quota.
+CONNECT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 15.0)
 
 # Rolling request tracker for rate limiting: key -> list of UTC timestamps
 _REQUEST_HISTORY: dict[str, list[datetime]] = defaultdict(list)
@@ -48,6 +57,34 @@ def _check_and_record_rate_limit(key: str, max_requests_per_day: int) -> None:
 def reset_rate_limit_tracker() -> None:
     """Clear in-memory rate limit tracker (primarily for test isolation)."""
     _REQUEST_HISTORY.clear()
+
+
+async def _get_with_connect_retries(
+    client: httpx.AsyncClient,
+    url: str,
+    params: dict[str, Any],
+    auth: tuple[str, str] | None,
+) -> httpx.Response:
+    """GET, retrying only failures to connect (nothing reached the server yet).
+
+    Timeouts after the request was sent are not retried, so a request is never
+    counted twice by SimpleFIN.
+    """
+    for attempt, delay in enumerate((*CONNECT_RETRY_DELAYS, None), start=1):
+        try:
+            return await client.get(url, params=params, auth=auth)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            if delay is None:
+                raise
+            logger.warning(
+                "SimpleFIN unreachable (%s); retry %d/%d in %.0fs",
+                exc,
+                attempt,
+                len(CONNECT_RETRY_DELAYS),
+                delay,
+            )
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 class SimpleFINProvider:
@@ -219,7 +256,7 @@ class SimpleFINProvider:
         close_client = self._client is None
         try:
             # SimpleFIN access URL contains HTTP Basic Auth credentials
-            resp = await client.get(clean_endpoint, params=params, auth=auth)
+            resp = await _get_with_connect_retries(client, clean_endpoint, params, auth)
 
             if resp.status_code in (401, 403):
                 raise BankAuthenticationError(

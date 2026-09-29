@@ -115,7 +115,8 @@ async def sync_all(provider: DataProvider, bank_providers: dict[str, BankProvide
     )
     ok = 0
     for connection in await provider.bank_connections.list_connections(OWNER_USER_ID):
-        if connection.status != BankConnectionStatus.ACTIVE:
+        # A failed last sync (ERROR) is retried; paused or needs-new-token ones are not.
+        if connection.status not in (BankConnectionStatus.ACTIVE, BankConnectionStatus.ERROR):
             continue
         try:
             result = await service.sync_connection(connection.id, OWNER_USER_ID)

@@ -423,3 +423,53 @@ def test_transaction_fingerprint_generation():
     # Different amount produces different fingerprint
     fp3 = generate_transaction_fingerprint(acc_id, d, Decimal("-42.51"), "WHOLE FOODS #1024")
     assert fp1 != fp3
+
+
+async def test_simplefin_retries_when_it_cannot_connect(monkeypatch):
+    """A DNS/connect failure is retried (it never reached SimpleFIN); the sync succeeds."""
+    from kash.services.bank import simplefin
+
+    monkeypatch.setattr(simplefin, "CONNECT_RETRY_DELAYS", (0.0, 0.0, 0.0))
+    reset_rate_limit_tracker()
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) < 3:
+            raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution")
+        return httpx.Response(200, json={"accounts": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = SimpleFINProvider(client=client)
+        assert await provider.fetch_accounts("https://u:p@retry.simplefin.org/simplefin") == []
+    assert len(calls) == 3
+    reset_rate_limit_tracker()
+
+
+async def test_simplefin_gives_up_after_retries_and_never_retries_timeouts(monkeypatch):
+    from kash.services.bank import simplefin
+
+    monkeypatch.setattr(simplefin, "CONNECT_RETRY_DELAYS", (0.0, 0.0, 0.0))
+    reset_rate_limit_tracker()
+    calls = []
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ConnectError("[Errno -3] Temporary failure in name resolution")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(unreachable)) as client:
+        with pytest.raises(BankNetworkError, match="name resolution"):
+            await SimpleFINProvider(client=client).fetch_accounts("https://u:p@a.example/simplefin")
+    assert len(calls) == 4  # first try + 3 retries
+
+    calls.clear()
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ReadTimeout("timed out")  # the request may have reached SimpleFIN
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as client:
+        with pytest.raises(BankNetworkError):
+            await SimpleFINProvider(client=client).fetch_accounts("https://u:p@b.example/simplefin")
+    assert len(calls) == 1  # not retried: it could count against the daily quota twice
+    reset_rate_limit_tracker()
