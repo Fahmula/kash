@@ -21,6 +21,7 @@ from kash.config import Settings
 from kash.domain.models import BankConnectionStatus, UserSettings
 from kash.domain.protocols import BankProvider, DataProvider
 from kash.owner import OWNER_USER_ID
+from kash.services.ai.categorize import run_after_sync
 from kash.services.bank.sync import BankSyncService
 from kash.services.bills.service import after_import_hook
 from kash.services.reports import record_snapshots
@@ -130,6 +131,7 @@ async def sync_all(provider: DataProvider, bank_providers: dict[str, BankProvide
         else:
             ok += 1
     await record_snapshots(provider, OWNER_USER_ID)
+    await run_after_sync(provider, OWNER_USER_ID)  # no-op unless AI is on
     return ok
 
 

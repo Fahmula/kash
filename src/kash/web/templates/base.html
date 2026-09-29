@@ -83,6 +83,13 @@
         <span>Rules</span>
       </a>
 
+      {% if request.state.ai_enabled | default(false) %}
+      <a href="/ai/review" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'ai_review' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
+        {{ icon("sparkles", "w-4 h-4") }}
+        <span>AI suggestions</span>
+      </a>
+      {% endif %}
+
       <a href="/reports" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'reports' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
         {{ icon("reports", "w-4 h-4") }}
         <span>Reports</span>

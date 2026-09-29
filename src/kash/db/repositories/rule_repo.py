@@ -98,7 +98,11 @@ class SqlRuleRepository:
             # 1. Fetch active rules ordered by priority ASC, id ASC
             rule_stmt = (
                 select(RuleModel)
-                .where(RuleModel.user_id == user_id, RuleModel.is_active.is_(True))
+                .where(
+                    RuleModel.user_id == user_id,
+                    RuleModel.is_active.is_(True),
+                    RuleModel.rule_type != "ai_exclusion",  # never categorize
+                )
                 .order_by(RuleModel.priority.asc(), RuleModel.id.asc())
             )
             rules_res = await session.execute(rule_stmt)

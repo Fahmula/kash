@@ -10,6 +10,7 @@ from kash.config import get_settings
 from kash.domain.models import UserSettings
 from kash.services import formatting, scheduler
 from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templates, redirect_to
+from kash.web.routes.ai import settings_context as ai_settings_context
 
 router = APIRouter()
 
@@ -73,6 +74,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "sync_timezones": timezones,
             "sync_next": scheduler.next_run_at if schedule.enabled else None,
             "connections": connections,
+            **ai_settings_context(saved),
             "sample": {
                 "money": formatting.money(-1234.56),
                 "income": formatting.money(1234.5, sign=True),

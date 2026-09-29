@@ -11,6 +11,8 @@ from uuid import UUID
 
 from kash.domain.models import (
     Account,
+    AIRun,
+    AISuggestion,
     BalanceSnapshot,
     BankConnection,
     Bill,
@@ -209,6 +211,23 @@ class BankProvider(Protocol):
         ...
 
 
+class AIRepository(Protocol):
+    """AI suggestions and the run log (docs/AI_PLAN.md)."""
+
+    async def list_suggestions(
+        self, user_id: UUID, status: str | None = None
+    ) -> list[AISuggestion]: ...
+    async def get_suggestions(self, suggestion_ids: list[UUID]) -> list[AISuggestion]: ...
+    async def suggestions_for_transactions(
+        self, transaction_ids: list[UUID]
+    ) -> list[AISuggestion]: ...
+    async def sent_transaction_ids(self, user_id: UUID) -> set[UUID]: ...
+    async def save_suggestions(self, suggestions: list[AISuggestion]) -> None: ...
+    async def save_run(self, run: AIRun) -> AIRun: ...
+    async def list_runs(self, user_id: UUID, limit: int = 20) -> list[AIRun]: ...
+    async def items_sent_since(self, user_id: UUID, since: datetime) -> int: ...
+
+
 class UserRepository(Protocol):
     """Protocol for login accounts."""
 
@@ -262,3 +281,6 @@ class DataProvider(Protocol):
 
     @property
     def users(self) -> UserRepository: ...
+
+    @property
+    def ai(self) -> AIRepository: ...

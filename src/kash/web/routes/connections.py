@@ -4,10 +4,11 @@ import logging
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import BankConnection, BankConnectionStatus
+from kash.services.ai.categorize import run_after_sync
 from kash.services.bank import BankProviderError, BankSyncService
 from kash.services.bills.service import after_import_hook
 from kash.services.reports import record_snapshots
@@ -46,6 +47,7 @@ async def connections_page(request: Request, provider: Provider) -> HTMLResponse
 async def create_connection(
     provider: Provider,
     bank_providers: BankProviders,
+    background: BackgroundTasks,
     token: Annotated[str, Form()] = "",
     provider_type: Annotated[str, Form()] = DEFAULT_PROVIDER,
     redirect_url: Annotated[str, Form()] = "/connections",
@@ -83,6 +85,7 @@ async def create_connection(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
     ).sync_connection(saved.id, OWNER_USER_ID)
     await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
+    background.add_task(run_after_sync, provider, OWNER_USER_ID)  # after the redirect
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
@@ -93,6 +96,7 @@ async def sync_connection(
     connection_id: UUID,
     provider: Provider,
     bank_providers: BankProviders,
+    background: BackgroundTasks,
     redirect_url: Annotated[str, Form()] = "/connections",
 ) -> RedirectResponse:
     """Sync one connection now."""
@@ -104,6 +108,7 @@ async def sync_connection(
     except ValueError as exc:
         return redirect_to(target, error=str(exc))
     await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
+    background.add_task(run_after_sync, provider, OWNER_USER_ID)  # after the redirect
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")

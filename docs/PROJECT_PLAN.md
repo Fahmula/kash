@@ -96,7 +96,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - Order: P8-08 → P8-02 → P8-07 → P8-09 → P8-10, then P8-06.
 
 ### Phase 9: Optional AI & Backlog
-- [ ] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it.
+- [~] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it. Plan: `docs/AI_PLAN.md`. Phase A done: Settings → AI categorization (OpenAI, Gemini, Ollama, OpenAI-compatible), encrypted key, Test connection.
 - [ ] `TASK-P9-02`: AI-assisted category and rule suggestions.
 - [ ] `TASK-P9-03`: Price-increase and unusual-spending alerts.
 - Backlog: multi-currency with FX rates; receipt attachments; OFX/QIF import; CSV import with column mapping; passkeys; PWA/offline.

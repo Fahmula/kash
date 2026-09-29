@@ -188,3 +188,12 @@ This document records the foundational architectural and design decisions made f
 - **Context**: Instances created their schema with `create_all`, which adds new tables but never new columns, and the migrations folder was not even in the Docker image. With real deployed instances, later changes (e.g. new settings columns) must reach existing databases safely.
 - **Decision**: Migrations live in `src/kash/db/migrations/` and are configured in code (`alembic_config`), so they ship in the package. `init_db` at startup: no tables -> `upgrade head`; tables but no `alembic_version` (every earlier install) -> `stamp` the revision that install matches (0002 if `balance_snapshots` exists, else 0001; never `head`, or later migrations would be skipped), then `upgrade head`; otherwise `upgrade head`. In-memory SQLite keeps `create_all`. Migrations are additive by default; a test compares models with the migrated schema.
 - **Consequences**: Schema changes ship as reviewed migrations and apply on container restart. Downgrades stay a manual `alembic downgrade`. Supersedes the startup `create_all` from ADR-001's setup.
+
+
+---
+
+## ADR-018: Optional AI Categorization, One OpenAI-Style Client
+- **Status**: Accepted (2026-09-29); plan in `docs/AI_PLAN.md`
+- **Context**: AI should help with transactions the rules engine can't categorize, with a choice of cloud or local providers, while Kash keeps working exactly the same without it.
+- **Decision**: AI is off by default and runs only after rules and transfer linking, only for still-uncategorized, non-ambiguous transactions. Providers are presets (OpenAI, Gemini via its OpenAI-compatible endpoint, Ollama, generic OpenAI-compatible) on one `httpx` client, with no vendor SDKs. The API key is encrypted with the existing AES-GCM helper and never sent back to the browser. The model can only choose from the supplied categories (or "unknown"); it can't create rules or act.
+- **Consequences**: Small surface: one client, strict JSON validation. A provider that isn't OpenAI-compatible needs its own adapter behind the same interface.

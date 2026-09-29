@@ -19,6 +19,15 @@ def _to_domain(m: UserSettingsModel) -> UserSettings:
         sync_enabled=m.sync_enabled,
         sync_interval_hours=m.sync_interval_hours,
         sync_timezone=m.sync_timezone,
+        ai_enabled=m.ai_enabled,
+        ai_provider=m.ai_provider,
+        ai_base_url=m.ai_base_url,
+        ai_model=m.ai_model,
+        ai_api_key_encrypted=m.ai_api_key_encrypted,
+        ai_auto_apply_threshold=m.ai_auto_apply_threshold,
+        ai_monthly_limit=m.ai_monthly_limit,
+        ai_run_after_sync=m.ai_run_after_sync,
+        ai_exclusions_seeded=m.ai_exclusions_seeded,
     )
 
 
@@ -53,5 +62,14 @@ class SqlSettingsRepository:
             model.sync_enabled = settings.sync_enabled
             model.sync_interval_hours = settings.sync_interval_hours
             model.sync_timezone = settings.sync_timezone
+            model.ai_enabled = settings.ai_enabled
+            model.ai_provider = settings.ai_provider
+            model.ai_base_url = settings.ai_base_url
+            model.ai_model = settings.ai_model
+            model.ai_api_key_encrypted = settings.ai_api_key_encrypted
+            model.ai_auto_apply_threshold = settings.ai_auto_apply_threshold
+            model.ai_monthly_limit = settings.ai_monthly_limit
+            model.ai_run_after_sync = settings.ai_run_after_sync
+            model.ai_exclusions_seeded = settings.ai_exclusions_seeded
             await session.commit()
             return _to_domain(model)

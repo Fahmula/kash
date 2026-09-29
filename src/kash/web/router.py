@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from kash.web.deps import get_bank_providers, get_data_provider
 from kash.web.routes import (
     accounts,
+    ai,
     auth,
     bills,
     budget,
@@ -35,6 +36,7 @@ for module in (
     reports,
     connections,
     settings,
+    ai,
     pages,
 ):
     router.include_router(module.router)

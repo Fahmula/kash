@@ -380,7 +380,11 @@ async def reset_rules_to_defaults(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     user_id: uuid.UUID = OWNER_USER_ID,
 ) -> int:
-    """Replace all of a user's rules with the default rule set. Returns the new rule count."""
+    """Replace a user's rules with the default rule set. Returns the new rule count.
+
+    The AI exclusion list (``rule_type="ai_exclusion"``) is kept: it decides what
+    may be sent to an AI provider, and resetting categorization must not widen that.
+    """
     from sqlalchemy import delete, select
 
     from kash.db.models import CategoryModel, RuleModel
@@ -393,7 +397,11 @@ async def reset_rules_to_defaults(
         )
         category_name_map = {name: cat_id for name, cat_id in cat_res.all()}  # noqa: C416
 
-        await session.execute(delete(RuleModel).where(RuleModel.user_id == user_id))
+        await session.execute(
+            delete(RuleModel).where(
+                RuleModel.user_id == user_id, RuleModel.rule_type != "ai_exclusion"
+            )
+        )
         rows = _default_rule_models(user_id, category_name_map)
         session.add_all(rows)
         await session.commit()

@@ -151,6 +151,21 @@ Removed everything fake and fixed bugs found in a full code review.
 - SimpleFIN requests retry failures to connect (DNS/connection, never reached SimpleFIN, so no quota used) after 2, 5 and 15 s; read timeouts are not retried (could be counted twice).
 - `docs/DEPLOYMENT.md`: diagnosing container DNS on Unraid and setting `--dns` for the container.
 
+## Phase 9: AI categorization, phase A (2026-09-29)
+- Plan in `docs/AI_PLAN.md` (AI only for transactions rules can't categorize; ambiguous payments never sent; suggestions before any auto-apply; rules only on the user's click). Defaults chosen: past examples in prompts on, ambiguous never sent, auto-apply Never, 500/month, Gemini via its OpenAI-compatible endpoint.
+- Phase A (foundation, nothing sent yet): Settings → AI categorization (off by default): provider (OpenAI, Google Gemini, OpenRouter, Ollama, OpenAI-compatible), model (list filled by Test connection), address for local/compatible servers, API key (AES-GCM encrypted, only the last 4 characters shown, empty field keeps it, Remove), auto-apply level (Never / very sure / fairly sure), monthly limit. Only a complete setup can be switched on.
+- `services/ai/providers.py`: presets + one `httpx` client for OpenAI-style APIs (`/models`, `/chat/completions` with JSON output), no redirects, plain-language errors that name the server and quote its reason (e.g. "openrouter.ai rejected the API key (401: User not found.)"), with the key removed, and a hint when the key belongs to another provider (`sk-or-…` → OpenRouter, `AIza…` → Gemini). OpenRouter preset added after testing with it locally. Test connection lists models and asks the model for `{"ok": true}`, shown inline.
+- Migration 0005 (7 nullable/defaulted `user_settings` columns). Autogenerate again produced the SQLite-only `sa.text('0')` boolean default; written as `sa.false()` (Postgres CI would catch it now).
+- 235 tests passing.
+
+## Phase 9: AI categorization, phase B (2026-09-29, on branch `feature/ai-categorization`)
+- Suggestions only; nothing is applied without a click. `/ai/review` (More → AI suggestions when AI is on): counts, "Categorize N merchants with AI" (up to 50 per click, within the monthly limit), "See what will be sent" (the exact request, nothing sent), suggestion cards per merchant (Likely/Unsure, reason, category dropdown, Accept/Skip), "Needs your review" for ambiguous payments (opens the transaction pop-up), recent AI activity.
+- Pipeline (`services/ai/categorize.py`): eligible = uncategorized, posted, not ignored, not a transfer, amount ≠ 0, active account, never sent; exclusion list set aside; grouped by merchant + direction (the owner's 61 uncategorized transactions → 24 groups); batches of 25; replies checked (unknown codes, low confidence < 0.5 or bad values → "unknown"); one suggestion row per transaction, so nothing is sent twice; failed batches are retried next time.
+- What is sent (`services/ai/prompt.py`): descriptions/merchant with 4+ digit runs as "#", direction, rounded amount, account type, month, count; category names as codes (not hidden, not "treat as transfer"); up to 30 "merchant → category" examples from the user's history.
+- Exclusion list (`services/ai/exclusions.py`): rules with `rule_type="ai_exclusion"` (person-to-person payments; transfers, deposits and cash), seeded once per install. Found and fixed: import and "apply all rules" run every active rule, and "Reset to defaults" deleted all rules, which would have removed the list for good; both now leave exclusion rules alone.
+- Migration 0006 (`ai_suggestions`, `ai_runs`, `user_settings.ai_exclusions_seeded`). Autogenerate produced `sa.text('0')` a third time; a test now fails on that pattern in any migration.
+- Categorization requests get 90 s (Test connection keeps 20 s). 260 tests passing.
+
 ---
 
 ## Decision Log
@@ -169,6 +184,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | One display currency/locale; dark theme by re-mapping light utility colors in app.css. | ADR-015 |
 | 2026-09-29 | One login per instance (multi-user later); stateless signed session cookie; Origin check for CSRF. | ADR-016 |
 | 2026-09-29 | Alembic migrations run at startup; `create_all` databases stamped once. | ADR-017 |
+| 2026-09-29 | Optional AI: one OpenAI-style client + presets, encrypted key, never required. | ADR-018 |
 
 ---
 

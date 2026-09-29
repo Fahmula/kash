@@ -134,3 +134,15 @@ def test_models_match_the_migrations(tmp_path) -> None:
         )
     engine.dispose()
     assert diffs == [], f"models and migrations differ: {diffs}"
+
+
+def test_no_sqlite_only_boolean_defaults_in_migrations() -> None:
+    """Alembic autogenerate on SQLite writes booleans' defaults as text('0'), which
+    PostgreSQL rejects (it broke fresh Unraid installs once). Use sa.false()/sa.true()."""
+    import re
+
+    bad = re.compile(r"server_default=sa\.text\(\s*['\"][01]['\"]\s*\)")
+    offenders = [
+        p.name for p in (MIGRATIONS_DIR / "versions").glob("*.py") if bad.search(p.read_text())
+    ]
+    assert offenders == [], f"use sa.false()/sa.true(): {offenders}"

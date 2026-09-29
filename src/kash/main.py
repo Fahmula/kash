@@ -30,6 +30,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from kash.web.routes.settings import load_display_settings
 
     await load_display_settings()
+    from kash.owner import OWNER_USER_ID
+    from kash.services.ai.exclusions import ensure_default_exclusions
+    from kash.web.deps import get_data_provider
+
+    await ensure_default_exclusions(get_data_provider(), OWNER_USER_ID)
     sync_task = _start_sync_schedule()
     yield
     sync_task.cancel()

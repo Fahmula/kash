@@ -215,7 +215,7 @@ class Rule(BaseDomainModel):
     name: str
     priority: int = 0
     is_active: bool = True
-    rule_type: Literal["categorization", "transfer", "recurring"] = "categorization"
+    rule_type: Literal["categorization", "transfer", "recurring", "ai_exclusion"] = "categorization"
     action_mode: Literal["links", "suggests"] = "links"
     config: dict[str, Any] = Field(default_factory=dict)
     conditions_op: Literal["and", "or"] = "and"
@@ -424,6 +424,59 @@ class UserSettings(BaseDomainModel):
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None
     sync_timezone: str | None = None
+    # Optional AI categorization (docs/AI_PLAN.md); the key is stored encrypted.
+    ai_enabled: bool = False
+    ai_provider: str | None = None
+    ai_base_url: str | None = None
+    ai_model: str | None = None
+    ai_api_key_encrypted: str | None = None
+    ai_auto_apply_threshold: float | None = None  # None = never auto-apply
+    ai_monthly_limit: int | None = None
+    ai_run_after_sync: bool = True
+    ai_exclusions_seeded: bool = False
+
+
+# --- AI categorization (docs/AI_PLAN.md) ---
+
+
+class SuggestionStatus(StrEnum):
+    PENDING = "pending"  # waiting for the user
+    ACCEPTED = "accepted"  # user applied the suggested category
+    CHANGED = "changed"  # user applied a different category
+    REJECTED = "rejected"  # user skipped it
+    UNKNOWN = "unknown"  # the AI wasn't sure; nothing to review
+    AUTO_APPLIED = "auto_applied"  # applied automatically (phase C)
+
+
+class AISuggestion(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    transaction_id: UUID
+    category_id: UUID | None = None  # None = unknown
+    confidence: float = 0.0
+    reason: str | None = None
+    rule_pattern: str | None = None
+    status: SuggestionStatus = SuggestionStatus.PENDING
+    provider: str
+    model: str
+    created_at: datetime = Field(default_factory=_utc_now)
+    resolved_at: datetime | None = None
+
+
+class AIRun(BaseDomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    started_at: datetime = Field(default_factory=_utc_now)
+    trigger: str = "manual"  # manual | sync
+    provider: str
+    model: str
+    items_sent: int = 0  # merchant groups sent (what counts against the monthly limit)
+    transactions_covered: int = 0
+    requests: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    status: str = "ok"  # ok | partial | error
+    error: str | None = None
 
 
 # --- Dashboard Summary ---
