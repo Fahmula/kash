@@ -26,6 +26,7 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -115,6 +116,10 @@ class UserSettingsModel(Base, TimestampMixin):
     ai_api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_auto_apply_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     ai_monthly_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Categorize new transactions after each bank sync (0007)
+    ai_run_after_sync: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
     # The default AI exclusion list (Zelle, Venmo, …) was added once (0006)
     ai_exclusions_seeded: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False

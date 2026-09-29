@@ -70,6 +70,17 @@ class SqlAIRepository:
             )
             return [_suggestion(m) for m in result.scalars().all()]
 
+    async def suggestions_for_transactions(self, transaction_ids: list[UUID]) -> list[AISuggestion]:
+        if not transaction_ids:
+            return []
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(AISuggestionModel).where(
+                    AISuggestionModel.transaction_id.in_(transaction_ids)
+                )
+            )
+            return [_suggestion(m) for m in result.scalars().all()]
+
     async def sent_transaction_ids(self, user_id: UUID) -> set[UUID]:
         """Transactions that already have a suggestion (they are never sent again)."""
         async with self._session_factory() as session:

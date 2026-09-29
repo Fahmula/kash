@@ -155,16 +155,24 @@
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">Apply categories automatically</span>
           <select name="auto_apply" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
-            <option value="never" {% if ai_auto_apply == "never" %}selected{% endif %}>Never: always ask me</option>
-            <option value="very_sure" {% if ai_auto_apply == "very_sure" %}selected{% endif %}>When the AI is very sure</option>
-            <option value="fairly_sure" {% if ai_auto_apply == "fairly_sure" %}selected{% endif %}>When the AI is fairly sure</option>
+            {% set known = ai_auto_apply_choices | map(attribute=0) | list %}
+            {% if ai_auto_apply not in known %}<option value="{{ ai_auto_apply }}" selected>When at least {{ ai_auto_apply }}% sure</option>{% endif %}
+            {% for value, label in ai_auto_apply_choices %}
+            <option value="{{ value }}" {% if value == ai_auto_apply %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
           </select>
+          <span class="block text-[11px] text-base-content/50 mt-1">Less sure answers wait for you in AI suggestions; below 50% nothing is suggested. Auto-applied ones get an AI badge and can be undone.</span>
         </label>
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">Monthly limit (transactions sent)</span>
           <input type="number" name="monthly_limit" min="1" max="100000" value="{{ ai_monthly_limit }}" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
         </label>
       </div>
+      <label class="flex items-start gap-2 text-sm cursor-pointer">
+        <input type="checkbox" name="after_sync" value="1" class="checkbox checkbox-sm checkbox-success mt-0.5" {% if ai.ai_run_after_sync %}checked{% endif %} />
+        <span><span class="font-semibold">Categorize new transactions after each bank sync</span>
+          <span class="block text-[11px] text-base-content/50">Only transactions from the last 30 days that your rules missed. Older ones: use the button in AI suggestions.</span></span>
+      </label>
       <details class="text-xs text-base-content/60">
         <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">What Kash sends to the provider</summary>
         <ul class="mt-2 ml-4 list-disc space-y-0.5">

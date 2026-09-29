@@ -36,6 +36,7 @@
             <span class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold truncate max-w-[120px]">
               {{ matched_cat.name if matched_cat else 'Uncategorized' }}
             </span>
+            {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it in AI suggestions.">AI</span>{% endif %}
             {% if tx.is_transfer %}
             <span class="inline-block px-1 py-px rounded bg-blue-50 text-blue-600 text-[9px] font-bold">Transfer</span>
             {% endif %}
@@ -110,6 +111,7 @@
             <span class="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
               {{ matched_cat.name if matched_cat else 'Uncategorized' }}
             </span>
+            {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it in AI suggestions.">AI</span>{% endif %}
           </td>
           <td class="py-3 px-4">
             <span class="block truncate text-slate-600 font-medium" title="{{ matched_acc.name if matched_acc else '' }}">

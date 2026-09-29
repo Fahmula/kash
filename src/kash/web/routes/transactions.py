@@ -19,6 +19,7 @@ from kash.domain.models import (
     TransactionType,
 )
 from kash.services import formatting
+from kash.services.ai.categorize import ai_applied_ids, record_user_category
 from kash.services.ledger import (
     CashFlowKind,
     cash_flow_kind,
@@ -160,6 +161,7 @@ async def transactions(
         "transactions": tx_list,
         "accounts": all_accounts,
         "categories": all_categories,
+        "ai_applied": await ai_applied_ids(provider, user_id),
     }
     if request.headers.get("hx-request") and request.headers.get("hx-target") != "body":
         return templates.TemplateResponse(
@@ -202,6 +204,7 @@ async def update_transaction_category(
         return redirect_to(target)
 
     tx.category_id = _uuid_or_none(category_id)
+    await record_user_category(provider, OWNER_USER_ID, tx.id, tx.category_id)
     wants_transfer = is_transfer in ("true", "1", "on")
     if wants_transfer:
         tx.is_transfer = True
@@ -312,6 +315,7 @@ async def _categorize_and_apply(
     if tx is not None and tx.category_id != category_id:
         tx.category_id = category_id
         await provider.transactions.update_transaction(tx)
+        await record_user_category(provider, OWNER_USER_ID, tx.id, category_id)
 
     if apply_to_existing:
         for other in await provider.transactions.list_transactions(OWNER_USER_ID, limit=1_000_000):

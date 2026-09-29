@@ -12,7 +12,7 @@ Out of scope for this phase: chat, financial advice, broad insights (TASK-P9-03)
 |---|---|---|
 | 1 | Include up to 30 "merchant → category" examples from the user's history in prompts | Yes, listed in "What Kash sends" |
 | 2 | Ambiguous payments (Zelle, Venmo, …) | Never sent; go to "Needs your review" |
-| 3 | Auto-apply | Never (suggestions only) until the user raises it |
+| 3 | Auto-apply | Never by default; Settings offers 95/90/85/80/70% (phase C) |
 | 4 | Monthly limit | 500 transactions sent per month |
 | 5 | Gemini | Its OpenAI-compatible endpoint; native adapter only if needed |
 
@@ -64,6 +64,6 @@ cannot create rules or take actions.
 ## Phases (one branch + PR each)
 - [x] **A. Foundation** (2026-09-29): migration 0005, Settings card, encrypted key, presets + client, Test connection. No transaction data is sent yet.
 - [x] **B. Suggestions only** (2026-09-29): eligibility, masking, seeded exclusions, backlog button + preview, review page (`/ai/review`, More → AI suggestions). Migration 0006.
-- [ ] **C. Automatic**: after-sync run, auto-apply levels, AI badge + Undo, monthly limit.
+- [x] **C. Automatic** (2026-09-29): auto-apply threshold in Settings (percent), after-sync run (last 30 days, toggle, migration 0007, never fails a sync), AI badge in Transactions, "Categorized automatically" list with Undo (back to To review), manual re-categorizing recorded as accepted/changed.
 - [ ] **D. Exclusions editor**: "AI exclusions" tab on the Rules page.
 - [ ] **E. Rules**: rule proposals from AI results and corrections, safety checks, review-page checkbox.

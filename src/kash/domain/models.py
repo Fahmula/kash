@@ -432,6 +432,7 @@ class UserSettings(BaseDomainModel):
     ai_api_key_encrypted: str | None = None
     ai_auto_apply_threshold: float | None = None  # None = never auto-apply
     ai_monthly_limit: int | None = None
+    ai_run_after_sync: bool = True
     ai_exclusions_seeded: bool = False
 
 
