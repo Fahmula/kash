@@ -59,6 +59,8 @@ Task-level history for these phases is in `docs/PROGRESS.md`. Summary:
 - [x] `TASK-P55-11`: **Income split, refunds, budgets** — income shows Salary vs Other; money in under a spending category nets against it (dashboard, reports, budgets); Zelle/Cash App/Venmo no longer default to Transfers; dashboard is month-based like Reports and shows only the banking balance; budgets are editable/removable and carry forward to later months.
 - [x] `TASK-P55-12`: **Categorization nudges** — dashboard banner for uncategorized transactions, deposit nudge on the Income card, "Uncategorized" filter on Transactions.
 - [ ] `TASK-P55-13`: **Split transactions UI** — split one transaction across categories (e.g. part refund, part income). Data model already supports splits.
+- [x] `TASK-P55-15`: **Add transaction to an existing rule** — from the transaction modal.
+- [ ] `TASK-P55-14`: **Build Tailwind 3 CSS** — replace the vendored Tailwind 2.2.19 file with a Tailwind 3 build generated from the templates, then drop the color shims in `app.css`.
 - [x] `TASK-P55-10`: **Dashboard period + quick edit** — period selector (this month, last month, last 3 months) on web and mobile; recent transactions open the detail modal to set a category, mark as transfer, or create a rule; net worth removed from the dashboard balance (it lives on Accounts); bank sync card removed from Settings (it lives on Accounts/Connections).
 
 ### Phase 6: Automatic Bill Detection (next)

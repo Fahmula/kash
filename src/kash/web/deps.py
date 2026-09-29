@@ -31,6 +31,7 @@ __all__ = [
     "dashboard_range",
     "month_window",
     "redirect_to",
+    "rule_choices",
     "safe_local_path",
     "shift_months",
     "transfer_category_ids",
@@ -108,6 +109,28 @@ def month_window(period: str | None, today: date | None = None) -> MonthWindow:
         prev_period=prev_start.strftime("%Y-%m"),
         next_period=next_start.strftime("%Y-%m"),
     )
+
+
+async def rule_choices(
+    provider: DataProvider, categories: Sequence[Category]
+) -> list[dict[str, str]]:
+    """Categorization rules that set a category, for "add to existing rule" pickers."""
+    from kash.services.rules.engine import rule_category_id
+
+    names = {str(c.id): c.name for c in categories}
+    choices = []
+    for rule in await provider.rules.list_rules(OWNER_USER_ID, rule_type="categorization"):
+        cat_id = rule_category_id(rule)
+        if cat_id and cat_id in names:
+            choices.append(
+                {
+                    "id": str(rule.id),
+                    "name": rule.name,
+                    "category_id": cat_id,
+                    "category": names[cat_id],
+                }
+            )
+    return sorted(choices, key=lambda c: c["name"].lower())
 
 
 def transfer_category_ids(categories: Sequence[Category]) -> set[UUID]:

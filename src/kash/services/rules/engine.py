@@ -229,6 +229,36 @@ def conditions_match(conditions_op: str, conditions: Sequence[Any], tx: Transact
     return evaluate_conditions(conditions_op, conditions, as_original)
 
 
+def add_alternative_condition(rule: Rule, condition: Mapping[str, Any]) -> bool:
+    """Make ``rule`` also match ``condition`` (as an extra "or" alternative).
+
+    - "or" rules and single-condition rules just get the condition appended.
+    - An "and" rule with several conditions keeps them together as one group,
+      so the rule becomes: (all the old conditions) OR (the new one).
+
+    Returns False (and changes nothing) if the rule already has that exact condition.
+    """
+    new = {"field": condition["field"], "op": condition["op"], "value": condition["value"]}
+    existing = [_as_dict(c) for c in rule.conditions]
+    if rule.conditions_op == "or" or len(existing) <= 1:
+        if any(c.get("conditions") is None and c == new for c in existing):
+            return False
+        rule.conditions = [*existing, new]
+    else:
+        rule.conditions = [{"op": "and", "conditions": existing}, new]
+    rule.conditions_op = "or"
+    return True
+
+
+def rule_category_id(rule: Rule) -> str | None:
+    """The category a categorization rule assigns (its first set_category action)."""
+    for action in rule.actions:
+        act = _as_dict(action)
+        if act.get("op") == "set_category" and act.get("value"):
+            return str(act["value"])
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Actions
 # ---------------------------------------------------------------------------

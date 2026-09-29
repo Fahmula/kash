@@ -14,6 +14,7 @@ from kash.web.deps import (
     Provider,
     dashboard_range,
     get_templates,
+    rule_choices,
     transfer_category_ids,
 )
 
@@ -135,5 +136,6 @@ async def dashboard(
             "categories": [c for c in all_categories if not c.is_hidden],
             "accounts": accounts,
             "account_names": {a.id: a.name for a in accounts},
+            "rule_choices": await rule_choices(provider, all_categories),
         },
     )

@@ -24,7 +24,11 @@ from kash.services.ledger import (
     counts_as_cash_flow,
     income_category_ids,
 )
-from kash.services.rules.engine import apply_rules_to_transaction
+from kash.services.rules.engine import (
+    add_alternative_condition,
+    apply_rules_to_transaction,
+    rule_category_id,
+)
 from kash.services.transfers import unlink_transfer
 from kash.web.deps import (
     OWNER_USER_ID,
@@ -32,6 +36,7 @@ from kash.web.deps import (
     get_templates,
     month_window,
     redirect_to,
+    rule_choices,
     safe_local_path,
     transfer_category_ids,
 )
@@ -166,6 +171,7 @@ async def transactions(
         context={
             **context,
             "active_page": "transactions",
+            "rule_choices": await rule_choices(provider, all_categories),
             "search_query": search,
             "selected_account_id": account_id,
             "selected_category_id": category_id,
@@ -242,18 +248,76 @@ async def create_rule_from_transaction(
         )
     )
 
+    await _categorize_and_apply(
+        provider, transaction_id, rule, category_id, apply_to_existing in ("true", "1", "on")
+    )
+    return redirect_to(target)
+
+
+@router.post("/transactions/{transaction_id}/add-to-rule")
+async def add_transaction_to_rule(
+    transaction_id: UUID,
+    provider: Provider,
+    rule_id: Annotated[UUID, Form()],
+    field: Annotated[str, Form()] = "description",
+    op: Annotated[str, Form()] = "contains",
+    value: Annotated[str, Form()] = "",
+    apply_to_existing: Annotated[str, Form()] = "false",
+    next: Annotated[str, Form()] = "/transactions",
+) -> RedirectResponse:
+    """Extend an existing categorization rule so it also matches this transaction.
+
+    The match text becomes an extra "or" alternative on the rule. The
+    transaction gets the rule's category; with ``apply_to_existing``, every
+    other transaction matching the new text is re-categorized too.
+    """
+    target = safe_local_path(next, "/transactions")
+    rule = await provider.rules.get_rule(rule_id)
+    if rule is None or rule.rule_type != "categorization":
+        return redirect_to(target, error="That rule no longer exists.")
+    category = rule_category_id(rule)
+    if category is None:
+        return redirect_to(target, error=f"Rule '{rule.name}' doesn't set a category.")
+    if not value.strip():
+        return redirect_to(target, error="A rule needs something to match.")
+
+    condition = {"field": field, "op": op, "value": value.strip()}
+    if add_alternative_condition(rule, condition):
+        await provider.rules.update_rule(rule)
+
+    # Only the new alternative is applied to history, so older matches of the
+    # rule that you re-categorized by hand are left alone.
+    just_new = Rule(
+        user_id=OWNER_USER_ID,
+        name=rule.name,
+        conditions=[RuleCondition(**condition)],
+        actions=[RuleAction(op="set_category", value=category)],
+    )
+    await _categorize_and_apply(
+        provider, transaction_id, just_new, UUID(category), apply_to_existing in ("true", "1", "on")
+    )
+    return redirect_to(target)
+
+
+async def _categorize_and_apply(
+    provider: Provider,
+    transaction_id: UUID,
+    rule: Rule,
+    category_id: UUID,
+    apply_to_existing: bool,
+) -> None:
+    """Give the transaction ``category_id``; optionally run ``rule`` over all history."""
     tx = await provider.transactions.get_transaction(transaction_id)
     if tx is not None and tx.category_id != category_id:
         tx.category_id = category_id
         await provider.transactions.update_transaction(tx)
 
-    if apply_to_existing in ("true", "1", "on"):
-        for other in await provider.transactions.list_transactions(user_id, limit=1_000_000):
+    if apply_to_existing:
+        for other in await provider.transactions.list_transactions(OWNER_USER_ID, limit=1_000_000):
             before = other.category_id
             apply_rules_to_transaction([rule], other, overwrite_existing_category=True)
             if other.category_id != before:
                 await provider.transactions.update_transaction(other)
-    return redirect_to(target)
 
 
 @router.post("/transactions/new", response_class=HTMLResponse)
