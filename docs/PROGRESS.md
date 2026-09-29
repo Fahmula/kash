@@ -158,6 +158,14 @@ Removed everything fake and fixed bugs found in a full code review.
 - Migration 0005 (7 nullable/defaulted `user_settings` columns). Autogenerate again produced the SQLite-only `sa.text('0')` boolean default; written as `sa.false()` (Postgres CI would catch it now).
 - 235 tests passing.
 
+## Phase 9: AI categorization, phase B (2026-09-29, on branch `feature/ai-categorization`)
+- Suggestions only; nothing is applied without a click. `/ai/review` (More → AI suggestions when AI is on): counts, "Categorize N merchants with AI" (up to 50 per click, within the monthly limit), "See what will be sent" (the exact request, nothing sent), suggestion cards per merchant (Likely/Unsure, reason, category dropdown, Accept/Skip), "Needs your review" for ambiguous payments (opens the transaction pop-up), recent AI activity.
+- Pipeline (`services/ai/categorize.py`): eligible = uncategorized, posted, not ignored, not a transfer, amount ≠ 0, active account, never sent; exclusion list set aside; grouped by merchant + direction (the owner's 61 uncategorized transactions → 24 groups); batches of 25; replies checked (unknown codes, low confidence < 0.5 or bad values → "unknown"); one suggestion row per transaction, so nothing is sent twice; failed batches are retried next time.
+- What is sent (`services/ai/prompt.py`): descriptions/merchant with 4+ digit runs as "#", direction, rounded amount, account type, month, count; category names as codes (not hidden, not "treat as transfer"); up to 30 "merchant → category" examples from the user's history.
+- Exclusion list (`services/ai/exclusions.py`): rules with `rule_type="ai_exclusion"` (person-to-person payments; transfers, deposits and cash), seeded once per install. Found and fixed: import and "apply all rules" run every active rule, and "Reset to defaults" deleted all rules, which would have removed the list for good; both now leave exclusion rules alone.
+- Migration 0006 (`ai_suggestions`, `ai_runs`, `user_settings.ai_exclusions_seeded`). Autogenerate produced `sa.text('0')` a third time; a test now fails on that pattern in any migration.
+- Categorization requests get 90 s (Test connection keeps 20 s). 260 tests passing.
+
 ---
 
 ## Decision Log

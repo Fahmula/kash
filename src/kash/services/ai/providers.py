@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-TIMEOUT_SECONDS = 20.0
+TIMEOUT_SECONDS = 20.0  # connection test, model list
+CHAT_TIMEOUT_SECONDS = 90.0  # a categorization batch can take a while
 
 
 @dataclass(frozen=True)
@@ -125,7 +126,7 @@ def _explain(exc: Exception, conn: Connection) -> AIProviderError:
     """Turn transport/HTTP failures into a message without the key or response secrets."""
     where = urlsplit(conn.base_url).netloc
     if isinstance(exc, httpx.TimeoutException):
-        return AIProviderError(f"No answer from {where} within {TIMEOUT_SECONDS:.0f} s.")
+        return AIProviderError(f"No answer from {where} in time. Try again later.")
     if isinstance(exc, httpx.ConnectError):
         return AIProviderError(
             f"Couldn't reach {where}. Is the address right and the server running?"
@@ -197,7 +198,9 @@ class AIClient:
             "temperature": 0,
             "max_tokens": max_tokens,
         }
-        resp = await self._request("POST", "/chat/completions", json=body)
+        resp = await self._request(
+            "POST", "/chat/completions", json=body, timeout=CHAT_TIMEOUT_SECONDS
+        )
         try:
             payload = resp.json()
             content = payload["choices"][0]["message"]["content"]

@@ -63,7 +63,7 @@ cannot create rules or take actions.
 
 ## Phases (one branch + PR each)
 - [x] **A. Foundation** (2026-09-29): migration 0005, Settings card, encrypted key, presets + client, Test connection. No transaction data is sent yet.
-- [ ] **B. Suggestions only**: eligibility, masking, seeded exclusions, backlog button + preview, review page.
+- [x] **B. Suggestions only** (2026-09-29): eligibility, masking, seeded exclusions, backlog button + preview, review page (`/ai/review`, More → AI suggestions). Migration 0006.
 - [ ] **C. Automatic**: after-sync run, auto-apply levels, AI badge + Undo, monthly limit.
 - [ ] **D. Exclusions editor**: "AI exclusions" tab on the Rules page.
 - [ ] **E. Rules**: rule proposals from AI results and corrections, safety checks, review-page checkbox.

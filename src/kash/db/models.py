@@ -115,6 +115,10 @@ class UserSettingsModel(Base, TimestampMixin):
     ai_api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_auto_apply_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     ai_monthly_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The default AI exclusion list (Zelle, Venmo, …) was added once (0006)
+    ai_exclusions_seeded: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     dashboard_widgets: Mapped[list[str]] = mapped_column(
         JsonType,
         default=lambda: [
@@ -610,6 +614,60 @@ class BalanceSnapshotModel(Base):
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     balance: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+
+
+class AISuggestionModel(Base):
+    """What the AI proposed for one transaction, and what happened to it (0006)."""
+
+    __tablename__ = "ai_suggestions"
+    __table_args__ = (
+        UniqueConstraint("transaction_id", name="uq_ai_suggestion_transaction"),
+        Index("idx_ai_suggestions_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    transaction_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False
+    )
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    rule_pattern: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AIRunModel(Base):
+    """One AI categorization run: activity log and monthly-limit counter (0006)."""
+
+    __tablename__ = "ai_runs"
+    __table_args__ = (Index("idx_ai_runs_user_started", "user_id", "started_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(20), nullable=False)  # manual | sync
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    items_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    transactions_covered: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    requests: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # ok | error | partial
+    error: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class BudgetModel(Base, TimestampMixin):

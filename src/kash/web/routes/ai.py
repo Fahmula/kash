@@ -1,36 +1,43 @@
 """Settings → AI categorization (optional, off by default; docs/AI_PLAN.md phase A)."""
 
+import json
+from dataclasses import dataclass, field
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import UserSettings
+from kash.domain.models import AISuggestion, SuggestionStatus, Transaction, UserSettings
+from kash.services.ai.categorize import (
+    BATCH_SIZE,
+    MAX_GROUPS_PER_RUN,
+    connection_for,
+    find_candidates,
+    group_key,
+    remaining_this_month,
+    saved_key,
+)
+from kash.services.ai.categorize import decide as decide_suggestions
+from kash.services.ai.categorize import run as run_categorization
+from kash.services.ai.prompt import build_request
 from kash.services.ai.providers import (
     PRESETS,
+    AIClient,
     AIProviderError,
     Connection,
     check_connection,
     is_plain_http_to_remote,
 )
-from kash.services.security import decrypt_credentials, encrypt_credentials
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+from kash.services.security import encrypt_credentials
+from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to, rule_choices
 
 router = APIRouter()
 
 AUTO_APPLY_LEVELS = {"never": None, "very_sure": 0.95, "fairly_sure": 0.85}
 DEFAULT_MONTHLY_LIMIT = 500
+MAX_EXCLUDED_SHOWN = 50
 MAX_MONTHLY_LIMIT = 100_000
-
-
-def saved_key(saved: UserSettings) -> tuple[str, bool]:
-    """(decrypted key or "", whether a stored key can't be read anymore)."""
-    if not saved.ai_api_key_encrypted:
-        return "", False
-    try:
-        return decrypt_credentials(saved.ai_api_key_encrypted), False
-    except ValueError:
-        return "", True  # DATA_ENCRYPTION_KEY / SECRET_KEY changed since it was saved
 
 
 def settings_context(saved: UserSettings) -> dict[str, Any]:
@@ -146,3 +153,144 @@ async def remove_ai_key(provider: Provider) -> RedirectResponse:
         saved.model_copy(update={"ai_api_key_encrypted": None, "ai_enabled": enabled})
     )
     return redirect_to("/settings", notice="API key removed.")
+
+
+# --- Review page (phase B: suggestions only) -----------------------------------------
+
+
+@dataclass
+class ReviewGroup:
+    """Pending suggestions for one merchant, shown and decided together."""
+
+    category_id: UUID | None
+    confidence: float
+    reason: str | None
+    suggestions: list[AISuggestion] = field(default_factory=list)
+    transactions: list[Transaction] = field(default_factory=list)
+
+    @property
+    def ids(self) -> str:
+        return ",".join(str(s.id) for s in self.suggestions)
+
+    @property
+    def likely(self) -> bool:
+        return self.confidence >= 0.8
+
+
+async def _review_groups(provider: Provider) -> list[ReviewGroup]:
+    groups: dict[tuple[str, UUID | None], ReviewGroup] = {}
+    for s in await provider.ai.list_suggestions(OWNER_USER_ID, SuggestionStatus.PENDING.value):
+        tx = await provider.transactions.get_transaction(s.transaction_id)
+        if tx is None or tx.category_id is not None:  # categorized some other way since
+            continue
+        key = (group_key(tx), s.category_id)
+        group = groups.setdefault(key, ReviewGroup(s.category_id, s.confidence, s.reason))
+        group.confidence = min(group.confidence, s.confidence)
+        group.suggestions.append(s)
+        group.transactions.append(tx)
+    ordered = sorted(groups.values(), key=lambda g: (-len(g.transactions), -g.confidence))
+    for g in ordered:
+        g.transactions.sort(key=lambda t: t.date, reverse=True)
+    return ordered
+
+
+@router.get("/ai/review", response_class=HTMLResponse)
+async def ai_review(request: Request, provider: Provider) -> HTMLResponse:
+    """Suggestions to accept, change or skip; ambiguous payments to do by hand."""
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    candidates = await find_candidates(provider, OWNER_USER_ID)
+    categories = await provider.categories.list_categories(OWNER_USER_ID)
+    accounts = await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True)
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="pages/ai_review.html",
+        context={
+            "active_page": "ai_review",
+            "ai_ready": connection_for(saved) is not None,
+            "groups": await _review_groups(provider),
+            "candidates": candidates,
+            "excluded": candidates.excluded[:MAX_EXCLUDED_SHOWN],
+            "remaining": await remaining_this_month(provider, OWNER_USER_ID, saved),
+            "per_run": MAX_GROUPS_PER_RUN,
+            "runs": await provider.ai.list_runs(OWNER_USER_ID, limit=5),
+            "category_map": {c.id: c for c in categories},
+            # For the transaction pop-up
+            "categories": [c for c in categories if not c.is_hidden],
+            "accounts": accounts,
+            "account_names": {a.id: a.name for a in accounts},
+            "rule_choices": await rule_choices(provider, categories),
+        },
+    )
+
+
+@router.get("/ai/run/preview", response_class=HTMLResponse)
+async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
+    """Exactly what the next request would contain (nothing is sent)."""
+    candidates = await find_candidates(provider, OWNER_USER_ID)
+    batch = candidates.groups[:BATCH_SIZE]
+    payload = (
+        build_request(
+            batch,
+            candidates.categories,
+            candidates.income_ids,
+            candidates.account_types,
+            candidates.examples,
+        ).payload
+        if batch
+        else None
+    )
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="components/ai_preview.html",
+        context={
+            "payload": json.dumps(payload, indent=2, ensure_ascii=False) if payload else "",
+            "groups": len(batch),
+            "total_groups": len(candidates.groups),
+        },
+    )
+
+
+@router.post("/ai/run")
+async def ai_run(provider: Provider) -> RedirectResponse:
+    """Ask the AI about the next batch of uncategorized transactions."""
+    conn = connection_for(await provider.settings.get_settings(OWNER_USER_ID))
+    if conn is None:
+        return redirect_to("/ai/review", error="Turn on AI categorization in Settings first.")
+    summary = await run_categorization(provider, OWNER_USER_ID, AIClient(conn))
+    if summary.error and not summary.groups_sent:
+        return redirect_to("/ai/review", error=f"AI request failed: {summary.error}")
+    if summary.groups_sent == 0:
+        message = "Monthly AI limit reached." if summary.limit_reached else "Nothing to categorize."
+        return redirect_to("/ai/review", notice=message)
+    parts = [f"{summary.suggestions} suggestion{'s' if summary.suggestions != 1 else ''}"]
+    if summary.unknown:
+        parts.append(f"{summary.unknown} the AI wasn't sure about")
+    if summary.error:
+        parts.append(f"stopped early: {summary.error}")
+    return redirect_to("/ai/review", notice="AI done: " + ", ".join(parts) + ".")
+
+
+@router.post("/ai/decide")
+async def ai_decide(
+    provider: Provider,
+    ids: Annotated[str, Form()],
+    action: Annotated[str, Form()],
+    category_id: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """Accept (with the chosen category) or skip one group of suggestions."""
+    try:
+        suggestion_ids = [UUID(part) for part in ids.split(",") if part]
+        chosen = UUID(category_id) if action == "accept" else None
+    except ValueError:
+        return redirect_to("/ai/review", error="Choose a category.")
+    if action not in ("accept", "skip"):
+        return redirect_to("/ai/review", error="Unknown action.")
+    try:
+        applied = await decide_suggestions(provider, OWNER_USER_ID, suggestion_ids, chosen)
+    except ValueError as exc:
+        return redirect_to("/ai/review", error=str(exc))
+    if chosen is None:
+        return redirect_to("/ai/review", notice="Skipped.")
+    return redirect_to(
+        "/ai/review", notice=f"Categorized {applied} transaction{'s' if applied != 1 else ''}."
+    )

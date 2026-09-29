@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}AI suggestions - Kash{% endblock %}
+
+{% block content %}
+<div class="space-y-4 max-w-4xl mx-auto pb-4">
+
+  <div class="pt-1 pb-1">
+    <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">AI suggestions</h2>
+    <p class="text-xs text-slate-500">Only for transactions your rules couldn't categorize. Nothing changes until you accept it.</p>
+  </div>
+
+  {% if not ai_ready %}
+  <div class="kash-card p-4 bg-amber-50 border border-amber-200 rounded-2xl text-sm text-amber-800">
+    AI categorization is off. <a href="/settings" class="font-semibold underline">Turn it on in Settings</a> to get suggestions.
+  </div>
+  {% endif %}
+
+  <!-- Ask the AI -->
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 md:p-5 space-y-3">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="text-xs font-medium text-slate-500">Uncategorized</div>
+        <div class="text-xl font-bold text-slate-900">{{ candidates.transaction_count }} transaction{{ "s" if candidates.transaction_count != 1 }}</div>
+        <div class="text-[11px] text-slate-400">from {{ candidates.groups | length }} merchant{{ "s" if candidates.groups | length != 1 }} · {{ remaining }} left this month</div>
+      </div>
+      {{ icon("sparkles", "w-6 h-6 text-emerald-500 flex-shrink-0") }}
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <form method="post" action="/ai/run">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors disabled:opacity-50" {% if not ai_ready or not candidates.groups or remaining == 0 %}disabled{% endif %}>
+          Categorize {{ [candidates.groups | length, per_run, remaining] | min }} merchant{{ "s" if ([candidates.groups | length, per_run, remaining] | min) != 1 }} with AI
+        </button>
+      </form>
+      <button type="button" hx-get="/ai/run/preview" hx-target="#ai-preview" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-sm font-semibold text-slate-700 rounded-xl transition-colors">See what will be sent</button>
+    </div>
+    <div id="ai-preview"></div>
+  </div>
+
+  <!-- Suggestions -->
+  <div class="space-y-2.5">
+    <div class="flex items-center justify-between px-1">
+      <h3 class="font-bold text-base text-slate-900">To review</h3>
+      <span class="text-[11px] text-slate-400">{{ groups | length }} merchant{{ "s" if groups | length != 1 }}</span>
+    </div>
+    {% for g in groups %}
+    {% set cat = category_map.get(g.category_id) %}
+    {% set sample = g.transactions[0] %}
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="font-bold text-sm text-slate-900 truncate">{{ sample.merchant_name or sample.clean_description }}</div>
+          <div class="text-[11px] text-slate-400 truncate">{{ g.transactions | length }} transaction{{ "s" if g.transactions | length != 1 }} · {{ sample.clean_description }}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold flex-shrink-0 {% if g.likely %}bg-emerald-100 text-emerald-700{% else %}bg-amber-100 text-amber-700{% endif %}">{{ "Likely" if g.likely else "Unsure" }}</span>
+      </div>
+      <div class="text-xs text-slate-600">
+        Suggested: <span class="font-semibold text-slate-900">{{ cat.name if cat else "?" }}</span>{% if g.reason %} · <span class="text-slate-500">{{ g.reason }}</span>{% endif %}
+      </div>
+      <ul class="text-[11px] text-slate-500 divide-y divide-slate-100">
+        {% for tx in g.transactions[:3] %}
+        <li class="py-1 flex justify-between gap-2"><span class="truncate">{{ tx.date | day }} · {{ tx.clean_description }}</span><span class="font-semibold text-slate-700 whitespace-nowrap">{{ tx.amount | money(sign=True) }}</span></li>
+        {% endfor %}
+        {% if g.transactions | length > 3 %}<li class="py-1 text-slate-400">+ {{ g.transactions | length - 3 }} more</li>{% endif %}
+      </ul>
+      <form method="post" action="/ai/decide" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="ids" value="{{ g.ids }}" />
+        <select name="category_id" aria-label="Category" class="flex-1 min-w-[10rem] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          {% for c in categories %}<option value="{{ c.id }}" {% if c.id == g.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" name="action" value="accept" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Accept</button>
+        <button type="submit" name="action" value="skip" class="px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 rounded-xl transition-colors">Skip</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-5 text-center text-xs text-slate-400">No suggestions waiting.</div>
+    {% endfor %}
+  </div>
+
+  <!-- Ambiguous payments: never sent to the AI -->
+  {% if excluded %}
+  <div class="space-y-2.5">
+    <div class="px-1">
+      <h3 class="font-bold text-base text-slate-900">Needs your review</h3>
+      <p class="text-[11px] text-slate-400">Payments like Zelle or Venmo could be anything, so they're never sent to the AI. Tap one to categorize it or make a rule.</p>
+    </div>
+    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
+      {% for tx, rule in excluded %}
+      <button type="button" class="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
+        onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '', {{ (account_names.get(tx.account_id, '')) | tojson | forceescape }}, false)">
+        <div class="min-w-0">
+          <div class="text-sm font-semibold text-slate-900 truncate">{{ tx.merchant_name or tx.clean_description }}</div>
+          <div class="text-[11px] text-slate-400 truncate">{{ tx.date | day }} · {{ rule.name }}</div>
+        </div>
+        <span class="text-sm font-bold whitespace-nowrap {% if tx.amount > 0 %}text-emerald-600{% else %}text-slate-900{% endif %}">{{ tx.amount | money(sign=True) }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Activity -->
+  {% if runs %}
+  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 text-xs">
+    <summary class="cursor-pointer font-semibold text-slate-700 select-none">Recent AI activity</summary>
+    <ul class="mt-2 divide-y divide-slate-100 text-slate-500">
+      {% for r in runs %}
+      <li class="py-1.5 flex flex-wrap justify-between gap-2">
+        <span>{{ r.started_at | fulldate }} {{ r.started_at | clock }} · {{ r.model }}</span>
+        <span>{{ r.items_sent }} merchant{{ "s" if r.items_sent != 1 }} · {{ r.prompt_tokens + r.completion_tokens }} tokens{% if r.status != "ok" %} · <span class="text-rose-600">{{ r.status }}{% if r.error %}: {{ r.error }}{% endif %}</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+</div>
+
+{% include "components/tx_modal.html" %}
+{% endblock %}

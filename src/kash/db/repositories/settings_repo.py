@@ -26,6 +26,7 @@ def _to_domain(m: UserSettingsModel) -> UserSettings:
         ai_api_key_encrypted=m.ai_api_key_encrypted,
         ai_auto_apply_threshold=m.ai_auto_apply_threshold,
         ai_monthly_limit=m.ai_monthly_limit,
+        ai_exclusions_seeded=m.ai_exclusions_seeded,
     )
 
 
@@ -67,5 +68,6 @@ class SqlSettingsRepository:
             model.ai_api_key_encrypted = settings.ai_api_key_encrypted
             model.ai_auto_apply_threshold = settings.ai_auto_apply_threshold
             model.ai_monthly_limit = settings.ai_monthly_limit
+            model.ai_exclusions_seeded = settings.ai_exclusions_seeded
             await session.commit()
             return _to_domain(model)
