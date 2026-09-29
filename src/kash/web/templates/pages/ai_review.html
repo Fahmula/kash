@@ -38,12 +38,19 @@
   </div>
 
   <!-- Suggestions -->
-  <div class="space-y-2.5">
-    <div class="flex items-center justify-between px-1">
-      <h3 class="font-bold text-base text-slate-900">To review</h3>
-      <span class="text-[11px] text-slate-400">{{ groups | length }} merchant{{ "s" if groups | length != 1 }}</span>
+  <form method="post" action="/ai/decide" class="space-y-2.5">
+    <div class="flex items-center justify-between gap-3 px-1">
+      <div>
+        <h3 class="font-bold text-base text-slate-900">To review</h3>
+        <span class="text-[11px] text-slate-400">{{ groups | length }} merchant{{ "s" if groups | length != 1 }}</span>
+      </div>
+      {% if groups | length > 1 %}
+      <button type="submit" name="decide" value="accept:all" onclick="return confirm('Accept all {{ groups | length }} suggestions with the categories shown?')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Accept all</button>
+      {% endif %}
     </div>
+    {% if groups | length > 1 %}<p class="px-1 text-[11px] text-slate-400">Change any category below first; Accept all uses what each card shows.</p>{% endif %}
     {% for g in groups %}
+    {% set n = loop.index %}
     {% set cat = category_map.get(g.category_id) %}
     {% set sample = g.transactions[0] %}
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 space-y-3">
@@ -63,19 +70,19 @@
         {% endfor %}
         {% if g.transactions | length > 3 %}<li class="py-1 text-slate-400">+ {{ g.transactions | length - 3 }} more</li>{% endif %}
       </ul>
-      <form method="post" action="/ai/decide" class="flex flex-wrap items-center gap-2">
-        <input type="hidden" name="ids" value="{{ g.ids }}" />
-        <select name="category_id" aria-label="Category" class="flex-1 min-w-[10rem] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="ids_{{ n }}" value="{{ g.ids }}" />
+        <select name="category_{{ n }}" aria-label="Category" class="flex-1 min-w-[10rem] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500">
           {% for c in categories %}<option value="{{ c.id }}" {% if c.id == g.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
         </select>
-        <button type="submit" name="action" value="accept" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Accept</button>
-        <button type="submit" name="action" value="skip" class="px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 rounded-xl transition-colors">Skip</button>
-      </form>
+        <button type="submit" name="decide" value="accept:{{ n }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Accept</button>
+        <button type="submit" name="decide" value="skip:{{ n }}" class="px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 rounded-xl transition-colors">Skip</button>
+      </div>
     </div>
     {% else %}
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-5 text-center text-xs text-slate-400">No suggestions waiting.</div>
     {% endfor %}
-  </div>
+  </form>
 
   <!-- Ambiguous payments: never sent to the AI -->
   {% if excluded %}

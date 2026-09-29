@@ -271,25 +271,39 @@ async def ai_run(provider: Provider) -> RedirectResponse:
 
 
 @router.post("/ai/decide")
-async def ai_decide(
-    provider: Provider,
-    ids: Annotated[str, Form()],
-    action: Annotated[str, Form()],
-    category_id: Annotated[str, Form()] = "",
-) -> RedirectResponse:
-    """Accept (with the chosen category) or skip one group of suggestions."""
-    try:
-        suggestion_ids = [UUID(part) for part in ids.split(",") if part]
-        chosen = UUID(category_id) if action == "accept" else None
-    except ValueError:
-        return redirect_to("/ai/review", error="Choose a category.")
+async def ai_decide(request: Request, provider: Provider) -> RedirectResponse:
+    """Accept or skip one merchant's suggestions, or accept every card at once.
+
+    The form holds ``ids_<n>`` and ``category_<n>`` per card; the pressed button
+    sends ``decide`` = "accept:<n>", "skip:<n>" or "accept:all". Accepting uses
+    the category chosen on the card, so changes made before "Accept all" count.
+    """
+    form = await request.form()
+    action, _, which = str(form.get("decide", "")).partition(":")
     if action not in ("accept", "skip"):
         return redirect_to("/ai/review", error="Unknown action.")
+    cards = sorted(
+        {key.removeprefix("ids_") for key in form if key.startswith("ids_")}
+        if which == "all" and action == "accept"
+        else {which}
+    )
+    try:  # read every card before changing anything
+        decisions = [
+            (
+                [UUID(part) for part in str(form.get(f"ids_{card}", "")).split(",") if part],
+                UUID(str(form.get(f"category_{card}", ""))) if action == "accept" else None,
+            )
+            for card in cards
+        ]
+    except ValueError:
+        return redirect_to("/ai/review", error="Choose a category.")
+    applied = 0
     try:
-        applied = await decide_suggestions(provider, OWNER_USER_ID, suggestion_ids, chosen)
+        for suggestion_ids, chosen in decisions:
+            applied += await decide_suggestions(provider, OWNER_USER_ID, suggestion_ids, chosen)
     except ValueError as exc:
         return redirect_to("/ai/review", error=str(exc))
-    if chosen is None:
+    if action == "skip":
         return redirect_to("/ai/review", notice="Skipped.")
     return redirect_to(
         "/ai/review", notice=f"Categorized {applied} transaction{'s' if applied != 1 else ''}."

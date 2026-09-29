@@ -59,4 +59,6 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return _to(request, f"/login{next_part}")
         request.state.user_id = user.id
         request.state.user_name = user.display_name  # greeting and sidebar
+        saved = await get_data_provider().settings.get_settings(user.id)
+        request.state.ai_enabled = saved.ai_enabled  # sidebar link
         return await call_next(request)

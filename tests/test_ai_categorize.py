@@ -343,11 +343,72 @@ def test_review_page_run_preview_and_decide(client, run, provider, monkeypatch) 
 
     [s] = _pending(run, provider)
     client.post(
-        "/ai/decide", data={"ids": str(s.id), "action": "accept", "category_id": str(
-            cats["Dining & Takeout"].id)}
+        "/ai/decide",
+        data={"ids_1": str(s.id), "category_1": str(cats["Dining & Takeout"].id),
+              "decide": "accept:1"},
     )  # fmt: skip
     assert "No suggestions waiting" in client.get("/ai/review").text
     assert "AI suggestions" in client.get("/more").text
+
+
+def test_sidebar_link_only_when_ai_is_on(client, run, provider) -> None:
+    assert 'href="/ai/review"' not in client.get("/").text
+    _enable_ai(run, provider)
+    assert 'href="/ai/review"' in client.get("/").text
+
+
+def test_accept_all_uses_each_cards_category(client, run, provider) -> None:
+    cats = _categories(run, provider)
+    acc = _account(run, provider)
+    a = _tx(run, provider, acc, "BURGER KING", "-10")
+    b = _tx(run, provider, acc, "US MOBILE", "-25")
+    c = _tx(run, provider, acc, "EBAY", "-98")
+    _enable_ai(run, provider)
+    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
+    by_tx = {s.transaction_id: s for s in _pending(run, provider)}
+    assert "Accept all" in client.get("/ai/review").text
+
+    food, phone = cats["Dining & Takeout"].id, cats["Utilities"].id
+    resp = client.post(
+        "/ai/decide",
+        data={
+            "ids_1": str(by_tx[a.id].id), "category_1": str(food),
+            "ids_2": str(by_tx[b.id].id), "category_2": str(phone),  # changed on the card
+            "ids_3": str(by_tx[c.id].id), "category_3": str(food),
+            "decide": "accept:all",
+        },
+        follow_redirects=False,
+    )  # fmt: skip
+    assert "Categorized+3+transactions" in resp.headers["location"]
+    assert run(provider.transactions.get_transaction, a.id).category_id == food
+    assert run(provider.transactions.get_transaction, b.id).category_id == phone
+    statuses = {
+        s.transaction_id: s.status for s in run(provider.ai.list_suggestions, OWNER_USER_ID)
+    }
+    assert (
+        statuses[b.id] == SuggestionStatus.CHANGED and statuses[a.id] == SuggestionStatus.ACCEPTED
+    )
+
+
+def test_single_card_buttons_only_touch_that_card(client, run, provider) -> None:
+    cats = _categories(run, provider)
+    acc = _account(run, provider)
+    a = _tx(run, provider, acc, "BURGER KING", "-10")
+    b = _tx(run, provider, acc, "US MOBILE", "-25")
+    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
+    by_tx = {s.transaction_id: s for s in _pending(run, provider)}
+    food = str(cats["Dining & Takeout"].id)
+    form = {"ids_1": str(by_tx[a.id].id), "category_1": food,
+            "ids_2": str(by_tx[b.id].id), "category_2": food}  # fmt: skip
+
+    client.post("/ai/decide", data={**form, "decide": "skip:2"})
+    assert run(provider.transactions.get_transaction, a.id).category_id is None
+    assert [s.transaction_id for s in _pending(run, provider)] == [a.id]
+    client.post("/ai/decide", data={**form, "decide": "accept:1"})
+    assert (
+        run(provider.transactions.get_transaction, a.id).category_id == cats["Dining & Takeout"].id
+    )
+    assert run(provider.transactions.get_transaction, b.id).category_id is None
 
 
 def test_ai_off_never_contacts_a_provider(client, run, provider, monkeypatch) -> None:
