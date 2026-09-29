@@ -36,7 +36,7 @@
 
       <div class="text-right shrink-0">
         <span class="font-mono font-medium {% if item.amount < 0 %}text-base-content{% else %}text-emerald-600{% endif %}">
-          {% if item.amount < 0 %}-${{ "%.2f"|format(item.amount|abs) }}{% else %}+${{ "%.2f"|format(item.amount) }}{% endif %}
+          {{ item.amount | money(sign=True) }}
         </span>
         <div>
           {% if item.will_change %}

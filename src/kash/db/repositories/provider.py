@@ -10,6 +10,7 @@ from kash.db.repositories.category_repo import SqlCategoryRepository
 from kash.db.repositories.dashboard_repo import SqlDashboardRepository
 from kash.db.repositories.goal_repo import SqlGoalRepository
 from kash.db.repositories.rule_repo import SqlRuleRepository
+from kash.db.repositories.settings_repo import SqlSettingsRepository
 from kash.db.repositories.transaction_repo import SqlTransactionRepository
 from kash.db.session import get_session_factory
 from kash.domain.protocols import (
@@ -22,6 +23,7 @@ from kash.domain.protocols import (
     DataProvider,
     GoalRepository,
     RuleRepository,
+    SettingsRepository,
     TransactionRepository,
 )
 
@@ -40,6 +42,7 @@ class DatabaseDataProvider(DataProvider):
         self._goals = SqlGoalRepository(self._session_factory)
         self._dashboard = SqlDashboardRepository(self._session_factory)
         self._bank_connections = SqlBankConnectionRepository(self._session_factory)
+        self._settings = SqlSettingsRepository(self._session_factory)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -76,3 +79,7 @@ class DatabaseDataProvider(DataProvider):
     @property
     def bank_connections(self) -> BankConnectionRepository:
         return self._bank_connections
+
+    @property
+    def settings(self) -> SettingsRepository:
+        return self._settings

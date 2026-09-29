@@ -129,10 +129,10 @@ function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName, is
   const amtNum = parseFloat(amount);
   const amtEl = document.getElementById('tx_modal_amount');
   if (amtNum < 0) {
-    amtEl.textContent = `-$${Math.abs(amtNum).toFixed(2)}`;
+    amtEl.textContent = window.kashMoney(amtNum);
     amtEl.className = 'text-3xl font-black text-slate-900 tracking-tight';
   } else {
-    amtEl.textContent = `+$${amtNum.toFixed(2)}`;
+    amtEl.textContent = window.kashMoney(amtNum, true);
     amtEl.className = 'text-3xl font-black text-emerald-600 tracking-tight';
   }
   document.getElementById('tx_modal_description').textContent = cleanDesc;

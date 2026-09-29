@@ -49,7 +49,7 @@
       <!-- Center Metric Content -->
       <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">{{ budget_pct_used }}%</span>
-        <span class="text-xs font-bold text-slate-700 mt-1">${{ "{:,.2f}".format(available_funds) }}</span>
+        <span class="text-xs font-bold text-slate-700 mt-1">{{ available_funds | money }}</span>
         <span class="text-[10px] text-slate-400 font-medium">remaining</span>
       </div>
     </div>
@@ -58,11 +58,11 @@
     <div class="grid grid-cols-2 gap-8 w-full max-w-xs pt-4 mt-2 border-t border-slate-100 text-center">
       <div>
         <span class="text-[11px] text-slate-400 font-medium">Spent</span>
-        <p class="text-base font-bold text-slate-900 mt-0.5">${{ "{:,.2f}".format(total_spent) }}</p>
+        <p class="text-base font-bold text-slate-900 mt-0.5">{{ total_spent | money }}</p>
       </div>
       <div>
         <span class="text-[11px] text-slate-400 font-medium">Budgeted</span>
-        <p class="text-base font-bold text-slate-900 mt-0.5">${{ "{:,.2f}".format(total_budgeted) }}</p>
+        <p class="text-base font-bold text-slate-900 mt-0.5">{{ total_budgeted | money }}</p>
       </div>
     </div>
   </div>
@@ -84,7 +84,7 @@
 
         <div class="text-right flex items-center gap-3">
           <span class="text-slate-500 font-medium">
-            ${{ "{:,.0f}".format(cp.spent_amount) }} / ${{ "{:,.0f}".format(cp.effective_budget) }}
+            {{ cp.spent_amount | money(0) }} / {{ cp.effective_budget | money(0) }}
           </span>
           <span class="font-bold text-slate-900 w-11 text-right">
             {% if cp.effective_budget > 0 %}

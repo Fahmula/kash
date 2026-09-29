@@ -2,7 +2,7 @@
 
 {% block title %}Bills - Kash{% endblock %}
 
-{% macro money(value) -%}${{ "{:,.2f}".format(value) }}{%- endmacro %}
+{% macro money(value) -%}{{ value | money }}{%- endmacro %}
 
 {% macro bill_form_fields(prefix) %}
 <div>
@@ -106,7 +106,7 @@
             <span class="w-5 h-5 rounded-full border-2 border-slate-200 flex-shrink-0"></span>
             {% endif %}
             <span class="font-semibold text-slate-800 truncate">{{ item.bill.name }}</span>
-            <span class="text-slate-400 whitespace-nowrap">{{ item.due_date.strftime("%b %-d") }}</span>
+            <span class="text-slate-400 whitespace-nowrap">{{ item.due_date | day }}</span>
           </div>
           <div class="flex items-center gap-2 flex-shrink-0">
             <span class="font-bold {% if item.status == 'paid' %}text-emerald-600{% elif item.status == 'overdue' %}text-rose-600{% else %}text-slate-900{% endif %}">
@@ -150,7 +150,7 @@
             <p class="text-[11px] text-slate-500 mt-0.5">
               {{ frequency_labels[c.detected_frequency] }} •
               {% if c.is_variable %}about {{ money(c.average_amount) }}{% else %}{{ money(c.last_amount) }}{% endif %} •
-              next around {{ c.next_estimated_date.strftime("%b %-d") }}
+              next around {{ c.next_estimated_date | day }}
             </p>
           </div>
           <div class="flex items-center gap-2 self-end sm:self-auto">
@@ -207,7 +207,7 @@
           <div class="min-w-0">
             <div class="font-bold text-sm text-slate-900 leading-snug truncate">{{ bill.name }}</div>
             <div class="text-xs {% if days < 0 %}text-rose-600 font-semibold{% elif days <= 2 %}text-amber-600 font-semibold{% else %}text-slate-400{% endif %}">
-              {{ occ.due_date.strftime("%b %-d") }} ·
+              {{ occ.due_date | day }} ·
               {% if days < 0 %}overdue {{ -days }} day{{ "s" if days != -1 }}{% elif days == 0 %}due today{% elif days == 1 %}tomorrow{% else %}in {{ days }} days{% endif %}
             </div>
           </div>
@@ -254,15 +254,15 @@
               {% if bill.status.value == "paused" %}<span class="px-1.5 py-px rounded bg-slate-100 text-slate-500 text-[9px] font-bold uppercase">Paused</span>{% endif %}
               {% if bill.detected_automatically %}<span class="px-1.5 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold uppercase" title="Found by bill detection">Auto</span>{% endif %}
             </div>
-            <div class="text-xs text-slate-400">{{ frequency_labels[bill.frequency] }} · next {{ bill.next_due_date.strftime("%b %-d") }}</div>
+            <div class="text-xs text-slate-400">{{ frequency_labels[bill.frequency] }} · next {{ bill.next_due_date | day }}</div>
             {% if last %}
             <div class="text-[11px] mt-0.5">
               {% if last.status.value == "missed" %}
-              <span class="text-rose-600 font-semibold">No payment found for {{ last.due_date.strftime("%b %-d") }}</span>
+              <span class="text-rose-600 font-semibold">No payment found for {{ last.due_date | day }}</span>
               {% elif bill.id in price_changed %}
               <span class="text-amber-600 font-semibold">Price changed: {{ money(last.expected_amount) }} → {{ money(last.paid_amount) }}</span>
               {% else %}
-              <span class="text-emerald-600">Paid {{ last.paid_at.strftime("%b %-d") if last.paid_at else "" }}{% if last.paid_amount %} · {{ money(last.paid_amount) }}{% endif %}</span>
+              <span class="text-emerald-600">Paid {{ last.paid_at | day if last.paid_at else "" }}{% if last.paid_amount %} · {{ money(last.paid_amount) }}{% endif %}</span>
               {% endif %}
             </div>
             {% endif %}

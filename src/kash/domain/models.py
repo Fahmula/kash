@@ -396,6 +396,19 @@ class Goal(BaseDomainModel):
         return min(100, int((self.current_amount / self.target_amount * 100).to_integral_value()))
 
 
+# --- Settings ---
+
+
+class UserSettings(BaseDomainModel):
+    """Display preferences (currency, number/date format, theme)."""
+
+    user_id: UUID
+    theme: str = "light"  # light | dark | system
+    currency_code: str = "USD"
+    currency_symbol: str = "$"
+    locale: str = "en_US"
+
+
 # --- Dashboard Summary ---
 
 

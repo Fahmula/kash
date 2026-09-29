@@ -152,3 +152,15 @@ This document records the foundational architectural and design decisions made f
   2. An account's balance at the end of day D = the earliest snapshot on or after D (or today's balance if none) minus the posted transactions after D up to that anchor. Net worth then uses the same rules as today's figure (`calculate_net_worth`: active accounts included in net worth; liabilities stored negative).
   3. Charts are server-rendered (CSS bars, a stretched SVG line with non-scaling strokes and HTML labels) with no JavaScript library.
 - **Consequences**: History is available immediately for bank accounts and becomes exact from the first snapshot on. Investment gains before the first snapshot are not visible, and a transaction imported late with an earlier date can make days before a snapshot slightly off.
+
+
+---
+
+## ADR-015: Display Settings and Dark Theme
+- **Status**: Accepted (2026-09-29)
+- **Context**: Templates hardcoded `$` and US dates; `user_settings` existed unused. The Dark Mode switch only stored a browser flag and made pages unreadable, because ~280 template spots use light Tailwind colors (`bg-white`, `text-slate-900`, …).
+- **Decision**:
+  1. One display currency and locale for the owner (ADR-010), kept in memory by `services/formatting.py` (loaded at startup, replaced on save) and used through Jinja filters, `window.kashMoney` (browser `Intl.NumberFormat`) and Python helpers. Locales and currencies are a small built-in table (separators, symbol position, decimals, date order, 12/24h clock); no Babel dependency, month names stay English. No currency conversion.
+  2. Dark theme: `app.css` re-maps each light color class the templates use, under `[data-theme="dark"]` (including hover/focus/group-hover and `/opacity` variants), instead of adding `dark:` variants to every template. Dark-surface classes (sidebar, hero cards, `text-white`) are untouched. A template that starts using a new light color needs a matching line there.
+  3. The theme is rendered on `<html>` by the server; "system" is resolved before paint from `prefers-color-scheme`.
+- **Consequences**: Formatting and theming change in one place; per-user settings need a request-scoped formatter once authentication (P8-01) adds users.

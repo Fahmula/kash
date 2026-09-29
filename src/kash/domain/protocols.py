@@ -28,6 +28,7 @@ from kash.domain.models import (
     Goal,
     Rule,
     Transaction,
+    UserSettings,
 )
 
 
@@ -207,6 +208,13 @@ class BankProvider(Protocol):
         ...
 
 
+class SettingsRepository(Protocol):
+    """Protocol for the owner's display settings."""
+
+    async def get_settings(self, user_id: UUID) -> UserSettings: ...
+    async def save_settings(self, settings: UserSettings) -> UserSettings: ...
+
+
 class DataProvider(Protocol):
     """Central unified data provider interface.
 
@@ -239,3 +247,6 @@ class DataProvider(Protocol):
 
     @property
     def bank_connections(self) -> BankConnectionRepository: ...
+
+    @property
+    def settings(self) -> SettingsRepository: ...

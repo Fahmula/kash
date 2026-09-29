@@ -1,7 +1,25 @@
 {% from "components/icons.html" import icon %}
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+{% set ui = display() %}
+<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}">
 <head>
+  <script>
+    // "Follow system": pick light or dark before the page paints, and follow changes.
+    (function () {
+      const html = document.documentElement;
+      if (html.dataset.themeSetting !== "system") return;
+      const query = window.matchMedia("(prefers-color-scheme: dark)");
+      const apply = () => html.setAttribute("data-theme", query.matches ? "dark" : "light");
+      apply();
+      query.addEventListener("change", apply);
+    })();
+    // Money in the browser, formatted like the server does (Settings → currency/format).
+    window.kashMoney = (function () {
+      const plain = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }} });
+      const signed = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }}, signDisplay: "exceptZero" });
+      return (value, sign) => (sign ? signed : plain).format(value);
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{% block title %}Kash - Personal Finance{% endblock %}</title>
@@ -181,20 +199,18 @@
   </nav>
 
   <script>
+    // Sidebar switch: change now, save in Settings in the background.
     function toggleTheme() {
       const html = document.documentElement;
-      const current = html.getAttribute('data-theme') || 'light';
-      const target = current === 'light' ? 'dark' : 'light';
+      const target = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       html.setAttribute('data-theme', target);
-      localStorage.setItem('kash-theme', target);
+      html.dataset.themeSetting = target;
+      fetch('/settings/theme', { method: 'POST', body: new URLSearchParams({ theme: target }) });
     }
-
-    // Restore saved theme on load
-    (function() {
-      const saved = localStorage.getItem('kash-theme') || 'light';
-      document.documentElement.setAttribute('data-theme', saved);
+    (function () {
       const toggle = document.getElementById('theme-toggle');
-      if (toggle) toggle.checked = (saved === 'dark');
+      if (toggle) toggle.checked = document.documentElement.getAttribute('data-theme') === 'dark';
+      try { localStorage.removeItem('kash-theme'); } catch (e) {}  // older versions kept it here
     })();
   </script>
 </body>

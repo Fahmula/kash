@@ -26,22 +26,22 @@
   <div class="kash-hero-card relative overflow-hidden rounded-2xl p-5 text-white">
     <div class="text-xs font-medium text-slate-400">Total Net Worth</div>
     <div class="text-3xl font-extrabold tracking-tight text-white my-1">
-      ${{ "{:,.2f}".format(total_net_worth) }}
+      {{ total_net_worth | money }}
     </div>
 
     <!-- 3-Column Asset & Liability Breakdown -->
     <div class="grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-white/10 text-xs">
       <div>
         <div class="text-[11px] text-slate-400 font-medium">Banking & Cash</div>
-        <div class="text-sm font-bold text-white mt-0.5">${{ "{:,.2f}".format(total_banking) }}</div>
+        <div class="text-sm font-bold text-white mt-0.5">{{ total_banking | money }}</div>
       </div>
       <div class="border-l border-white/10 pl-3">
         <div class="text-[11px] text-slate-400 font-medium">Investments</div>
-        <div class="text-sm font-bold text-emerald-300 mt-0.5">${{ "{:,.2f}".format(total_investments) }}</div>
+        <div class="text-sm font-bold text-emerald-300 mt-0.5">{{ total_investments | money }}</div>
       </div>
       <div class="border-l border-white/10 pl-3">
         <div class="text-[11px] text-slate-400 font-medium">Liabilities</div>
-        <div class="text-sm font-bold text-rose-300 mt-0.5">${{ "{:,.2f}".format(total_liabilities) }}</div>
+        <div class="text-sm font-bold text-rose-300 mt-0.5">{{ total_liabilities | money }}</div>
       </div>
     </div>
   </div>
@@ -67,7 +67,7 @@
             </div>
             <div class="text-xs text-slate-400 mt-0.5">
               {% if conn.last_synced_at %}
-                Last synced: {{ conn.last_synced_at.strftime("%b %d, %I:%M %p") }}
+                Last synced: {{ (conn.last_synced_at | day) ~ ' ' ~ (conn.last_synced_at | clock) }}
               {% else %}
                 Never synced
               {% endif %}
@@ -110,7 +110,7 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between px-1">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Cash & Banking ({{ banking_accounts | length }})</h3>
-      <span class="text-xs font-semibold text-slate-600">${{ "{:,.2f}".format(total_banking) }}</span>
+      <span class="text-xs font-semibold text-slate-600">{{ total_banking | money }}</span>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
@@ -138,7 +138,7 @@
         <div class="flex items-center gap-3">
           <div class="text-right">
             <div class="font-bold text-sm {% if acc.current_balance < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
-              ${{ "{:,.2f}".format(acc.current_balance) }}
+              {{ acc.current_balance | money }}
             </div>
           </div>
 
@@ -169,7 +169,7 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between px-1">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Investments & Portfolios ({{ investment_accounts | length }})</h3>
-      <span class="text-xs font-semibold text-emerald-600">${{ "{:,.2f}".format(total_investments) }}</span>
+      <span class="text-xs font-semibold text-emerald-600">{{ total_investments | money }}</span>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
@@ -198,7 +198,7 @@
         <div class="flex items-center gap-3">
           <div class="text-right">
             <div class="font-bold text-sm text-emerald-600">
-              ${{ "{:,.2f}".format(acc.current_balance) }}
+              {{ acc.current_balance | money }}
             </div>
           </div>
 
@@ -228,7 +228,7 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between px-1">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Liabilities & Credit ({{ liability_accounts | length }})</h3>
-      <span class="text-xs font-semibold text-rose-500">${{ "{:,.2f}".format(total_liabilities) }}</span>
+      <span class="text-xs font-semibold text-rose-500">{{ total_liabilities | money }}</span>
     </div>
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
@@ -256,7 +256,7 @@
         <div class="flex items-center gap-3">
           <div class="text-right">
             <div class="font-bold text-sm text-rose-500">
-              -${{ "{:,.2f}".format(acc.current_balance | abs) }}
+              {{ (0 - acc.current_balance | abs) | money }}
             </div>
           </div>
 

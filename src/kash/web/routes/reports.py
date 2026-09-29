@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType, Category, Transaction
+from kash.services import formatting
 from kash.services.ledger import (
     CashFlowKind,
     calculate_cashflow,
@@ -80,7 +81,8 @@ def report_range(
     if key == "custom" or (key is None and (custom_start or custom_end)):
         lo, hi = custom_start or earliest, custom_end or today
         lo, hi = min(lo, hi), max(lo, hi)
-        return ReportRange("custom", lo, hi, f"{lo:%b %-d, %Y} – {hi:%b %-d, %Y}")
+        label = f"{formatting.fulldate(lo)} – {formatting.fulldate(hi)}"
+        return ReportRange("custom", lo, hi, label)
     if key in ("3m", "6m", "12m"):
         months = int(key[:-1])
         first = shift_months(today.replace(day=1), -(months - 1))

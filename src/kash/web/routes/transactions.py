@@ -18,6 +18,7 @@ from kash.domain.models import (
     Transaction,
     TransactionType,
 )
+from kash.services import formatting
 from kash.services.ledger import (
     CashFlowKind,
     cash_flow_kind,
@@ -123,8 +124,8 @@ async def transactions(
         ]
 
     if range_start or range_end:
-        lo = range_start.strftime("%b %d") if range_start else "…"
-        hi = range_end.strftime("%b %d, %Y") if range_end else "today"
+        lo = formatting.day(range_start) if range_start else "…"
+        hi = formatting.fulldate(range_end) if range_end else "today"
         period_text = f"{lo} – {hi}"
     elif month == "current":
         period_text = "This month"

@@ -14,11 +14,3 @@ async def more(request: Request) -> HTMLResponse:
     return get_templates(request).TemplateResponse(
         request=request, name="pages/more.html", context={"active_page": "more"}
     )
-
-
-@router.get("/settings", response_class=HTMLResponse)
-async def settings(request: Request) -> HTMLResponse:
-    """Application preferences."""
-    return get_templates(request).TemplateResponse(
-        request=request, name="pages/settings.html", context={"active_page": "settings"}
-    )

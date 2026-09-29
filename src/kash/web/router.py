@@ -14,6 +14,7 @@ from kash.web.routes import (
     pages,
     reports,
     rules,
+    settings,
     transactions,
 )
 
@@ -31,6 +32,7 @@ for module in (
     rules,
     reports,
     connections,
+    settings,
     pages,
 ):
     router.include_router(module.router)

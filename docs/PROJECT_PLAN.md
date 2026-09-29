@@ -80,7 +80,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P7-03`: **Reports** — date ranges (this/last month, last 3/6/12 months, year to date, all time, custom) with month arrows for single months; income vs. expenses by month (bars + table); net worth over time (SVG line) rebuilt from transactions and daily balance snapshots (ADR-014); all links follow the range. Code: `services/reports.py`, `web/routes/reports.py`. Still open: JSON export of reports.
 - [ ] `TASK-P7-04`: **Customizable dashboard widgets** — reorder/toggle widgets, persisted per user.
 - [x] `TASK-P7-05`: **Router refactor** — done in P5.5. Remaining: `rules.html` (~70KB) could be split into partials.
-- [ ] `TASK-P7-06`: **Settings persistence** — currency, locale, theme stored in `user_settings` and used for formatting.
+- [x] `TASK-P7-06`: **Settings persistence** — Settings → Display: currency (11), number/date format (12 locales) and theme (Light / Dark / Follow system), stored in `user_settings` and applied to every page (Jinja `money`/`day`/`fulldate`/`clock` filters, `window.kashMoney` in the browser, Python-built reasons). Dark mode fixed (ADR-015); the sidebar switch saves to the server. Code: `services/formatting.py`, `web/routes/settings.py`.
 
 ### Phase 8: Security, Testing & Deployment
 - [ ] `TASK-P8-01`: **Authentication & sessions** — Argon2id passwords, HTTP-only cookies, session expiry, CSRF on HTMX forms; replace `OWNER_USER_ID` with the logged-in user (ADR-010). Remove insecure default `SECRET_KEY` and hardcoded compose credentials.

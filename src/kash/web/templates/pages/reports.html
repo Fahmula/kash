@@ -35,7 +35,7 @@
       </select>
       {% endif %}
       {% else %}
-      <span class="text-sm font-bold tracking-tight whitespace-nowrap px-1">{{ period_label }}{% if range.key != "custom" %} <span class="font-medium text-base-content/50">· {{ range.start.strftime("%b %-d, %Y") }} – {{ range.end.strftime("%b %-d") }}</span>{% endif %}</span>
+      <span class="text-sm font-bold tracking-tight whitespace-nowrap px-1">{{ period_label }}{% if range.key != "custom" %} <span class="font-medium text-base-content/50">· {{ range.start | fulldate }} – {{ range.end | day }}</span>{% endif %}</span>
       {% endif %}
 
       <!-- Date range presets -->
@@ -74,9 +74,9 @@
           {{ icon("trending-up", "w-4 h-4") }}
         </div>
       </div>
-      <p class="text-2xl font-bold tracking-tight text-emerald-600">${{ "{:,.2f}".format(total_income) }}</p>
+      <p class="text-2xl font-bold tracking-tight text-emerald-600">{{ total_income | money }}</p>
       <div class="mt-2 flex items-center justify-between text-xs text-base-content/50">
-        <span>Salary ${{ "{:,.0f}".format(total_earned) }} · Other ${{ "{:,.0f}".format(total_other_income) }}</span>
+        <span>Salary {{ total_earned | money(0) }} · Other {{ total_other_income | money(0) }}</span>
         <span class="text-emerald-600 font-semibold group-hover:translate-x-0.5 transition-transform">View txs →</span>
       </div>
     </a>
@@ -89,9 +89,9 @@
           {{ icon("trending-down", "w-4 h-4") }}
         </div>
       </div>
-      <p class="text-2xl font-bold tracking-tight text-rose-600">${{ "{:,.2f}".format(total_expenses) }}</p>
+      <p class="text-2xl font-bold tracking-tight text-rose-600">{{ total_expenses | money }}</p>
       <div class="mt-2 flex items-center justify-between text-xs text-base-content/50">
-        <span>{% if total_refunds > 0 %}After ${{ "{:,.0f}".format(total_refunds) }} refunds{% else %}Outgoing expenditures{% endif %}</span>
+        <span>{% if total_refunds > 0 %}After {{ total_refunds | money(0) }} refunds{% else %}Outgoing expenditures{% endif %}</span>
         <span class="text-rose-600 font-semibold group-hover:translate-x-0.5 transition-transform">View txs →</span>
       </div>
     </a>
@@ -105,7 +105,7 @@
         </div>
       </div>
       <p class="text-2xl font-bold tracking-tight {% if net_surplus >= 0 %}text-blue-600{% else %}text-rose-600{% endif %}">
-        {% if net_surplus >= 0 %}+${{ "{:,.2f}".format(net_surplus) }}{% else %}-${{ "{:,.2f}".format(net_surplus | abs) }}{% endif %}
+        {{ net_surplus | money(sign=True) }}
       </p>
       <div class="mt-2 flex items-center justify-between text-xs text-base-content/50">
         <span>Net surplus</span>
@@ -147,7 +147,7 @@
       {% for f in flows %}
       {% set inc_h = ((f.income / trend_max * 100) | round(1)) if trend_max else 0 %}
       {% set exp_h = ((f.expenses / trend_max * 100) | round(1)) if trend_max else 0 %}
-      <a href="/reports?period={{ f.month.strftime('%Y-%m') }}" class="flex-1 min-w-[2.5rem] h-full flex items-end justify-center gap-1 group" title="{{ f.month.strftime('%B %Y') }}: income ${{ '{:,.2f}'.format(f.income) }}, expenses ${{ '{:,.2f}'.format(f.expenses) }}">
+      <a href="/reports?period={{ f.month.strftime('%Y-%m') }}" class="flex-1 min-w-[2.5rem] h-full flex items-end justify-center gap-1 group" title="{{ f.month.strftime('%B %Y') }}: income {{ f.income | money }}, expenses {{ f.expenses | money }}">
         <span class="w-1/3 max-w-[1.25rem] rounded-t-md bg-emerald-500 group-hover:bg-emerald-600 transition-colors" style="height: {{ [inc_h, 1] | max }}%;"></span>
         <span class="w-1/3 max-w-[1.25rem] rounded-t-md bg-rose-500 group-hover:bg-rose-600 transition-colors" style="height: {{ [exp_h, 1] | max }}%;"></span>
       </a>
@@ -169,9 +169,9 @@
             {% for f in flows | reverse %}
             <tr>
               <td class="py-1.5 font-semibold text-base-content"><a href="/reports?period={{ f.month.strftime('%Y-%m') }}" class="hover:text-emerald-600">{{ f.month.strftime("%B %Y") }}</a></td>
-              <td class="py-1.5 text-right text-emerald-600">${{ "{:,.2f}".format(f.income) }}</td>
-              <td class="py-1.5 text-right text-rose-600">${{ "{:,.2f}".format(f.expenses) }}</td>
-              <td class="py-1.5 text-right font-bold {% if f.net >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">{% if f.net < 0 %}-{% else %}+{% endif %}${{ "{:,.2f}".format(f.net | abs) }}</td>
+              <td class="py-1.5 text-right text-emerald-600">{{ f.income | money }}</td>
+              <td class="py-1.5 text-right text-rose-600">{{ f.expenses | money }}</td>
+              <td class="py-1.5 text-right font-bold {% if f.net >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">{{ f.net | money(sign=True) }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -190,11 +190,11 @@
     <div class="flex items-start justify-between gap-3 mb-3">
       <div>
         <h3 class="font-bold text-lg text-base-content">Net Worth</h3>
-        <p class="text-xs text-base-content/60">Assets minus debts, {{ net_worth[0][0].strftime("%b %-d") }} – {{ net_worth[-1][0].strftime("%b %-d, %Y") }}</p>
+        <p class="text-xs text-base-content/60">Assets minus debts, {{ net_worth[0][0] | day }} – {{ net_worth[-1][0] | fulldate }}</p>
       </div>
       <div class="text-right">
-        <div class="text-xl font-bold tracking-tight {% if nw_last < 0 %}text-rose-600{% else %}text-base-content{% endif %}">{% if nw_last < 0 %}-{% endif %}${{ "{:,.2f}".format(nw_last | abs) }}</div>
-        <div class="text-xs font-semibold {% if nw_change >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">{% if nw_change >= 0 %}↑ +{% else %}↓ -{% endif %}${{ "{:,.2f}".format(nw_change | abs) }}</div>
+        <div class="text-xl font-bold tracking-tight {% if nw_last < 0 %}text-rose-600{% else %}text-base-content{% endif %}">{{ nw_last | money }}</div>
+        <div class="text-xs font-semibold {% if nw_change >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">{% if nw_change >= 0 %}↑{% else %}↓{% endif %} {{ nw_change | money(sign=True) }}</div>
       </div>
     </div>
     <div>
@@ -203,14 +203,14 @@
         <path d="{{ net_worth_chart.path }}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
         {% for x, y, day, value in net_worth_chart.points %}
         {% set half = 50 / (net_worth_chart.points | length - 1) %}
-        <rect x="{{ [x - half, 0] | max }}" y="0" width="{{ half * 2 }}" height="40" fill="transparent"><title>{{ day.strftime("%b %-d, %Y") }}: {% if value < 0 %}-{% endif %}${{ "{:,.2f}".format(value | abs) }}</title></rect>
+        <rect x="{{ [x - half, 0] | max }}" y="0" width="{{ half * 2 }}" height="40" fill="transparent"><title>{{ day | fulldate }}: {{ value | money }}</title></rect>
         {% endfor %}
       </svg>
     </div>
     <div class="flex justify-between gap-2 text-[10px] font-semibold text-base-content/50 mt-1">
-      <span>{{ net_worth[0][0].strftime("%b %-d") }}</span>
-      <span class="font-medium text-base-content/40">Low ${{ "{:,.0f}".format(net_worth_chart.low) }} · High ${{ "{:,.0f}".format(net_worth_chart.high) }}</span>
-      <span>{{ net_worth[-1][0].strftime("%b %-d") }}</span>
+      <span>{{ net_worth[0][0] | day }}</span>
+      <span class="font-medium text-base-content/40">Low {{ net_worth_chart.low | money(0) }} · High {{ net_worth_chart.high | money(0) }}</span>
+      <span>{{ net_worth[-1][0] | day }}</span>
     </div>
     <p class="text-[11px] text-base-content/40 mt-2">Earlier balances are worked out from your transactions, so investment gains before Kash saw them aren't included.</p>
   </div>
@@ -241,7 +241,7 @@
               <span class="font-semibold text-base-content group-hover:text-emerald-600 transition-colors">{{ cat.name }}</span>
             </div>
             <div class="text-right">
-              <span class="font-bold text-base-content">${{ "{:,.2f}".format(cat.total) }}</span>
+              <span class="font-bold text-base-content">{{ cat.total | money }}</span>
               <span class="text-xs font-medium text-base-content/50 ml-1.5">({{ cat.pct }}%)</span>
             </div>
           </div>
@@ -281,7 +281,7 @@
                 <span class="font-semibold text-base-content group-hover:text-emerald-600 transition-colors">{{ inc.name }}</span>
               </div>
               <div class="text-right">
-                <span class="font-bold text-base-content">${{ "{:,.2f}".format(inc.total) }}</span>
+                <span class="font-bold text-base-content">{{ inc.total | money }}</span>
                 <span class="text-xs font-medium text-base-content/50 ml-1.5">({{ inc.pct }}%)</span>
               </div>
             </div>
@@ -302,9 +302,9 @@
       <div class="mt-8 pt-6 border-t border-base-200">
         <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/60 mb-3">Cash Flow Balance</h4>
         <div class="flex justify-between text-xs font-semibold text-base-content mb-1.5">
-          <span class="text-rose-600">Expenses: ${{ "{:,.2f}".format(total_expenses) }}</span>
+          <span class="text-rose-600">Expenses: {{ total_expenses | money }}</span>
           <span class="{% if net_surplus >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">
-            Surplus: {% if net_surplus >= 0 %}+${{ "{:,.2f}".format(net_surplus) }}{% else %}-${{ "{:,.2f}".format(net_surplus | abs) }}{% endif %}
+            Surplus: {{ net_surplus | money(sign=True) }}
           </span>
         </div>
         <div class="w-full bg-base-200 rounded-full h-2.5 overflow-hidden flex">

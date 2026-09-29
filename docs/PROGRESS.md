@@ -95,6 +95,13 @@ Removed everything fake and fixed bugs found in a full code review.
 - Fixed the `arrow-left-right` icon (it drew a mountain), used by the Transfers category and Rules.
 - 170 tests passing.
 
+## Phase 7: Settings (2026-09-29)
+- `TASK-P7-06`: Settings → Display saves currency, number/date format and theme in `user_settings` (the row existed but was unused). One formatter (`services/formatting.py`) is used by all templates (61 hardcoded `$` amounts and ~25 date formats replaced), the transaction modal (`Intl.NumberFormat`), and bill/rule explanations. Month names stay English. No exchange rates: one display currency.
+- Dark mode was unreadable (dark cards, dark text, light page). `app.css` now re-maps the light Tailwind colors the templates use under `[data-theme="dark"]` (ADR-015); every page checked on mobile in both themes. Theme is rendered by the server (no flash); "Follow system" uses `prefers-color-scheme`; the sidebar switch saves via `POST /settings/theme` instead of localStorage.
+- `test_settings.py` also fails if a template hardcodes `${{`. 176 tests passing.
+- Known issue (reported 2026-09-29): dark mode does not look right on the owner's phone yet; to revisit.
+- Noticed, not changed: Budget's ring compares spending in all categories with the total budgeted (e.g. 683% with only Groceries budgeted).
+
 ---
 
 ## Decision Log
@@ -110,10 +117,11 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | Bill payments matched by merchant key + frequency window; dismissals remember price. | ADR-013 |
 | 2026-09-29 | TASK-P7-02 (recurring income/transfers) dropped; Bills are enough. | PROJECT_PLAN |
 | 2026-09-29 | Net worth history rebuilt from transactions, anchored on daily balance snapshots. | ADR-014 |
+| 2026-09-29 | One display currency/locale; dark theme by re-mapping light utility colors in app.css. | ADR-015 |
 
 ---
 
-## Next Steps: Phase 7 (Polish)
-1. `TASK-P7-06`: settings persistence (currency, locale, theme).
-2. `TASK-P7-04`: customizable dashboard widgets.
+## Next Steps
+1. `TASK-P8-01`: authentication & sessions (Phase 8).
+2. `TASK-P7-04`: customizable dashboard widgets (kept for later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.

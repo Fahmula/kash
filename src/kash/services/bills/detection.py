@@ -20,6 +20,7 @@ from statistics import mean, median, pstdev
 from uuid import UUID
 
 from kash.domain.models import BillFrequency, Transaction
+from kash.services import formatting
 from kash.services.bills.merchant import (
     common_prefix,
     display_name,
@@ -102,7 +103,7 @@ def _amount_score(cv: float) -> float:
 
 
 def _money(value: Decimal | float) -> str:
-    return f"${Decimal(str(value)).quantize(Decimal('0.01')):,}"
+    return formatting.money(Decimal(str(value)))
 
 
 def _one_per_day(txs: list[Transaction]) -> list[Transaction]:
@@ -168,11 +169,12 @@ def evaluate_series(
         else f"About the same amount each time ({_money(min(amounts))}–{_money(max(amounts))})"
     )
     reasons = [
-        f"{len(series)} charges from {dates[0]:%b %-d, %Y} to {dates[-1]:%b %-d, %Y}",
+        f"{len(series)} charges from {formatting.fulldate(dates[0])} to "
+        f"{formatting.fulldate(dates[-1])}",
         f"Charged {_LABEL[frequency]}: {on_schedule} of {len(gaps)} gaps are "
         f"{period:.0f} days ± {tol}",
         amount_reason,
-        f"Last charged {dates[-1]:%b %-d} ({since_last} days ago)",
+        f"Last charged {formatting.day(dates[-1])} ({since_last} days ago)",
     ]
 
     return DetectedBill(

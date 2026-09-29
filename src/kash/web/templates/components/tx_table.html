@@ -7,7 +7,7 @@
     {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
     {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
     <div 
-      onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date.strftime('%b %d, %Y') }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
+      onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
       class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
       title="Click to view details, assign category, or create rule"
     >
@@ -29,7 +29,7 @@
           </div>
           
           <div class="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
-            <span class="font-medium text-slate-500 whitespace-nowrap">{{ tx.date.strftime("%b %d") }}</span>
+            <span class="font-medium text-slate-500 whitespace-nowrap">{{ tx.date | day }}</span>
             <span>•</span>
             <span class="truncate max-w-[110px]">{{ matched_acc.name if matched_acc else '—' }}</span>
             <span>•</span>
@@ -46,7 +46,7 @@
       <!-- Right: Amount Prominently Displayed Without Scrolling -->
       <div class="text-right flex-shrink-0 pl-1">
         <div class="font-extrabold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
-          {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
+          {{ tx.amount | money(sign=True) }}
         </div>
         {% if tx.is_pending %}
         <div class="text-[10px] text-amber-500 font-semibold uppercase tracking-wider">Pending</div>
@@ -86,12 +86,12 @@
         {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
         {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
         <tr 
-          onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date.strftime('%b %d, %Y') }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
+          onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
           class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
           title="Click to view details, assign category, or create rule"
         >
           <td class="py-3 px-4 text-slate-500 font-medium whitespace-nowrap">
-            {{ tx.date.strftime("%b %d, %Y") }}
+            {{ tx.date | fulldate }}
           </td>
           <td class="py-3 px-4 overflow-hidden">
             <div class="flex items-center gap-2.5 min-w-0">
@@ -117,7 +117,7 @@
             </span>
           </td>
           <td class="py-3 px-4 text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
-            {% if tx.amount < 0 %}-${{ "{:,.2f}".format(tx.amount | abs) }}{% else %}+${{ "{:,.2f}".format(tx.amount) }}{% endif %}
+            {{ tx.amount | money(sign=True) }}
           </td>
         </tr>
         {% else %}

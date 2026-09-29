@@ -17,10 +17,10 @@
   <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
     <div class="text-xs font-medium text-slate-500">Total Saved Towards Goals</div>
     <div class="text-3xl font-extrabold tracking-tight text-slate-900 my-1">
-      ${{ "{:,.2f}".format(total_saved) }}
+      {{ total_saved | money }}
     </div>
     <div class="flex items-center justify-between text-xs mt-2">
-      <span class="text-slate-400 font-medium">Target: ${{ "{:,.2f}".format(total_target) }}</span>
+      <span class="text-slate-400 font-medium">Target: {{ total_target | money }}</span>
       <span class="font-bold text-emerald-600">{{ overall_pct }}% Achieved</span>
     </div>
     <!-- Overall Progress Bar -->
@@ -57,11 +57,11 @@
       <div class="flex items-center justify-between text-xs pt-1">
         <div>
           <span class="text-slate-400">Saved: </span>
-          <span class="font-bold text-slate-900">${{ "{:,.2f}".format(goal.current_amount) }}</span>
+          <span class="font-bold text-slate-900">{{ goal.current_amount | money }}</span>
         </div>
         <div>
           <span class="text-slate-400">Target: </span>
-          <span class="font-bold text-slate-900">${{ "{:,.2f}".format(goal.target_amount) }}</span>
+          <span class="font-bold text-slate-900">{{ goal.target_amount | money }}</span>
         </div>
       </div>
 
@@ -75,8 +75,8 @@
 
       {% if goal.target_date %}
       <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
-        <span>Target Date: {{ goal.target_date.strftime("%B %d, %Y") }}</span>
-        <span>${{ "{:,.2f}".format(goal.target_amount - goal.current_amount) }} remaining</span>
+        <span>Target Date: {{ goal.target_date | fulldate }}</span>
+        <span>{{ (goal.target_amount - goal.current_amount) | money }} remaining</span>
       </div>
       {% endif %}
     </div>

@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from kash.db import session as db_session  # noqa: E402
 from kash.main import app  # noqa: E402
+from kash.services import formatting  # noqa: E402
 from kash.web.deps import get_bank_providers, get_data_provider  # noqa: E402
 from tests.fakes import MockBankProvider  # noqa: E402
 
@@ -61,3 +62,11 @@ def run(client: TestClient) -> Callable[..., Any]:
 def provider(client: TestClient) -> Any:
     """The same data provider the app uses."""
     return get_data_provider()
+
+
+@pytest.fixture(autouse=True)
+def _default_display_settings() -> Iterator[None]:
+    """Every test starts (and ends) with USD / en_US / light formatting."""
+    formatting.configure(formatting.DisplaySettings())
+    yield
+    formatting.configure(formatting.DisplaySettings())

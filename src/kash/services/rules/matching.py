@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 from uuid import UUID
 
 from kash.domain.models import Account, Bill, Rule, Transaction
+from kash.services import formatting
 
 
 @dataclass
@@ -69,7 +70,7 @@ def generate_rule_criteria_summary(rule: Rule) -> list[str]:
             bullets.append(f"the amount is within {pct:.2f}%")
         elif amount_mode == "within_amount":
             tol = config.get("amount_tolerance_amount", 1.0)
-            bullets.append(f"the amount is within ${tol:.2f}")
+            bullets.append(f"the amount is within {formatting.money(tol)}")
 
         # 4. Dates
         early = config.get("days_early", 2)

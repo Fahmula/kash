@@ -11,6 +11,7 @@
 - **Bills**: Upcoming due dates, monthly paid/left-to-pay progress, automatic bill detection with review, and payment matching.
 - **Budgets**: Monthly per-category budgets.
 - **Reports**: Income, spending, and savings rate by category for any month or date range, income vs. expenses by month, and net worth over time.
+- **Settings**: Display currency, number/date format, and Light / Dark / Follow-system theme.
 - **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM).
 
 ## Documentation

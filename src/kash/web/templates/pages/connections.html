@@ -120,7 +120,7 @@
               </div>
 
               <div class="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                <span>Last Synced: {{ conn.last_synced_at.strftime('%b %d, %Y %I:%M %p') if conn.last_synced_at else 'Never' }}</span>
+                <span>Last Synced: {{ (conn.last_synced_at | fulldate) ~ ' ' ~ (conn.last_synced_at | clock) if conn.last_synced_at else 'Never' }}</span>
                 {% if conn.last_error_message %}
                 <span class="text-rose-500 font-medium truncate max-w-xs" title="{{ conn.last_error_message }}">
                   {{ conn.last_error_message }}
@@ -169,7 +169,7 @@
                 {% endif %}
               </div>
               <span class="font-mono font-bold {{ 'text-rose-600' if acc.current_balance < 0 else 'text-slate-700' }}">
-                ${{ "{:,.2f}".format(acc.current_balance) }}
+                {{ acc.current_balance | money }}
               </span>
             </div>
             {% endfor %}

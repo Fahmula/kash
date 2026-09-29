@@ -8,23 +8,57 @@
 
   <div>
     <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">Instance info and data export. Bank connections live under Accounts.</p>
+    <p class="text-sm text-base-content/60">Display preferences, instance info and data export. Bank connections live under Accounts.</p>
   </div>
 
   <div class="space-y-6">
+
+    <!-- Display -->
+    <form method="post" action="/settings" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 class="font-bold text-lg mb-1">Display</h3>
+        <p class="text-xs text-base-content/60">Used on every page. Kash shows one currency and does not convert between currencies.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Currency</span>
+          <select name="currency" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for code, (symbol, _) in currencies.items() %}
+            <option value="{{ code }}" {% if code == current.currency %}selected{% endif %}>{{ code }} ({{ symbol }})</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Number &amp; date format</span>
+          <select name="locale" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for code, loc in locales.items() %}
+            <option value="{{ code }}" {% if code == current.locale %}selected{% endif %}>{{ loc.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Theme</span>
+          <select name="theme" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            <option value="light" {% if current.theme == "light" %}selected{% endif %}>Light</option>
+            <option value="dark" {% if current.theme == "dark" %}selected{% endif %}>Dark</option>
+            <option value="system" {% if current.theme == "system" %}selected{% endif %}>Follow system</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-base-content/60">Now: <span class="font-semibold text-base-content">{{ sample.money }}</span> · <span class="font-semibold text-base-content">{{ sample.income }}</span> · <span class="font-semibold text-base-content">{{ today_example | fulldate }}</span></p>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+      </div>
+    </form>
 
     <!-- Instance -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
       <h3 class="font-bold text-lg mb-1">Instance</h3>
       <p class="text-xs text-base-content/60 mb-4">These come from your <code>.env</code> file. Edit it and restart Kash to change them.</p>
-      <dl class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+      <dl class="grid grid-cols-1 gap-3 text-sm">
         <div class="p-3 bg-base-200/50 rounded-xl">
           <dt class="text-xs text-base-content/60">Display name (<code>OWNER_NAME</code>)</dt>
           <dd class="font-semibold">{{ owner_name or "Not set" }}</dd>
-        </div>
-        <div class="p-3 bg-base-200/50 rounded-xl">
-          <dt class="text-xs text-base-content/60">Currency</dt>
-          <dd class="font-semibold">USD</dd>
         </div>
       </dl>
     </div>

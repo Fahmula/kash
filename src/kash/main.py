@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from kash.config import get_settings
 from kash.db.session import close_db, init_db, seed_initial_defaults
+from kash.services import formatting
 
 settings = get_settings()
 
@@ -21,6 +22,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Create the schema and default categories/rules on startup; dispose the engine on exit."""
     await init_db()
     await seed_initial_defaults()
+    from kash.web.routes.settings import load_display_settings
+
+    await load_display_settings()
     yield
     await close_db()
 
@@ -42,6 +46,13 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["owner_name"] = settings.owner_name.strip()
+templates.env.globals["display"] = formatting.current  # {{ display().theme }}
+templates.env.filters["money"] = (
+    formatting.money
+)  # {{ amount | money }}, money(0), money(sign=True)
+templates.env.filters["day"] = formatting.day  # Sep 27 / 27 Sep
+templates.env.filters["fulldate"] = formatting.fulldate  # Sep 27, 2026 / 27 Sep 2026
+templates.env.filters["clock"] = formatting.clock  # 3:05 PM / 15:05
 app.state.templates = templates
 
 from kash.web.router import router as web_router  # noqa: E402
