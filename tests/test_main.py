@@ -16,7 +16,9 @@ def test_readyz_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ready"
-    assert data["database"] == "sqlite"
+    from tests.conftest import POSTGRES_URL
+
+    assert data["database"] == ("postgresql" if POSTGRES_URL else "sqlite")
 
 
 def test_static_assets_serving(client: TestClient) -> None:

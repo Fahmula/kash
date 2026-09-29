@@ -1,5 +1,6 @@
-# CI: lint and tests on every push and pull request; on main, also build the
-# Docker image and publish it to ghcr.io/fahmula/kash (:latest and :sha-<commit>).
+# CI: lint and tests (SQLite and PostgreSQL) on every push and pull request; on
+# main, also build the Docker image and publish it to ghcr.io/fahmula/kash
+# (:latest and :sha-<commit>).
 name: CI
 
 on:
@@ -39,8 +40,37 @@ jobs:
         continue-on-error: true
         run: uv run mypy src
 
+  # The same tests on PostgreSQL 16 (what the Docker/Unraid installs use).
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kash_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      KASH_TEST_POSTGRES_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/kash_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.2.0  # this action publishes exact tags only
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --frozen --extra dev
+
+      - name: Tests (PostgreSQL)
+        run: uv run pytest -q
+
   image:
-    needs: test
+    needs: [test, test-postgres]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

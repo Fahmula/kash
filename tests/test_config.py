@@ -6,7 +6,10 @@ from kash.config import Settings, get_settings
 def test_default_settings() -> None:
     settings = get_settings()
     assert settings.app_name == "Kash"
-    assert settings.database_url.startswith("sqlite")  # tests always use a temp SQLite DB
+    from tests.conftest import POSTGRES_URL
+
+    # tests use a temp SQLite DB, or the disposable Postgres in KASH_TEST_POSTGRES_URL
+    assert settings.database_url == POSTGRES_URL or settings.database_url.startswith("sqlite")
 
 
 def test_custom_settings() -> None:

@@ -2,6 +2,10 @@
 
 Tests never touch your real database: the app is pointed at a throwaway SQLite
 file created fresh for each test that uses the ``client`` fixture.
+
+To run the same tests on PostgreSQL, set ``KASH_TEST_POSTGRES_URL`` to an empty,
+disposable database (e.g. ``postgresql+asyncpg://postgres:pw@localhost/kash_test``);
+its ``public`` schema is wiped before every test. CI does this with postgres:16.
 """
 
 import os
@@ -14,7 +18,8 @@ import pytest
 from argon2 import PasswordHasher
 
 _TMP_DIR = Path(tempfile.mkdtemp(prefix="kash-tests-"))
-os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP_DIR / 'app.db'}"
+POSTGRES_URL = os.environ.get("KASH_TEST_POSTGRES_URL", "")
+os.environ["DATABASE_URL"] = POSTGRES_URL or f"sqlite+aiosqlite:///{_TMP_DIR / 'app.db'}"
 os.environ.setdefault("DATA_ENCRYPTION_KEY", "")
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -34,10 +39,29 @@ TEST_EMAIL = "owner@example.test"
 TEST_PASSWORD = "test-password-123"
 
 
+def _reset_postgres() -> None:
+    """Empty the test database (the whole public schema) before a test."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def wipe() -> None:
+        engine = create_async_engine(POSTGRES_URL)
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+            await conn.exec_driver_sql("CREATE SCHEMA public")
+        await engine.dispose()
+
+    asyncio.run(wipe())
+
+
 def _app_client(logged_in: bool) -> Iterator[TestClient]:
-    db_file = _TMP_DIR / "app.db"
-    if db_file.exists():
-        db_file.unlink()
+    if POSTGRES_URL:
+        _reset_postgres()
+    else:
+        db_file = _TMP_DIR / "app.db"
+        if db_file.exists():
+            db_file.unlink()
     db_session._engine = None
     db_session._session_factory = None
     get_data_provider.cache_clear()
