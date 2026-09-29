@@ -59,6 +59,7 @@ async def setup(
     password: Annotated[str, Form()],
     confirm: Annotated[str, Form()],
     setup_token: Annotated[str, Form()] = "",
+    name: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     user = await provider.users.get_user(OWNER_USER_ID)
     if user and auth.has_account(user.hashed_password):
@@ -75,6 +76,7 @@ async def setup(
         return redirect_to("/setup", error="The passwords don't match.")
     hashed = auth.hash_password(password)
     await provider.users.save_credentials(OWNER_USER_ID, email, hashed)
+    await provider.users.save_display_name(OWNER_USER_ID, name.strip()[:100])
     return _login_response("/", OWNER_USER_ID, hashed)
 
 
@@ -143,3 +145,10 @@ async def change_password(
     hashed = auth.hash_password(password)
     await provider.users.save_credentials(OWNER_USER_ID, user.email, hashed)
     return _login_response("/settings?notice=Password+changed.", user.id, hashed)
+
+
+@router.post("/settings/account")
+async def save_account(provider: Provider, name: Annotated[str, Form()] = "") -> RedirectResponse:
+    """Change the name shown in the greeting and sidebar."""
+    await provider.users.save_display_name(OWNER_USER_ID, name.strip()[:100])
+    return redirect_to("/settings", notice="Name saved.")

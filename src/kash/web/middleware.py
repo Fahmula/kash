@@ -58,4 +58,5 @@ class AuthMiddleware(BaseHTTPMiddleware):
             next_part = "" if target == "/" else f"?next={quote(target, safe='')}"
             return _to(request, f"/login{next_part}")
         request.state.user_id = user.id
+        request.state.user_name = user.display_name  # greeting and sidebar
         return await call_next(request)

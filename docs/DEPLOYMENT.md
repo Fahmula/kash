@@ -114,6 +114,18 @@ Keep the `.env` file (especially `DATA_ENCRYPTION_KEY` and `SECRET_KEY`) with th
 
 ## Notes
 - Run a single app container / uvicorn worker: the scheduled sync runs inside it.
-- Forgot your password? There is no reset e-mail. Ask for help; a command to reset it is on the to-do list.
+- Forgot your password (or the login email)? See **Reset the password** below.
 - To reach Kash from outside your network, put it behind HTTPS (e.g. Caddy, Nginx Proxy
   Manager or a Cloudflare Tunnel), then set `SECURE_COOKIES=true` and `FORWARDED_ALLOW_IPS`.
+
+## Reset the password
+There is no reset e-mail; reset it on the server instead. Every logged-in device is logged out.
+
+- **Unraid:** Docker tab → click the `kash` container → **Console**, then run
+  `python -m kash.reset_password`
+- **Compose:** `docker compose exec app python -m kash.reset_password`
+
+It prints the login email and asks for the new password twice. Add `--email you@example.com`
+to change the login email too. If you were locked out after too many attempts, wait
+15 minutes or restart the container.
+

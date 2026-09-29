@@ -61,7 +61,6 @@ TEMPLATES_DIR = BASE_DIR / "web" / "templates"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-templates.env.globals["owner_name"] = settings.owner_name.strip()
 templates.env.globals["display"] = formatting.current  # {{ display().theme }}
 templates.env.filters["money"] = (
     formatting.money

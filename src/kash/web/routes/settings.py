@@ -63,6 +63,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
         context={
             "active_page": "settings",
             "account_email": user.email if user else "",
+            "account_name": user.display_name if user else "",
             "current": formatting.current(),
             "currencies": formatting.CURRENCIES,
             "locales": formatting.LOCALES,
