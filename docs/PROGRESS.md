@@ -116,6 +116,10 @@ Removed everything fake and fixed bugs found in a full code review.
 ## Phase 8: CI and published image (2026-09-29)
 - `TASK-P8-02`: GitHub Actions workflow (`.github/workflows/ci.yml`): lint, tests with coverage (91%), informational mypy; on `main` after tests pass, the image is built (linux/amd64, layer cache) and pushed to `ghcr.io/fahmula/kash:latest` and `:sha-<commit>`. `docker-compose.yml` now names that image (build still possible with `--build`). One manual step after the first run: set the package to public.
 
+## Phase 8: Unraid (2026-09-29)
+- `TASK-P8-07`: Unraid templates for Kash and its Postgres (`unraid/`), installed by copying them to the flash drive (the repo is private, so no template URL). Database settings can be separate `POSTGRES_*` fields; the URL is built with the password escaped, `DATABASE_URL` still wins. The image now defaults to production, the 4-hour sync and America/New_York, so the template only needs the database fields and secrets. Compose uses the `POSTGRES_*` fields too; its database stays in the named volume unless `KASH_DB_PATH` is set (so existing installs keep their data).
+- CI: first run failed to start (`astral-sh/setup-uv` has no `v10` tag); pinned to `v10.2.0`.
+
 ---
 
 ## Decision Log
@@ -138,7 +142,7 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. `TASK-P8-07` Unraid, `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
+1. `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
 2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.

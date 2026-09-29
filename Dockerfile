@@ -35,6 +35,15 @@ COPY --from=builder /app /app
 
 USER kashuser
 
+# Defaults for a container started without compose (e.g. from Unraid's UI).
+# Kash stores nothing on disk: all data is in PostgreSQL, so no volume is needed.
+ENV ENVIRONMENT=production \
+    DEBUG=false \
+    SYNC_SCHEDULE_HOURS=0,4,8,12,16,20 \
+    SYNC_TIMEZONE=America/New_York \
+    TZ=America/New_York \
+    PYTHONUNBUFFERED=1
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

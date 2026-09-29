@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- PostgreSQL for Kash. Install: see docs/DEPLOYMENT.md ("Unraid"). -->
+<Container version="2">
+  <Name>kash-postgres</Name>
+  <Repository>postgres:16-alpine</Repository>
+  <Registry>https://hub.docker.com/_/postgres</Registry>
+  <Network>kash</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Overview>PostgreSQL 16 database for Kash. Stay on major version 16: moving to a newer major version needs a dump and restore.</Overview>
+  <Category>Tools:</Category>
+  <Config Name="Database storage" Target="/var/lib/postgresql/data" Default="/mnt/user/appdata/kash-postgres" Mode="rw" Description="Where the database files live. Back this up (or use pg_dump)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/kash-postgres</Config>
+  <Config Name="Postgres user" Target="POSTGRES_USER" Default="kash" Description="Created on first start." Type="Variable" Display="always" Required="true" Mask="false">kash</Config>
+  <Config Name="Postgres password" Target="POSTGRES_PASSWORD" Default="" Description="Created on first start. Use the same value in the kash container." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Postgres database" Target="POSTGRES_DB" Default="kash" Description="Created on first start." Type="Variable" Display="always" Required="true" Mask="false">kash</Config>
+</Container>

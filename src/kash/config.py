@@ -3,8 +3,9 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
@@ -30,12 +31,13 @@ class Settings(BaseSettings):
     owner_name: str = ""
 
     # Database
+    # Either DATABASE_URL, or the POSTGRES_* parts (e.g. separate fields in Unraid's UI).
     postgres_user: str = "kash_user"
     postgres_password: str = "kash_secure_password"
     postgres_db: str = "kash_db"
     postgres_host: str = "localhost"
     postgres_port: int = 5432
-    database_url: str = "postgresql+asyncpg://kash_user:kash_secure_password@localhost:5432/kash_db"
+    database_url: str = ""
 
     # Security & Encryption
     data_encryption_key: str = Field(
@@ -60,6 +62,21 @@ class Settings(BaseSettings):
     # AI Feature Flags (Phase 9)
     ai_enabled: bool = False
     ai_api_key: str = ""
+
+    @model_validator(mode="after")
+    def _database_url_from_parts(self) -> "Settings":
+        """Build DATABASE_URL from POSTGRES_* when it isn't set (special characters in
+        the password are escaped)."""
+        if not self.database_url:
+            self.database_url = URL.create(
+                "postgresql+asyncpg",
+                username=self.postgres_user,
+                password=self.postgres_password,
+                host=self.postgres_host,
+                port=self.postgres_port,
+                database=self.postgres_db,
+            ).render_as_string(hide_password=False)
+        return self
 
 
 INSECURE_SECRET_KEYS = {

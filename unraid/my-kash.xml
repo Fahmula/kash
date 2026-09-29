@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- Unraid container template for Kash. Install: see docs/DEPLOYMENT.md ("Unraid"). -->
+<Container version="2">
+  <Name>kash</Name>
+  <Repository>ghcr.io/fahmula/kash:latest</Repository>
+  <Registry>https://github.com/Fahmula/kash/pkgs/container/kash</Registry>
+  <Network>kash</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Overview>Kash: self-hosted personal finance and budgeting (accounts, transactions, rules, bills, budgets, reports, SimpleFIN bank sync). Needs the kash-postgres container (or any PostgreSQL 16). Kash itself stores nothing on disk, so it has no path mappings; everything lives in PostgreSQL.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8000]/</WebUI>
+  <Requires>A PostgreSQL database, e.g. the kash-postgres template from the same folder.</Requires>
+  <Config Name="Web UI port" Target="8000" Default="8000" Mode="tcp" Description="Port for the Kash web page." Type="Port" Display="always" Required="true" Mask="false">8000</Config>
+  <Config Name="Postgres host" Target="POSTGRES_HOST" Default="kash-postgres" Description="Name of the Postgres container when both are on the 'kash' network, or your server's IP address." Type="Variable" Display="always" Required="true" Mask="false">kash-postgres</Config>
+  <Config Name="Postgres port" Target="POSTGRES_PORT" Default="5432" Description="Postgres port." Type="Variable" Display="advanced" Required="true" Mask="false">5432</Config>
+  <Config Name="Postgres user" Target="POSTGRES_USER" Default="kash" Description="Same as in the Postgres container." Type="Variable" Display="always" Required="true" Mask="false">kash</Config>
+  <Config Name="Postgres password" Target="POSTGRES_PASSWORD" Default="" Description="Same as in the Postgres container." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Postgres database" Target="POSTGRES_DB" Default="kash" Description="Same as in the Postgres container." Type="Variable" Display="always" Required="true" Mask="false">kash</Config>
+  <Config Name="Secret key" Target="SECRET_KEY" Default="" Description="Random value, at least 32 characters. Signs logins; changing it logs everyone out." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Data encryption key" Target="DATA_ENCRYPTION_KEY" Default="" Description="Random value. Encrypts the stored bank connection. Keep a copy; never change it." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Setup token" Target="SETUP_TOKEN" Default="" Description="Asked for when creating the account on first start. Recommended if the server is reachable from the internet." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Secure cookies" Target="SECURE_COOKIES" Default="false" Description="true when Kash is served over HTTPS (reverse proxy)." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Trusted proxy IPs" Target="FORWARDED_ALLOW_IPS" Default="127.0.0.1" Description="IP of your reverse proxy, so the real client address is used." Type="Variable" Display="advanced" Required="false" Mask="false">127.0.0.1</Config>
+  <Config Name="Sync hours" Target="SYNC_SCHEDULE_HOURS" Default="0,4,8,12,16,20" Description="Hours of the day for automatic bank sync; empty = manual only." Type="Variable" Display="advanced" Required="false" Mask="false">0,4,8,12,16,20</Config>
+  <Config Name="Time zone" Target="SYNC_TIMEZONE" Default="America/New_York" Description="Time zone for the sync hours." Type="Variable" Display="advanced" Required="false" Mask="false">America/New_York</Config>
+</Container>

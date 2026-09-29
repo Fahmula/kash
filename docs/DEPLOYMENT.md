@@ -3,9 +3,57 @@
 One Kash instance = one household: one login, one PostgreSQL database. Each person
 who wants their own data runs their own instance.
 
-> **Status (2026-09-29):** the Docker and PostgreSQL setup has not been run end to end
-> yet (the development machine had no Docker). The app itself is tested on SQLite.
-> Report anything that fails on first start.
+The image `ghcr.io/fahmula/kash:latest` is rebuilt for every commit on `main` that
+passes the tests. Two ways to run it:
+- **Unraid** (below): two containers added from templates in Unraid's Docker tab.
+- **Docker Compose** (further down): for other servers and for development.
+
+## Unraid
+
+### 1. One-time: a network for the two containers
+Open **Terminal** in Unraid and run:
+```bash
+docker network create kash
+```
+The containers then find each other by name, and Postgres doesn't need a port on your LAN.
+(Alternative without the terminal: leave both on `bridge`, publish port 5432 on the
+Postgres container and use your server's IP as *Postgres host*.)
+
+### 2. Add the templates
+The repo is private, so Unraid can't download the templates by URL. Once:
+1. On GitHub, open `unraid/my-kash.xml` and `unraid/my-kash-postgres.xml` and download them (**Download raw file**).
+2. Copy both into the flash drive folder `config/plugins/dockerMan/templates-user/`
+   (from another computer: `\\tower\flash\config\plugins\dockerMan\templates-user\`).
+
+### 3. Postgres container
+**Docker → Add Container → Template: kash-postgres**. Set a password (generate one, below),
+keep *Database storage* at `/mnt/user/appdata/kash-postgres`, **Apply**.
+
+### 4. Kash container
+**Docker → Add Container → Template: kash**. Fill in:
+- *Postgres password*: the same as in step 3 (user and database default to `kash` in both).
+- *Secret key* and *Data encryption key*: two different random values.
+- *Setup token*: recommended if the server can be reached from the internet.
+
+Generate random values in the Unraid terminal:
+```bash
+openssl rand -base64 36
+```
+**Keep a copy of the Data encryption key**: without it the saved bank connection can't be read.
+
+**Apply**, then open the WebUI and create your account. The Kash container has no path
+mappings: all data is in the Postgres folder.
+
+### Updates, logs, backup
+- Update: Docker tab → **Check for Updates** → update `kash` (the database is migrated automatically).
+- Logs: click the container → **Logs** ("Next bank sync at …" shows the schedule).
+- Backup: back up `/mnt/user/appdata/kash-postgres` (with Postgres stopped, e.g. the Appdata Backup plugin),
+  or `docker exec kash-postgres pg_dump -U kash kash > /mnt/user/backups/kash.sql`.
+- Stay on `postgres:16`: a new major version needs a dump and restore.
+
+---
+
+## Docker Compose
 
 ## 1. Requirements
 - Docker with the Compose plugin (`docker compose version`).
@@ -32,6 +80,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 | `FORWARDED_ALLOW_IPS` | The reverse proxy's IP when you use one (so the real client IP is used for the failed-login limit). |
 | `SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE` | Automatic bank sync. Default: every 4 hours at 0, 4, 8, 12, 16, 20 America/New_York (6 syncs/day, under SimpleFIN's 24/day). Empty = manual only. |
 | `KASH_PORT` | Host port (default 8000). |
+| `KASH_DB_PATH` | Folder for the database files (bind mount), e.g. `/srv/kash/postgres`. Default: the `kash_pgdata` Docker volume. |
 
 ## 3. Start
 ```bash
@@ -44,7 +93,9 @@ Open `http://<server>:8000`. The first visit shows **Create your account**
 **Accounts → Bank connections**.
 
 The database is only reachable from the app container (no published port).
-Data lives in the `kash_pgdata` Docker volume.
+Data lives in the `kash_pgdata` Docker volume, or in `KASH_DB_PATH` if set.
+(Switching an existing install from the volume to a folder starts an empty database:
+restore a `pg_dump` into it.)
 
 ## 4. Update
 ```bash

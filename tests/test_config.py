@@ -13,3 +13,20 @@ def test_custom_settings() -> None:
     settings = Settings(app_name="CustomKash", owner_name="Sam")
     assert settings.app_name == "CustomKash"
     assert settings.owner_name == "Sam"
+
+
+def test_database_url_from_postgres_parts(monkeypatch) -> None:
+    from kash.config import Settings
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    s = Settings(
+        _env_file=None,
+        postgres_host="192.168.1.10",
+        postgres_port=5433,
+        postgres_user="kash",
+        postgres_password="p@ss:w/rd#1",
+        postgres_db="kash",
+    )
+    assert s.database_url == "postgresql+asyncpg://kash:p%40ss%3Aw%2Frd%231@192.168.1.10:5433/kash"
+    explicit = Settings(_env_file=None, database_url="sqlite+aiosqlite:///x.db")
+    assert explicit.database_url == "sqlite+aiosqlite:///x.db"  # DATABASE_URL wins
