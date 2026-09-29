@@ -25,11 +25,11 @@
   <title>{% block title %}Kash - Personal Finance{% endblock %}</title>
   
   {# DaisyUI components first, then Tailwind utilities so utility classes win #}
-  <link rel="stylesheet" href="/static/css/daisyui.min.css">
-  <link rel="stylesheet" href="/static/css/tailwind.min.css">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="{{ static_url("css/daisyui.min.css") }}">
+  <link rel="stylesheet" href="{{ static_url("css/tailwind.min.css") }}">
+  <link rel="stylesheet" href="{{ static_url("css/app.css") }}">
   
-  <script src="/static/js/htmx.min.js"></script>
+  <script src="{{ static_url("js/htmx.min.js") }}"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col md:flex-row">
 

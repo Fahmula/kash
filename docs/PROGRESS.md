@@ -99,7 +99,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - `TASK-P7-06`: Settings → Display saves currency, number/date format and theme in `user_settings` (the row existed but was unused). One formatter (`services/formatting.py`) is used by all templates (61 hardcoded `$` amounts and ~25 date formats replaced), the transaction modal (`Intl.NumberFormat`), and bill/rule explanations. Month names stay English. No exchange rates: one display currency.
 - Dark mode was unreadable (dark cards, dark text, light page). `app.css` now re-maps the light Tailwind colors the templates use under `[data-theme="dark"]` (ADR-015); every page checked on mobile in both themes. Theme is rendered by the server (no flash); "Follow system" uses `prefers-color-scheme`; the sidebar switch saves via `POST /settings/theme` instead of localStorage.
 - `test_settings.py` also fails if a template hardcodes `${{`. 176 tests passing.
-- Known issue (reported 2026-09-29): dark mode does not look right on the owner's phone yet; to revisit.
+- ~~Known issue: dark mode did not look right on the owner's phone~~ — resolved 2026-09-29: it worked after clearing the browser cache (the phone kept the old stylesheet); versioned static URLs now prevent this.
 - Fixed: Budget's ring counted spending in categories without a budget against the budgeted total (683% with only Groceries budgeted; now 63%, matching the dashboard). Unbudgeted spending is shown on its own line. The ring's track follows the theme.
 
 ## Phase 8: Login, Docker, scheduled sync (2026-09-29)
@@ -138,6 +138,9 @@ Removed everything fake and fixed bugs found in a full code review.
 - The first Unraid install (new, empty Postgres) crashed on start: migration 0001, generated on SQLite, gave `categories.is_transfer` the default `0`, which PostgreSQL rejects for a boolean. Earlier Postgres installs worked only because they were created by `create_all`. Changed to `sa.false()` (same schema on SQLite; no Postgres database can have run the old version, and the failed attempt rolled back).
 - Nothing had ever tested Postgres. The suite now also runs on PostgreSQL (`KASH_TEST_POSTGRES_URL`, schema wiped per test) and CI has a `test-postgres` job (postgres:16); the image is only published when both pass. Checked locally on PostgreSQL 16.2: 205/205 tests, migrated schema == models, an 0002-era install stamps and upgrades to 0004 with data kept.
 
+## Fix: stale CSS after updates (2026-09-29)
+- Browsers could keep an old `app.css` / `tailwind.min.css` after an update (the owner's phone showed the old, broken dark mode until its cache was cleared). Templates now link `static_url("css/app.css")` -> `/static/css/app.css?v=<8-hex hash of the file>` (`web/static_files.py`): the URL changes only when the file does, recomputed when its modification time changes. No build argument needed. 209 tests passing.
+
 ---
 
 ## Decision Log
@@ -161,6 +164,5 @@ Removed everything fake and fixed bugs found in a full code review.
 
 ## Next Steps
 1. Merge PR #1 (P8-10 name at signup, P8-06 password reset).
-2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.
