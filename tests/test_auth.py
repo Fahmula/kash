@@ -23,7 +23,8 @@ def test_passwords_and_sessions() -> None:
     assert auth.session_valid(SECRET, token, hashed, now=5000) is None  # expired
     assert auth.session_valid("x" * 40, token, hashed, now=2000) is None  # other secret
     assert auth.session_valid(SECRET, token, auth.hash_password("new"), now=2000) is None
-    assert auth.session_valid(SECRET, token[:-1] + "0", hashed, now=2000) is None
+    tampered = token[:-1] + ("1" if token.endswith("0") else "0")  # always a real change
+    assert auth.session_valid(SECRET, tampered, hashed, now=2000) is None
     assert auth.session_valid(SECRET, "garbage", hashed) is None
 
 
