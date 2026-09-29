@@ -72,14 +72,18 @@ def test_dashboard_shows_real_data_only(client, run, provider) -> None:
     assert "Good morning" in html or "Good afternoon" in html or "Good evening" in html
 
 
-def test_dashboard_greeting_uses_owner_name(client) -> None:
-    templates = client.app.state.templates
-    templates.env.globals["owner_name"] = "Sam"
-    try:
-        html = client.get("/").text
-        assert "Sam" in html
-    finally:
-        templates.env.globals["owner_name"] = ""
+def test_name_from_signup_in_greeting_and_settings(client) -> None:
+    html = client.get("/").text
+    assert ">Sam</div>" in html  # entered on "Create your account" (conftest)
+    assert 'value="Sam"' in client.get("/settings").text
+
+    resp = client.post("/settings/account", data={"name": "  Alex  "}, follow_redirects=False)
+    assert "notice=Name+saved" in resp.headers["location"]
+    assert ">Alex</div>" in client.get("/").text
+
+    client.post("/settings/account", data={"name": ""})  # no name: plain greeting
+    html = client.get("/").text
+    assert ">Alex</div>" not in html and ("Good morning" in html or "Good" in html)
 
 
 def test_transactions_search_and_htmx_partial(client, run, provider) -> None:

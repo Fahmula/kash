@@ -92,7 +92,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P8-07`: **Unraid support** — templates `unraid/my-kash.xml` and `unraid/my-kash-postgres.xml` (bind mount `/mnt/user/appdata/kash-postgres`, `kash` Docker network); `POSTGRES_HOST/PORT/USER/PASSWORD/DB` build the database URL when `DATABASE_URL` is unset; production defaults baked into the image; compose keeps its volume by default, `KASH_DB_PATH` switches to a bind mount; Unraid section in `docs/DEPLOYMENT.md`.
 - [x] `TASK-P8-08`: **Automatic migrations** — Alembic runs at startup from `src/kash/db/migrations/` (now inside the package and the Docker image); databases created by `create_all` get any missing tables and are stamped as current once (ADR-017). A test fails when models and migrations differ.
 - [x] `TASK-P8-09`: **Sync settings in the app** — Settings → Bank sync: on/off, every 1/2/3/4/6/8/12/24 hours from midnight, time zone, next run and each connection's last sync; applies without a restart. Stored in `user_settings` (migration 0003); unset values fall back to `SYNC_SCHEDULE_HOURS`/`SYNC_TIMEZONE`.
-- [ ] `TASK-P8-10`: **Name at signup** — "Create your account" asks for a display name (greeting, sidebar; editable in Settings); `OWNER_NAME` removed.
+- [x] `TASK-P8-10`: **Name at signup** — "Create your account" asks for your name (stored on `users.display_name`, migration 0004); shown in the greeting and sidebar, editable in Settings → Your name. `OWNER_NAME` removed from config, compose and `.env.example`.
 - Order: P8-08 → P8-02 → P8-07 → P8-09 → P8-10, then P8-06.
 
 ### Phase 9: Optional AI & Backlog

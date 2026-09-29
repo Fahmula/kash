@@ -27,9 +27,6 @@ class Settings(BaseSettings):
         description="Secret key for signing sessions and tokens",
     )
 
-    # Display name shown in the greeting and sidebar (optional)
-    owner_name: str = ""
-
     # Database
     # Either DATABASE_URL, or the POSTGRES_* parts (e.g. separate fields in Unraid's UI).
     postgres_user: str = "kash_user"

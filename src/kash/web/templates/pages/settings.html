@@ -8,7 +8,7 @@
 
   <div>
     <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">Display preferences, instance info and data export. Bank connections live under Accounts.</p>
+    <p class="text-sm text-base-content/60">Display, bank sync, your account and data export. Bank connections live under Accounts.</p>
   </div>
 
   <div class="space-y-6">
@@ -118,17 +118,20 @@
       </div>
     </form>
 
-    <!-- Instance -->
-    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">
-      <h3 class="font-bold text-lg mb-1">Instance</h3>
-      <p class="text-xs text-base-content/60 mb-4">These come from your <code>.env</code> file. Edit it and restart Kash to change them.</p>
-      <dl class="grid grid-cols-1 gap-3 text-sm">
-        <div class="p-3 bg-base-200/50 rounded-xl">
-          <dt class="text-xs text-base-content/60">Display name (<code>OWNER_NAME</code>)</dt>
-          <dd class="font-semibold">{{ owner_name or "Not set" }}</dd>
-        </div>
-      </dl>
-    </div>
+    <!-- Account -->
+    <form method="post" action="/settings/account" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 class="font-bold text-lg mb-1">Your name</h3>
+        <p class="text-xs text-base-content/60">Shown in the greeting and the sidebar.</p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-3 sm:items-end">
+        <label class="block flex-1">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Name</span>
+          <input type="text" name="name" value="{{ account_name }}" maxlength="100" autocomplete="name" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+      </div>
+    </form>
 
     <!-- Data Backup & Export -->
     <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6">

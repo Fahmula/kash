@@ -10,9 +10,8 @@ def test_default_settings() -> None:
 
 
 def test_custom_settings() -> None:
-    settings = Settings(app_name="CustomKash", owner_name="Sam")
+    settings = Settings(app_name="CustomKash")
     assert settings.app_name == "CustomKash"
-    assert settings.owner_name == "Sam"
 
 
 def test_database_url_from_postgres_parts(monkeypatch) -> None:

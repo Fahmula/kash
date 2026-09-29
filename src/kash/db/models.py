@@ -39,6 +39,7 @@ class UserModel(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)  # 0004
 
     # Relationships
     settings: Mapped[UserSettingsModel | None] = relationship(

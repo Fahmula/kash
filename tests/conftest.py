@@ -16,7 +16,6 @@ from argon2 import PasswordHasher
 _TMP_DIR = Path(tempfile.mkdtemp(prefix="kash-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP_DIR / 'app.db'}"
 os.environ.setdefault("DATA_ENCRYPTION_KEY", "")
-os.environ["OWNER_NAME"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -30,6 +29,7 @@ from tests.fakes import MockBankProvider  # noqa: E402
 auth._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
 
 # Login used by the ``client`` fixture (test database only).
+TEST_NAME = "Sam"
 TEST_EMAIL = "owner@example.test"
 TEST_PASSWORD = "test-password-123"
 
@@ -48,7 +48,12 @@ def _app_client(logged_in: bool) -> Iterator[TestClient]:
         if logged_in:
             test_client.post(
                 "/setup",
-                data={"email": TEST_EMAIL, "password": TEST_PASSWORD, "confirm": TEST_PASSWORD},
+                data={
+                    "name": TEST_NAME,
+                    "email": TEST_EMAIL,
+                    "password": TEST_PASSWORD,
+                    "confirm": TEST_PASSWORD,
+                },
             )
         yield test_client
 

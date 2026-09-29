@@ -125,6 +125,10 @@ Removed everything fake and fixed bugs found in a full code review.
 - Fixed a P8-08 bug found here: older databases were stamped at *head*, which would have skipped every later migration (0003's columns would never be added). They are now stamped at the revision they match (0002 if `balance_snapshots` exists, else 0001) and then upgraded. Deployed instances were stamped when 0002 was head, so they upgrade correctly. The test now builds old databases from the real old migrations instead of today's models.
 - 199 tests passing.
 
+## Phase 8: Name at signup (2026-09-29)
+- `TASK-P8-10`: "Create your account" asks for your name; Settings → Your name changes it (the old read-only "Instance" card is gone). Stored on `users.display_name` (migration 0004) and read by the login middleware on each request. `OWNER_NAME` removed; an install that used it shows the plain greeting until a name is saved in Settings.
+- 199 tests passing.
+
 ---
 
 ## Decision Log
@@ -147,7 +151,7 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
+1. `TASK-P8-06` password reset command.
 2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.
