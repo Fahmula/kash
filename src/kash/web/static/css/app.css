@@ -176,6 +176,12 @@ body {
   background: #475569;
 }
 
+/* Expandable card details (dashboard Income/Expenses): no default marker, chevron flips */
+.kash-card-details > summary { list-style: none; }
+.kash-card-details > summary::-webkit-details-marker { display: none; }
+.kash-card-details .kash-chevron { transition: transform 0.15s ease; }
+.kash-card-details[open] .kash-chevron { transform: rotate(180deg); }
+
 /* ==========================================================================
    Dark theme: light Tailwind colors used by the templates, re-mapped.
    Generated from the class list in the templates (see ADR-015); add a line here

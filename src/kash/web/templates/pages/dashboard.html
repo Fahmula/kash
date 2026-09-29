@@ -100,56 +100,81 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
         <div class="text-3xl font-extrabold tracking-tight text-white my-1">
           {{ summary.total_banking_balance | money }}
         </div>
-        <div class="flex items-center gap-1.5 text-xs font-semibold {% if summary.monthly_net_worth_delta >= 0 %}text-emerald-400{% else %}text-rose-300{% endif %} mt-1">
-          <span>{% if summary.monthly_net_worth_delta >= 0 %}↑{% else %}↓{% endif %} {{ summary.monthly_net_worth_delta | money(sign=True) }}</span>
-          <span class="text-slate-400 font-medium">net cash flow {{ period_phrase }}</span>
-        </div>
       </div>
 
     </div>
   </a>
 
-  <!-- Row 2: Income & Expenses Side-by-Side (Clickable Filter Links) -->
-  <div class="grid grid-cols-2 gap-3">
+  <!-- Row 2: Income & Expenses. Tap a card for its transactions; ⌄ shows the details. -->
+  {% set compare_name = "Last month" if range.is_current else (compare_label | replace("vs ", "", 1)) %}
+  <div class="grid grid-cols-2 gap-3 items-start">
     <!-- Income Card -->
-    <a href="/transactions?type=income&{{ range_query }}" class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer block group">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center">
-          <span class="kash-circle-badge bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition-colors">
-            {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
-          </span>
-          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-emerald-700">Income</span>
+    <div class="kash-card rounded-2xl bg-white border border-slate-100 shadow-sm">
+      <a href="/transactions?type=income&{{ range_query }}" class="block px-4 pt-4 group">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center">
+            <span class="kash-circle-badge bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition-colors">
+              {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
+            </span>
+            <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-emerald-700">Income</span>
+          </div>
+          <span class="text-[10px] text-slate-400 group-hover:text-emerald-600">Filter ›</span>
         </div>
-        <span class="text-[10px] text-slate-400 group-hover:text-emerald-600">Filter ›</span>
-      </div>
-      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-emerald-700 transition-colors">
-        {{ summary.monthly_income | money }}
-      </div>
-      <div class="text-xs font-semibold mt-0.5">
-        {{ delta(summary.monthly_income_delta_pct) }}
-      </div>
-      {{ deposits_nudge() }}
-    </a>
+        <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-emerald-700 transition-colors">
+          {{ summary.monthly_income | money }}
+        </div>
+      </a>
+      <div class="px-4">{{ deposits_nudge() }}</div>
+      <details class="kash-card-details px-4 pb-2">
+        <summary class="flex justify-center py-1 cursor-pointer text-slate-400 hover:text-slate-600" aria-label="Income details">
+          {{ icon("chevron-down", "w-4 h-4 kash-chevron") }}
+        </summary>
+        <dl class="border-t border-slate-100 pt-2 pb-1 space-y-1.5 text-[11px]">
+          <div class="font-semibold">{{ delta(summary.monthly_income_delta_pct) }}</div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ compare_name }}</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.compare_income | money }}</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Salary</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.monthly_earned | money }}</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Other</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.monthly_other_income | money }}</dd></div>
+        </dl>
+      </details>
+    </div>
 
     <!-- Expenses Card -->
-    <a href="/transactions?type=expense&{{ range_query }}" class="kash-card p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-rose-300 hover:shadow-md transition-all cursor-pointer block group">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center">
-          <span class="kash-circle-badge bg-rose-50 text-rose-500 group-hover:bg-rose-100 transition-colors">
-            {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
-          </span>
-          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-rose-700">Expenses</span>
+    <div class="kash-card rounded-2xl bg-white border border-slate-100 shadow-sm">
+      <a href="/transactions?type=expense&{{ range_query }}" class="block px-4 pt-4 group">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center">
+            <span class="kash-circle-badge bg-rose-50 text-rose-500 group-hover:bg-rose-100 transition-colors">
+              {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
+            </span>
+            <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-rose-700">Expenses</span>
+          </div>
+          <span class="text-[10px] text-slate-400 group-hover:text-rose-600">Filter ›</span>
         </div>
-        <span class="text-[10px] text-slate-400 group-hover:text-rose-600">Filter ›</span>
-      </div>
-      <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-rose-700 transition-colors">
-        {{ summary.monthly_expenses | money }}
-      </div>
-      <div class="text-xs font-semibold mt-0.5">
-        {{ delta(summary.monthly_expenses_delta_pct, false) }}
-      </div>
-      {{ refund_note() }}
-    </a>
+        <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-rose-700 transition-colors">
+          {{ summary.monthly_expenses | money }}
+        </div>
+      </a>
+      <details class="kash-card-details px-4 pb-2">
+        <summary class="flex justify-center py-1 cursor-pointer text-slate-400 hover:text-slate-600" aria-label="Expense details">
+          {{ icon("chevron-down", "w-4 h-4 kash-chevron") }}
+        </summary>
+        <dl class="border-t border-slate-100 pt-2 pb-1 space-y-1.5 text-[11px]">
+          <div class="font-semibold">{{ delta(summary.monthly_expenses_delta_pct, false) }}</div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ compare_name }}</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.compare_expenses | money }}</dd></div>
+          {% if summary.monthly_refunds > 0 %}
+          <div class="flex justify-between gap-2" title="Money back in a spending category (refunds, paybacks) reduces spending"><dt class="text-slate-500">Refunds</dt><dd class="font-semibold text-emerald-600 whitespace-nowrap">{{ (0 - summary.monthly_refunds) | money }}</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Before refunds</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ (summary.monthly_expenses + summary.monthly_refunds) | money }}</dd></div>
+          {% endif %}
+          {% if dashboard_categories %}
+          {% set top = dashboard_categories[0] %}
+          <div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Top category</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ top.total | money }}</dd></div>
+            <div class="text-slate-400 truncate">{{ top.name }}</div>
+          </div>
+          {% endif %}
+        </dl>
+      </details>
+    </div>
   </div>
 
   <!-- Monthly Net Flow (Surplus / Deficit Pill) -->

@@ -217,6 +217,8 @@ class SqlDashboardRepository:
                 monthly_earned=cashflow.earned,
                 monthly_other_income=cashflow.other_income,
                 monthly_refunds=cashflow.refunds,
+                compare_income=prev_cashflow.income,
+                compare_expenses=prev_cashflow.expenses,
                 available_funds=quantize_currency(available_funds),
                 budget_total_budgeted=quantize_currency(total_budgeted),
                 budget_total_spent=quantize_currency(month_expenses),
