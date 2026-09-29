@@ -1,6 +1,6 @@
 # CI: lint and tests (SQLite and PostgreSQL) on every push and pull request; on
 # main, also build the Docker image and publish it to ghcr.io/fahmula/kash
-# (:latest and :sha-<commit>).
+# (:latest and :sha-<commit>). "Run workflow" on main rebuilds it by hand.
 name: CI
 
 on:
@@ -71,7 +71,7 @@ jobs:
 
   image:
     needs: [test, test-postgres]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'  # push or manual run
     runs-on: ubuntu-latest
     permissions:
       contents: read
