@@ -100,7 +100,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - Dark mode was unreadable (dark cards, dark text, light page). `app.css` now re-maps the light Tailwind colors the templates use under `[data-theme="dark"]` (ADR-015); every page checked on mobile in both themes. Theme is rendered by the server (no flash); "Follow system" uses `prefers-color-scheme`; the sidebar switch saves via `POST /settings/theme` instead of localStorage.
 - `test_settings.py` also fails if a template hardcodes `${{`. 176 tests passing.
 - Known issue (reported 2026-09-29): dark mode does not look right on the owner's phone yet; to revisit.
-- Noticed, not changed: Budget's ring compares spending in all categories with the total budgeted (e.g. 683% with only Groceries budgeted).
+- Fixed: Budget's ring counted spending in categories without a budget against the budgeted total (683% with only Groceries budgeted; now 63%, matching the dashboard). Unbudgeted spending is shown on its own line. The ring's track follows the theme.
 
 ---
 

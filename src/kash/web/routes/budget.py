@@ -75,8 +75,11 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
                 )
             )
 
-    total_spent = sum((p.spent for p in progress), Decimal("0.00"))
+    # The ring compares budgeted categories with their budgets; spending in
+    # categories without a budget is shown on its own so it can't inflate the %.
+    total_spent = sum((p.spent for p in progress if p.budgeted > 0), Decimal("0.00"))
     total_budgeted = sum((p.budgeted for p in progress), Decimal("0.00"))
+    unbudgeted_spent = sum(unbudgeted.values(), Decimal("0.00"))
     if total_budgeted > 0:
         pct_used = int((total_spent / total_budgeted * 100).quantize(Decimal("1")))
     else:
@@ -94,6 +97,7 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
             "category_progress": progress,
             "total_budgeted": total_budgeted,
             "total_spent": total_spent,
+            "unbudgeted_spent": unbudgeted_spent,
             "available_funds": max(Decimal("0.00"), total_budgeted - total_spent),
             "budget_pct_used": pct_used,
             "categories": [c for c in all_categories if c.id not in non_spending],

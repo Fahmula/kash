@@ -77,3 +77,27 @@ def test_budget_spending_nets_refunds(client, run, provider) -> None:
     _tx(run, provider, acc, "Grocery run", "-575.00", category_id=groceries.id)
     _tx(run, provider, acc, "Roommate payback", "300.00", category_id=groceries.id)
     assert _progress(run, provider, period)["Groceries"].spent == Decimal("275.00")
+
+
+def test_ring_counts_only_budgeted_categories(client, run, provider) -> None:
+    from datetime import date
+
+    from tests.test_ui import _account, _tx
+
+    cats = {c.name: c for c in run(provider.categories.list_categories, OWNER_USER_ID)}
+    period = date.today().strftime("%Y-%m")
+    run(
+        provider.budgets.set_category_budget,
+        OWNER_USER_ID,
+        cats["Groceries"].id,
+        period,
+        Decimal("600"),
+    )
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "Market", "-300", category_id=cats["Groceries"].id)
+    _tx(run, provider, acc, "Rent", "-1500", category_id=cats["Housing & Rent"].id)
+
+    html = client.get("/budget").text
+    assert "50%" in html  # 300 of 600, not (300 + 1500) of 600
+    assert "$300.00" in html and "$600.00" in html
+    assert "+ $1,500.00 in categories without a budget" in html

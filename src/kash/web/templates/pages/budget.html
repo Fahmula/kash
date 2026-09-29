@@ -31,7 +31,7 @@
       {% set dash_offset = (301.6 * (100 - pct_clamped) / 100) %}
       <svg class="w-full h-full donut-gauge-ring" viewBox="0 0 120 120">
         <!-- Background Track -->
-        <circle cx="60" cy="60" r="48" stroke="#f1f5f9" stroke-width="11" fill="none" />
+        <circle cx="60" cy="60" r="48" stroke="var(--kash-border)" stroke-width="11" fill="none" />
         <!-- Progress Fill -->
         <circle 
           cx="60" 
@@ -65,6 +65,9 @@
         <p class="text-base font-bold text-slate-900 mt-0.5">{{ total_budgeted | money }}</p>
       </div>
     </div>
+    {% if unbudgeted_spent > 0 %}
+    <p class="text-[11px] text-slate-400 text-center">+ {{ unbudgeted_spent | money }} in categories without a budget (listed below)</p>
+    {% endif %}
   </div>
 
   <!-- Category Envelopes -->
