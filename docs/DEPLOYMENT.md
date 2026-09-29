@@ -35,9 +35,10 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ## 3. Start
 ```bash
-docker compose up -d --build
+docker compose up -d            # pulls ghcr.io/fahmula/kash:latest
 docker compose logs -f app      # "Next bank sync at …" confirms the schedule
 ```
+Use `docker compose up -d --build` instead to build the image from your checkout.
 Open `http://<server>:8000`. The first visit shows **Create your account**
 (enter the `SETUP_TOKEN` if you set one). Then connect your bank under
 **Accounts → Bank connections**.
@@ -47,9 +48,10 @@ Data lives in the `kash_pgdata` Docker volume.
 
 ## 4. Update
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+A new image is published for every commit on `main` that passes the tests
+(`ghcr.io/fahmula/kash:latest`, plus `:sha-<commit>` to pin or roll back).
 Database changes are applied automatically on start-up (Alembic migrations); back up first if you like (see below).
 
 ## 5. Back up

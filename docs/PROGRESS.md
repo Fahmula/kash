@@ -113,6 +113,9 @@ Removed everything fake and fixed bugs found in a full code review.
 - `TASK-P8-08`: migrations moved from `migrations/` to `src/kash/db/migrations/` (they were not in the Docker image). Startup now runs Alembic instead of `create_all`: empty database -> all migrations; existing database without Alembic history -> missing tables created, then stamped at head; otherwise upgrade. In-memory SQLite (tests) still uses `create_all`. Checked on a copy of the dev database (stamped, data intact). Not yet run on PostgreSQL.
 - New migration workflow: change a model, run `alembic revision --autogenerate -m "..."`, review, commit; `test_models_match_the_migrations` fails if one is missing. 194 tests passing.
 
+## Phase 8: CI and published image (2026-09-29)
+- `TASK-P8-02`: GitHub Actions workflow (`.github/workflows/ci.yml`): lint, tests with coverage (91%), informational mypy; on `main` after tests pass, the image is built (linux/amd64, layer cache) and pushed to `ghcr.io/fahmula/kash:latest` and `:sha-<commit>`. `docker-compose.yml` now names that image (build still possible with `--build`). One manual step after the first run: set the package to public.
+
 ---
 
 ## Decision Log
@@ -135,7 +138,7 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. `TASK-P8-02` CI + image build, `TASK-P8-07` Unraid, `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
+1. `TASK-P8-07` Unraid, `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
 2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.

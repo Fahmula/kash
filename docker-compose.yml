@@ -2,10 +2,12 @@
 # compose refuses to start while a required one is missing.
 #
 #   cp .env.example .env    # then fill in the values marked "required"
-#   docker compose up -d --build
+#   docker compose up -d          # uses the published image (docker compose pull to update)
+#   docker compose up -d --build  # or build from this checkout instead
 #   open http://<server>:8000 and create your account
 services:
   app:
+    image: ghcr.io/fahmula/kash:latest
     build:
       context: .
       dockerfile: Dockerfile
