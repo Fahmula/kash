@@ -21,6 +21,7 @@ from kash.services.bills.service import (
     candidate_reasons,
     dismiss_candidate,
     mark_occurrence_paid,
+    month_progress,
     refresh_bills,
     scan_for_bills,
 )
@@ -62,6 +63,7 @@ async def bills(request: Request, provider: Provider) -> HTMLResponse:
     await refresh_bills(provider, user_id, today)  # record payments, roll due dates
 
     upcoming = await provider.bills.list_upcoming_occurrences(user_id, days_ahead=UPCOMING_DAYS)
+    progress = await month_progress(provider, user_id, today)
     all_bills = [
         b for b in await provider.bills.list_bills(user_id) if b.status != BillStatus.ARCHIVED
     ]
@@ -98,6 +100,7 @@ async def bills(request: Request, provider: Provider) -> HTMLResponse:
             "active_page": "bills",
             "today": today,
             "upcoming_bills": upcoming,
+            "progress": progress,
             "upcoming_days": UPCOMING_DAYS,
             "recurring_bills": all_bills,
             "last_closed": last_closed,

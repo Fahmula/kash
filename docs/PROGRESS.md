@@ -83,7 +83,8 @@ Removed everything fake and fixed bugs found in a full code review.
 - Payment matching and rolling due dates: paid / missed / price changed, "Mark paid", one upcoming due date per bill.
 - Bills can be edited, paused, archived, or deleted; manual bills can say which merchant pays them.
 - Default "Recurring Payment Match" rule now uses the keys the matcher reads (25% amount tolerance; window by frequency).
-- No schema changes (existing tables `bill_detection_candidates`, `bill_dismissals`, `bill_occurrences` are used as they were). 159 tests passing.
+- No schema changes (existing tables `bill_detection_candidates`, `bill_dismissals`, `bill_occurrences` are used as they were).
+- Monthly bills progress card on Bills: paid so far, left to pay, overdue, and each due date this month (`month_progress` in `services/bills/service.py`). 162 tests passing.
 
 ---
 

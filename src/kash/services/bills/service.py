@@ -430,10 +430,101 @@ async def refresh_bills(
     return result
 
 
+@dataclass
+class MonthBill:
+    """One due date in the month: paid, still to pay, or overdue."""
+
+    bill: Bill
+    due_date: date
+    amount: Decimal
+    status: str  # "paid" | "upcoming" | "overdue"
+    occurrence_id: UUID | None = None  # None for projected later due dates this month
+
+
+@dataclass
+class MonthProgress:
+    """Bills due in one calendar month: how much is paid and how much is left."""
+
+    month_start: date
+    items: list[MonthBill]
+
+    @property
+    def paid(self) -> Decimal:
+        return sum((i.amount for i in self.items if i.status == "paid"), Decimal("0"))
+
+    @property
+    def remaining(self) -> Decimal:
+        return sum((i.amount for i in self.items if i.status != "paid"), Decimal("0"))
+
+    @property
+    def overdue(self) -> Decimal:
+        return sum((i.amount for i in self.items if i.status == "overdue"), Decimal("0"))
+
+    @property
+    def total(self) -> Decimal:
+        return self.paid + self.remaining
+
+    @property
+    def paid_count(self) -> int:
+        return sum(1 for i in self.items if i.status == "paid")
+
+    @property
+    def pct_paid(self) -> int:
+        return int(self.paid / self.total * 100) if self.total else 0
+
+
+async def month_progress(
+    provider: DataProvider, user_id: UUID, today: date | None = None
+) -> MonthProgress:
+    """Every due date of active bills in the current month.
+
+    Paid: payments recorded for due dates this month (actual amount paid).
+    Left: the open due date if it falls this month (overdue if missed or past
+    due) plus later due dates this month projected from the bill's frequency
+    (e.g. the remaining weeks of a weekly bill).
+    """
+    today = today or date.today()
+    start = today.replace(day=1)
+    end = next_due(start, BillFrequency.MONTHLY) - timedelta(days=1)
+    items: list[MonthBill] = []
+
+    for bill in await provider.bills.list_bills(user_id, status=BillStatus.ACTIVE):
+        occs = sorted(await provider.bills.list_occurrences(bill.id), key=lambda o: o.due_date)
+        for occ in occs:
+            if not start <= occ.due_date <= end:
+                continue
+            if occ.status == BillOccurrenceStatus.PAID:
+                amount = occ.paid_amount or occ.expected_amount
+                items.append(MonthBill(bill, occ.due_date, amount, "paid", occ.id))
+            elif occ.status == BillOccurrenceStatus.MISSED or (
+                occ.status == BillOccurrenceStatus.UPCOMING and occ.due_date < today
+            ):
+                items.append(MonthBill(bill, occ.due_date, occ.expected_amount, "overdue", occ.id))
+            elif occ.status == BillOccurrenceStatus.UPCOMING:
+                items.append(MonthBill(bill, occ.due_date, occ.expected_amount, "upcoming", occ.id))
+
+        # Due dates later this month that don't exist yet (weekly / every-2-weeks bills)
+        last = max((o.due_date for o in occs), default=None)
+        if last is None:
+            continue
+        due = next_due(last, bill.frequency, bill.due_day)
+        while due <= end:
+            if due >= start:
+                items.append(MonthBill(bill, due, bill.expected_amount, "upcoming"))
+            due = next_due(due, bill.frequency, bill.due_day)
+
+    items.sort(key=lambda i: (i.due_date, i.bill.name))
+    return MonthProgress(month_start=start, items=items)
+
+
 async def mark_occurrence_paid(provider: DataProvider, occurrence_id: UUID) -> bool:
-    """Manually mark a due date as paid (e.g. paid from an account Kash can't see)."""
+    """Manually mark a due date as paid (e.g. paid from an account Kash can't see,
+    or paid late after it was marked missed)."""
     occ = await provider.bills.get_occurrence(occurrence_id)
-    if occ is None or occ.status != BillOccurrenceStatus.UPCOMING:
+    if occ is None or occ.status not in (
+        BillOccurrenceStatus.UPCOMING,
+        BillOccurrenceStatus.MISSED,
+    ):
         return False
     occ.status = BillOccurrenceStatus.PAID
     occ.paid_amount = occ.expected_amount

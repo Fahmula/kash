@@ -72,6 +72,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P6-05`: **Bill payment matching** — a charge from the bill's merchant inside the due-date window marks it paid (window depends on frequency; settings come from the active "Recurring" matching rule; disabling that rule turns matching off). Fixed bills match within 25% and adopt a new price when it changes ("Price changed" on the bill); variable bills match any amount and expect the average of the last 3. No payment after the window → missed. "Mark paid" for payments Kash can't see.
 - [x] `TASK-P6-06`: **Keep occurrences rolling** — every refresh (bills page, sync) keeps exactly one upcoming due date per active bill, keeping the billing day (e.g. the 31st) across short months.
 - Also: edit/pause/archive/delete bills, "match payments from" text for manual bills, overdue / due-soon labels.
+- [x] **Monthly bills progress** — Bills page card: paid so far vs. left to pay this month, with a list of every due date (paid / upcoming / overdue); later due dates of weekly bills are projected; missed bills count as overdue and can be marked paid late.
 
 ### Phase 7: Recurring Transactions, Reports & Polish
 - [x] `TASK-P7-01`: **Database-only data provider** — done in P5.5 (demo mode removed).
