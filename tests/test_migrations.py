@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
@@ -82,22 +83,40 @@ def test_new_database_is_created_by_migrations(tmp_path) -> None:
     assert _init(db) == "upgraded"  # restarting is a no-op
 
 
-def test_database_made_by_create_all_is_stamped_once(tmp_path) -> None:
-    """Every install before migrations ran at startup: tables, but no Alembic history."""
+def _legacy_db(path: Path, revision: str) -> None:
+    """A database exactly as an older release made it: that revision's schema, some
+    data, and no Alembic history (those releases used create_all)."""
+    config = alembic_config(f"sqlite+aiosqlite:///{path}")
+    command.upgrade(config, revision)
+    con = sqlite3.connect(path)
+    con.execute("DROP TABLE alembic_version")
+    con.execute(
+        "INSERT INTO users (id, email, hashed_password, is_active, created_at, updated_at)"
+        " VALUES ('00000000000000000000000000000001', 'me@x.test', '!', 1,"
+        " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+    )
+    con.commit()
+    con.close()
+
+
+def _columns(path: Path, table: str) -> set[str]:
+    con = sqlite3.connect(path)
+    try:
+        return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize("revision", ["c36adc0a21cb", "b4e8c2d17a90"])
+def test_older_install_is_stamped_and_upgraded(tmp_path, revision) -> None:
+    """Installs from before startup migrations: every newer migration still applies."""
     db = tmp_path / "old.db"
-    engine = create_engine(f"sqlite:///{db}")
-    tables = [t for name, t in Base.metadata.tables.items() if name != "balance_snapshots"]
-    Base.metadata.create_all(engine, tables=tables)  # an install from before snapshots
-    with engine.begin() as con:
-        con.exec_driver_sql(
-            "INSERT INTO users (id, email, hashed_password, is_active, created_at, updated_at)"
-            " VALUES ('00000000000000000000000000000001', 'me@x.test', '!', 1,"
-            " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-        )
-    engine.dispose()
+    _legacy_db(db, revision)
 
     assert _init(db) == "stamped"
-    assert _version(db) == HEAD and "balance_snapshots" in _tables(db)
+    assert _version(db) == HEAD
+    assert "balance_snapshots" in _tables(db)
+    assert {"sync_enabled", "sync_interval_hours", "sync_timezone"} <= _columns(db, "user_settings")
     con = sqlite3.connect(db)
     assert con.execute("SELECT email FROM users").fetchone() == ("me@x.test",)  # data kept
     con.close()

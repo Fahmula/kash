@@ -110,12 +110,20 @@ def alembic_config(url: str) -> "Config":
     return config
 
 
+# Installs from before migrations ran at startup were made by ``create_all`` and
+# match one of these revisions exactly (newest first): (table that proves it, revision).
+LEGACY_BASELINES = (
+    ("balance_snapshots", "b4e8c2d17a90"),  # 0002
+    ("users", "c36adc0a21cb"),  # 0001
+)
+
+
 async def init_db(engine: AsyncEngine | None = None) -> str:
     """Bring the database schema up to date at startup (ADR-017). Returns what was done.
 
     - Empty database: run every migration ("created").
-    - Tables but no Alembic history (created by ``create_all`` before migrations
-      ran at startup): create any missing tables, then record it as current ("stamped").
+    - Tables but no Alembic history (made by ``create_all`` before migrations ran
+      at startup): record the revision it matches, then apply the newer ones ("stamped").
     - Otherwise: apply new migrations ("upgraded").
     """
     from alembic import command
@@ -133,9 +141,9 @@ async def init_db(engine: AsyncEngine | None = None) -> str:
     config = alembic_config(eng.url.render_as_string(hide_password=False))
 
     if tables and "alembic_version" not in tables:
-        async with eng.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        await asyncio.to_thread(command.stamp, config, "head")
+        baseline = next(rev for table, rev in LEGACY_BASELINES if table in tables)
+        await asyncio.to_thread(command.stamp, config, baseline)
+        await asyncio.to_thread(command.upgrade, config, "head")
         return "stamped"
     await asyncio.to_thread(command.upgrade, config, "head")
     return "upgraded" if tables else "created"

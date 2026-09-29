@@ -31,27 +31,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await load_display_settings()
     sync_task = _start_sync_schedule()
     yield
-    if sync_task:
-        sync_task.cancel()
+    sync_task.cancel()
     await close_db()
 
 
-def _start_sync_schedule() -> asyncio.Task[None] | None:
-    """Background bank sync at SYNC_SCHEDULE_HOURS in SYNC_TIMEZONE (off when empty)."""
+def _start_sync_schedule() -> asyncio.Task[None]:
+    """Background bank sync; its schedule comes from Settings (or SYNC_* env vars)."""
     from kash.services import scheduler
     from kash.web.deps import get_bank_providers, get_data_provider
 
-    try:
-        hours = scheduler.parse_hours(settings.sync_schedule_hours)
-    except ValueError:
-        logger.error(
-            "Invalid SYNC_SCHEDULE_HOURS=%r; automatic sync is off", settings.sync_schedule_hours
-        )
-        return None
-    if not hours:
-        return None
     return asyncio.create_task(
-        scheduler.run_forever(hours, settings.sync_timezone, get_data_provider, get_bank_providers)
+        scheduler.run_forever(get_data_provider, get_bank_providers, get_settings)
     )
 
 

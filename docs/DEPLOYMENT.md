@@ -47,6 +47,7 @@ mappings: all data is in the Postgres folder.
 ### Updates, logs, backup
 - Update: Docker tab → **Check for Updates** → update `kash` (the database is migrated automatically).
 - Logs: click the container → **Logs** ("Next bank sync at …" shows the schedule).
+- Sync schedule: **Settings → Bank sync** in Kash (on/off, how often, time zone).
 - Backup: back up `/mnt/user/appdata/kash-postgres` (with Postgres stopped, e.g. the Appdata Backup plugin),
   or `docker exec kash-postgres pg_dump -U kash kash > /mnt/user/backups/kash.sql`.
 - Stay on `postgres:16`: a new major version needs a dump and restore.
@@ -78,7 +79,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 | `SETUP_TOKEN` | Strongly recommended if the instance is reachable from the internet: the first-run "create your account" page asks for it, so nobody else can claim the instance first. |
 | `SECURE_COOKIES` | `true` when you serve Kash over HTTPS. |
 | `FORWARDED_ALLOW_IPS` | The reverse proxy's IP when you use one (so the real client IP is used for the failed-login limit). |
-| `SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE` | Automatic bank sync. Default: every 4 hours at 0, 4, 8, 12, 16, 20 America/New_York (6 syncs/day, under SimpleFIN's 24/day). Empty = manual only. |
+| `SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE` | Starting defaults for automatic bank sync: every 4 hours at 0, 4, 8, 12, 16, 20 America/New_York (6 syncs/day, under SimpleFIN's 24/day). Change it later in **Settings → Bank sync**, which then takes precedence. |
 | `KASH_PORT` | Host port (default 8000). |
 | `KASH_DB_PATH` | Folder for the database files (bind mount), e.g. `/srv/kash/postgres`. Default: the `kash_pgdata` Docker volume. |
 

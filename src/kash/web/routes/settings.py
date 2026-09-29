@@ -1,4 +1,4 @@
-"""Settings: display currency, number/date format, and theme."""
+"""Settings: display currency, number/date format, theme, and automatic bank sync."""
 
 from datetime import date
 from typing import Annotated
@@ -6,11 +6,31 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from kash.config import get_settings
 from kash.domain.models import UserSettings
-from kash.services import formatting
+from kash.services import formatting, scheduler
 from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templates, redirect_to
 
 router = APIRouter()
+
+# Offered in the sync time zone list (the saved one is always included).
+COMMON_TIMEZONES = (
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Phoenix",
+    "America/Los_Angeles",
+    "America/Anchorage",
+    "Pacific/Honolulu",
+    "America/Toronto",
+    "America/Vancouver",
+    "Europe/London",
+    "Europe/Paris",
+    "Europe/Berlin",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "UTC",
+)
 
 
 def _display(saved: UserSettings) -> formatting.DisplaySettings:
@@ -31,6 +51,12 @@ async def load_display_settings() -> None:
 async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
     """Application preferences."""
     user = await provider.users.get_user(OWNER_USER_ID)
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    schedule = scheduler.effective_schedule(saved, get_settings())
+    connections = await provider.bank_connections.list_connections(OWNER_USER_ID)
+    timezones = list(COMMON_TIMEZONES)
+    if schedule.timezone not in timezones:
+        timezones.insert(0, schedule.timezone)
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/settings.html",
@@ -41,6 +67,11 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "currencies": formatting.CURRENCIES,
             "locales": formatting.LOCALES,
             "today_example": date.today(),
+            "sync": schedule,
+            "sync_intervals": scheduler.INTERVALS,
+            "sync_timezones": timezones,
+            "sync_next": scheduler.next_run_at if schedule.enabled else None,
+            "connections": connections,
             "sample": {
                 "money": formatting.money(-1234.56),
                 "income": formatting.money(1234.5, sign=True),
@@ -83,3 +114,27 @@ async def save_theme(provider: Provider, theme: Annotated[str, Form()]) -> Respo
         return Response(status_code=400)
     await _save(provider, theme=theme)
     return Response(status_code=204)
+
+
+@router.post("/settings/sync")
+async def save_sync(
+    provider: Provider,
+    interval: Annotated[int, Form()],
+    timezone: Annotated[str, Form()],
+    enabled: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """Automatic bank sync: on/off, every N hours from midnight, time zone."""
+    if interval not in scheduler.INTERVALS or not scheduler.valid_timezone(timezone):
+        return redirect_to("/settings", error="Unknown sync interval or time zone.")
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    await provider.settings.save_settings(
+        saved.model_copy(
+            update={
+                "sync_enabled": bool(enabled),
+                "sync_interval_hours": interval,
+                "sync_timezone": timezone,
+            }
+        )
+    )
+    scheduler.notify_schedule_changed()
+    return redirect_to("/settings", notice="Sync settings saved.")

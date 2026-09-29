@@ -51,6 +51,48 @@
       </div>
     </form>
 
+    <!-- Bank sync -->
+    <form method="post" action="/settings/sync" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 class="font-bold text-lg mb-1">Bank sync</h3>
+        <p class="text-xs text-base-content/60">Kash syncs every bank connection on this schedule, counted from midnight. SimpleFIN allows 24 requests a day; every 4 hours uses 6.</p>
+      </div>
+      <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+        <input type="checkbox" name="enabled" value="1" class="toggle toggle-sm toggle-success" {% if sync.enabled %}checked{% endif %} />
+        Sync automatically
+      </label>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">How often</span>
+          <select name="interval" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for n in sync_intervals %}
+            <option value="{{ n }}" {% if n == (sync.interval or 4) %}selected{% endif %}>{% if n == 24 %}Once a day (midnight){% elif n == 1 %}Every hour{% else %}Every {{ n }} hours{% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if not sync.interval %}<span class="block text-[11px] text-amber-600 mt-1">Now set by SYNC_SCHEDULE_HOURS ({{ sync.hours | join(", ") }}); saving replaces it.</span>{% endif %}
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Time zone</span>
+          <select name="timezone" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for tz in sync_timezones %}
+            <option value="{{ tz }}" {% if tz == sync.timezone %}selected{% endif %}>{{ tz.replace("_", " ") }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="text-xs text-base-content/60 space-y-1">
+        <p>Next sync: <span class="font-semibold text-base-content">{% if sync_next %}{{ sync_next | fulldate }} {{ sync_next | clock }}{% elif sync.enabled %}starting…{% else %}off{% endif %}</span></p>
+        {% for conn in connections %}
+        <p>{{ conn.institution_name }}: last synced <span class="font-semibold text-base-content">{% if conn.last_synced_at %}{{ conn.last_synced_at | fulldate }} {{ conn.last_synced_at | clock }}{% else %}never{% endif %}</span>{% if conn.status.value != "active" %} · <span class="text-rose-600 font-semibold">{{ conn.status.value | replace("_", " ") }}</span>{% endif %}</p>
+        {% else %}
+        <p>No bank connected yet. Connect one under <a href="/accounts" class="font-semibold text-emerald-600 hover:underline">Accounts</a>.</p>
+        {% endfor %}
+      </div>
+      <div class="flex justify-end">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+      </div>
+    </form>
+
     <!-- Password -->
     <form method="post" action="/settings/password" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
       <div>

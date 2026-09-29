@@ -419,6 +419,10 @@ class UserSettings(BaseDomainModel):
     currency_code: str = "USD"
     currency_symbol: str = "$"
     locale: str = "en_US"
+    # Automatic bank sync; None = not set in the app, use the environment defaults.
+    sync_enabled: bool | None = None
+    sync_interval_hours: int | None = None
+    sync_timezone: str | None = None
 
 
 # --- Dashboard Summary ---

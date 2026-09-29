@@ -120,6 +120,11 @@ Removed everything fake and fixed bugs found in a full code review.
 - `TASK-P8-07`: Unraid templates for Kash and its Postgres (`unraid/`), installed by copying them to the flash drive (the repo is private, so no template URL). Database settings can be separate `POSTGRES_*` fields; the URL is built with the password escaped, `DATABASE_URL` still wins. The image now defaults to production, the 4-hour sync and America/New_York, so the template only needs the database fields and secrets. Compose uses the `POSTGRES_*` fields too; its database stays in the named volume unless `KASH_DB_PATH` is set (so existing installs keep their data).
 - CI: first run failed to start (`astral-sh/setup-uv` has no `v10` tag); pinned to `v10.2.0`.
 
+## Phase 8: Sync settings in the app (2026-09-29)
+- `TASK-P8-09`: Settings → Bank sync (automatic on/off, interval, time zone, next sync, last sync per connection). First schema change through the new migrations (0003: three nullable `user_settings` columns; empty = use `SYNC_*` env). The scheduler always runs, re-reads the settings and is woken on save.
+- Fixed a P8-08 bug found here: older databases were stamped at *head*, which would have skipped every later migration (0003's columns would never be added). They are now stamped at the revision they match (0002 if `balance_snapshots` exists, else 0001) and then upgraded. Deployed instances were stamped when 0002 was head, so they upgrade correctly. The test now builds old databases from the real old migrations instead of today's models.
+- 199 tests passing.
+
 ---
 
 ## Decision Log
@@ -142,7 +147,7 @@ Removed everything fake and fixed bugs found in a full code review.
 ---
 
 ## Next Steps
-1. `TASK-P8-09` sync settings, `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
+1. `TASK-P8-10` name at signup, then `TASK-P8-06` password reset.
 2. Revisit dark mode on the owner's phone (reported not right).
 3. `TASK-P8-03` backup & restore; `TASK-P8-05` multi-user; `TASK-P7-04` dashboard widgets (later).
 3. Open from 5.5: `TASK-P55-13` split-transaction UI.
