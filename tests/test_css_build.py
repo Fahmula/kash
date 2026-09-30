@@ -24,6 +24,10 @@ JS_HOOKS = {
     "htmx-indicator",  # styled by HTMX itself
     "kash-slice",  # dashboard donut: JavaScript hooks for the hover highlight
     "kash-legend",
+    "kc-narrow",  # dashboard Customize panel
+    "kc-wider",
+    "kc-tabs",
+    "kash-sheet-footer",
     "rule-existing",
     "rule-new",
     "rule-section",

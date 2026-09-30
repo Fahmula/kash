@@ -88,7 +88,7 @@ def test_dashboard_donut_hover_data_and_links(client, run, provider) -> None:
     acc = _account(run, provider)
     _tx(run, provider, acc, "SHELL OIL", "-40.00")
     html = client.get("/").text
-    assert 'id="kash-donut"' in html and "kash-slice" in html
+    assert "data-donut" in html and "kash-slice" in html
     assert "/transactions?category_id=none&amp;start=" in html  # uncategorized row link
     assert 'data-pct="100"' in html
 

@@ -124,7 +124,8 @@ class UserSettingsModel(Base, TimestampMixin):
     ai_exclusions_seeded: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
-    dashboard_widgets: Mapped[list[str]] = mapped_column(
+    # Dashboard layout per device (services/dashboard_layout.py); a list = defaults
+    dashboard_widgets: Mapped[Any] = mapped_column(
         JsonType,
         default=lambda: [
             "net_worth",

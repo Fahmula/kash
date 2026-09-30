@@ -434,6 +434,8 @@ class UserSettings(BaseDomainModel):
     ai_monthly_limit: int | None = None
     ai_run_after_sync: bool = True
     ai_exclusions_seeded: bool = False
+    # Dashboard cards per device (services/dashboard_layout.py); {} = defaults.
+    dashboard_layout: dict[str, Any] = Field(default_factory=dict)
 
 
 # --- AI categorization (docs/AI_PLAN.md) ---

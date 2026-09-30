@@ -291,3 +291,103 @@ body {
 [data-theme="dark"] .text-slate-500 { color: #94a3b8; }
 [data-theme="dark"] .text-slate-800 { color: #e2e8f0; }
 [data-theme="dark"] .text-teal-600 { color: #2dd4bf; }
+
+/* ==========================================================================
+   Dashboard: Sankey cash flow card
+   ========================================================================== */
+.kash-sankey .kash-band { fill-opacity: 0.28; transition: fill-opacity 0.15s ease; }
+.kash-sankey a:hover .kash-band { fill-opacity: 0.55; }
+.kash-sankey-mid { fill: #94a3b8; }
+.kash-sankey-label {
+  font-size: 11px; cursor: pointer;
+  /* a halo in the card color keeps labels readable on top of the bands */
+  paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round;
+}
+[data-theme="dark"] .kash-sankey-label { stroke: #1e293b; }
+.kash-sankey-name { fill: #334155; font-weight: 600; }
+.kash-sankey-amount { fill: #64748b; }
+.kash-sankey a:hover .kash-sankey-name { fill: #047857; }
+[data-theme="dark"] .kash-sankey-name { fill: #e2e8f0; }
+[data-theme="dark"] .kash-sankey-amount { fill: #94a3b8; }
+[data-theme="dark"] .kash-sankey a:hover .kash-sankey-name { fill: #6ee7b7; }
+
+/* ==========================================================================
+   Customize dashboard: bottom sheet on phones, centered panel from 768px
+   ========================================================================== */
+.kash-sheet {
+  margin: auto auto 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 88vh;
+  border: none;
+  background: transparent;
+  color: var(--kash-text-main);
+  overflow: visible;
+}
+.kash-sheet::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(2px); }
+.kash-sheet[open] { animation: kash-sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.kash-sheet[open]::backdrop { animation: kash-fade-in 0.22s ease; }
+.kash-sheet.kash-sheet-closing { animation: kash-sheet-down 0.16s ease-in forwards; }
+.kash-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  background: var(--kash-card-bg);
+  border-radius: 1.25rem 1.25rem 0 0;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.18);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.kash-sheet-grabber {
+  width: 2.5rem; height: 0.3rem; margin: 0.6rem auto 0.2rem;
+  border-radius: 9999px; background: #cbd5e1;
+}
+.kash-sheet-body { overflow-y: auto; overscroll-behavior: contain; flex: 1; }
+@media (min-width: 768px) {
+  .kash-sheet { margin: auto; max-width: 34rem; }
+  .kash-sheet-panel { border-radius: 1.25rem; max-height: 82vh; box-shadow: 0 20px 60px rgba(15, 23, 42, 0.25); }
+  .kash-sheet-grabber { display: none; }
+  .kash-sheet[open] { animation: kash-pop-in 0.18s ease-out; }
+  .kash-sheet.kash-sheet-closing { animation: kash-pop-out 0.14s ease-in forwards; }
+}
+@keyframes kash-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes kash-sheet-down { to { transform: translateY(100%); } }
+@keyframes kash-pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes kash-pop-out { to { opacity: 0; transform: scale(0.96); } }
+@keyframes kash-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.kc-tab { color: #64748b; }
+.kc-tab-active { background: var(--kash-card-bg); color: var(--kash-text-main); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.kc-row { transition: box-shadow 0.15s ease, background-color 0.15s ease; }
+.kc-handle {
+  display: flex; align-items: center; justify-content: center;
+  width: 1.75rem; height: 2.25rem; margin-left: -0.25rem; flex-shrink: 0;
+  color: #94a3b8; cursor: grab; touch-action: none; border-radius: 0.5rem;
+}
+.kc-handle:hover, .kc-handle:focus-visible { color: #475569; background: rgba(148, 163, 184, 0.15); outline: none; }
+.kc-dragging { position: relative; z-index: 10; cursor: grabbing; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18); transform-origin: center; }
+.kc-dragging .kc-handle { cursor: grabbing; color: #059669; }
+.kc-add, .kc-remove {
+  width: 1.75rem; height: 1.75rem; flex-shrink: 0; border-radius: 9999px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.1rem; font-weight: 700; line-height: 1; transition: transform 0.1s ease, background-color 0.15s ease;
+}
+.kc-add { background: #d1fae5; color: #047857; }
+.kc-add:hover { background: #a7f3d0; }
+.kc-remove { background: #ffe4e6; color: #e11d48; }
+.kc-remove:hover { background: #fecdd3; }
+.kc-add:active, .kc-remove:active { transform: scale(0.9); }
+.kc-width button {
+  width: 1.4rem; height: 1.4rem; border-radius: 0.4rem; font-weight: 700; color: #64748b;
+}
+.kc-width button:hover { background: rgba(148, 163, 184, 0.18); color: #0f172a; }
+.kc-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1px; width: 3.6rem; }
+.kc-bar i { display: block; height: 0.55rem; border-radius: 1px; background: #e2e8f0; }
+.kc-bar i.on { background: #10b981; }
+[data-theme="dark"] .kash-sheet-grabber { background: #475569; }
+[data-theme="dark"] .kc-tab { color: #94a3b8; }
+[data-theme="dark"] .kc-add { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+[data-theme="dark"] .kc-remove { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+[data-theme="dark"] .kc-bar i { background: #334155; }
+[data-theme="dark"] .kc-bar i.on { background: #10b981; }
+[data-theme="dark"] .kc-width button:hover { color: #f8fafc; }

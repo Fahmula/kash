@@ -3,16 +3,27 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
-from kash.domain.models import AccountType
+from kash.domain.models import AccountType, Category, Transaction
+from kash.services import dashboard_layout, sankey
 from kash.services.bills.service import refresh_bills
-from kash.services.ledger import counts_as_cash_flow, income_category_ids, spending_by_category
+from kash.services.dashboard_layout import DEVICES
+from kash.services.ledger import (
+    CashFlowKind,
+    cash_flow_kind,
+    counts_as_cash_flow,
+    income_category_ids,
+    spending_by_category,
+)
 from kash.services.reports import balance_series, line_chart, record_snapshots
+from kash.services.sankey import Sankey
 from kash.web.deps import (
     OWNER_USER_ID,
+    DateRange,
     Provider,
     dashboard_range,
     get_templates,
@@ -75,6 +86,66 @@ def donut_slices(spending: list[dict[str, Any]], total: Decimal) -> list[dict[st
     return slices
 
 
+SANKEY_MAX_TARGETS = 7  # spending categories shown; the rest are "Other"
+SANKEY_UNITS_PER_SPAN = 80  # desktop grid twelfth ≈ 80px on a typical screen
+
+
+def sankey_for(
+    txs: list[Transaction],
+    spending: list[dict[str, Any]],
+    categories: dict[UUID, Category],
+    transfer_cats: set[UUID],
+    income_cats: set[UUID],
+    rng: DateRange,
+    width: float = sankey.WIDTH,
+) -> Sankey | None:
+    """Money in (by income category) → spending by category, plus saved/overspent."""
+    query = f"start={rng.start.isoformat()}&end={rng.end.isoformat()}"
+    earned: dict[UUID | None, Decimal] = {}
+    for tx in txs:
+        kind = cash_flow_kind(tx, transfer_cats, income_cats)
+        if kind in (CashFlowKind.EARNED, CashFlowKind.OTHER_INCOME):
+            key = tx.category_id if kind is CashFlowKind.EARNED else None
+            earned[key] = earned.get(key, Decimal("0")) + tx.amount
+    sources = [
+        sankey.Flow(
+            categories[cat_id].name if cat_id in categories else "Other income",
+            amount,
+            "#10b981" if cat_id else "#34d399",
+            f"/transactions?category_id={cat_id}&{query}"
+            if cat_id
+            else f"/transactions?type=other_income&{query}",
+        )
+        for cat_id, amount in sorted(earned.items(), key=lambda kv: -kv[1])
+        if amount > 0
+    ]
+    ranked = sorted(spending, key=lambda s: s["total"], reverse=True)
+    shown = ranked if len(ranked) <= SANKEY_MAX_TARGETS else ranked[: SANKEY_MAX_TARGETS - 1]
+    targets = [
+        sankey.Flow(
+            s["name"],
+            s["total"],
+            s["color"],
+            f"/transactions?category_id={s['category_id'] or UNCATEGORIZED}&{query}",
+        )
+        for s in shown
+    ]
+    if rest := ranked[len(shown) :]:
+        other = sum((r["total"] for r in rest), Decimal("0"))
+        targets.append(
+            sankey.Flow(
+                f"Other ({len(rest)})", other, "#cbd5e1", f"/transactions?type=expense&{query}"
+            )
+        )
+    money_in = sum((f.amount for f in sources), Decimal("0"))
+    money_out = sum((f.amount for f in targets), Decimal("0"))
+    if money_in > money_out:
+        targets.append(sankey.Flow("Saved", money_in - money_out, "#3b82f6", "/accounts"))
+    elif money_out > money_in:
+        sources.append(sankey.Flow("From savings", money_out - money_in, "#f43f5e", "/accounts"))
+    return sankey.build(sources, targets, width)
+
+
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(
@@ -83,6 +154,7 @@ async def dashboard(
     """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month)."""
     user_id = OWNER_USER_ID
     rng = dashboard_range(period)
+    saved = await provider.settings.get_settings(user_id)
     await record_snapshots(provider, user_id)  # daily balances for net worth history
 
     summary = await provider.dashboard.get_summary(
@@ -139,6 +211,9 @@ async def dashboard(
 
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut = donut_slices(spending, total_spending)
+    layouts = {d: dashboard_layout.layout(saved.dashboard_layout, d) for d in DEVICES}
+    flow_args = (period_txs, spending, categories, transfer_cats, income_cats, rng)
+    desktop_span = next((p.span for p in layouts["desktop"] if p.id == "sankey"), 12)
 
     # Months with any data, newest first (for the month dropdown), always incl. this month
     history = await provider.transactions.list_transactions(user_id, limit=HISTORY_LIMIT)
@@ -194,6 +269,11 @@ async def dashboard(
             "uncategorized_count": len(needs_category),
             "uncategorized_deposits": uncategorized_deposits,
             "dashboard_categories": donut,
+            # About one SVG unit per pixel on a phone and on a computer
+            "sankey_mobile": sankey_for(*flow_args),
+            "sankey_desktop": sankey_for(*flow_args, width=desktop_span * SANKEY_UNITS_PER_SPAN),
+            "layouts": layouts,
+            "layout_editor": dashboard_layout.editor_data(saved.dashboard_layout),
             "donut_circumference": float(DONUT_CIRCUMFERENCE),
             "uncategorized_value": UNCATEGORIZED,
             "spending_total": total_spending,
@@ -204,3 +284,23 @@ async def dashboard(
             "rule_choices": await rule_choices(provider, all_categories),
         },
     )
+
+
+@router.post("/dashboard/layout")
+async def save_layout(request: Request, provider: Provider) -> JSONResponse:
+    """Save one device's cards: ``{"device": "mobile", "cards": [{"id", "span"}]}``,
+    or ``{"device": ..., "reset": true}`` for the default."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    device = body.get("device") if isinstance(body, dict) else None
+    if device not in DEVICES:
+        return JSONResponse({"error": "Unknown device."}, status_code=400)
+    placed = None if body.get("reset") else dashboard_layout.clean(device, body.get("cards"))
+    if placed is None and not body.get("reset"):
+        return JSONResponse({"error": "Cards must be a list."}, status_code=400)
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    stored = dashboard_layout.to_stored(saved.dashboard_layout, device, placed)
+    await provider.settings.save_settings(saved.model_copy(update={"dashboard_layout": stored}))
+    return JSONResponse({"ok": True, "cards": len(dashboard_layout.layout(stored, device))})
