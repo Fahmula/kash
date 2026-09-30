@@ -230,7 +230,11 @@ async def dashboard(
     baseline = rng.month.start - timedelta(days=1)
     last_day = min(rng.month.end, today)
     trend = balance_series(
-        [a for a in accounts if a.is_active and a.account_type in BANKING_TYPES],
+        [
+            a
+            for a in accounts
+            if a.is_active and a.account_type in BANKING_TYPES and a.show_in_balance
+        ],
         [t for t in history if t.date > baseline],
         await provider.accounts.list_balance_snapshots(user_id),
         [baseline + timedelta(days=i) for i in range((last_day - baseline).days + 1)],

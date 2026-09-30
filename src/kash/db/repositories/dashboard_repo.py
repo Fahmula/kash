@@ -84,6 +84,10 @@ class SqlDashboardRepository:
                 if a.is_active and a.account_type in (AccountType.CREDIT_CARD, AccountType.LOAN)
             ]
 
+            # Net worth counts every banking account; the dashboard's balance and
+            # "cash available" leave out accounts the user hid from it.
+            all_banking = sum((a.current_balance for a in banking_accounts), Decimal("0.0000"))
+            banking_accounts = [a for a in banking_accounts if a.show_in_balance]
             total_banking_balance = sum(
                 (a.current_balance for a in banking_accounts), Decimal("0.0000")
             )
@@ -93,7 +97,7 @@ class SqlDashboardRepository:
             total_liabilities = sum(
                 (abs(a.current_balance) for a in liability_accounts), Decimal("0.0000")
             )
-            total_net_worth = (total_banking_balance + total_investments) - total_liabilities
+            total_net_worth = (all_banking + total_investments) - total_liabilities
 
             # Available funds: Liquid asset accounts (checking, savings, cash with positive balance)
             available_funds = sum(

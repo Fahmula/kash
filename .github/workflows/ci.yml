@@ -1,11 +1,12 @@
-# CI: lint and tests (SQLite and PostgreSQL) on every push and pull request; on
-# main, also build the Docker image and publish it to ghcr.io/fahmula/kash
-# (:latest and :sha-<commit>). "Run workflow" on main rebuilds it by hand.
+# CI: lint and tests (SQLite and PostgreSQL) on pushes to main and dev and on every
+# pull request; on main only, also build the Docker image and publish it to
+# ghcr.io/fahmula/kash (:latest and :sha-<commit>). "Run workflow" on main rebuilds it.
+# Branches: feature/* -> PR into dev (no image) -> PR dev into main (image).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 

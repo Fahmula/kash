@@ -110,14 +110,18 @@ async def update_account(
     provider: Provider,
     name: Annotated[str, Form()],
     account_type: Annotated[str, Form()],
+    balance_option: Annotated[str, Form()] = "",
+    show_in_balance: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Rename an account or change its type."""
+    """Rename an account, change its type, or hide it from the dashboard balance."""
     acc = await provider.accounts.get_account(account_id)
     parsed_type = _parse_account_type(account_type)
     if acc and parsed_type is not None:
         became_debt = acc.account_type not in LIABILITY_TYPES and parsed_type in LIABILITY_TYPES
         acc.name = name.strip() or acc.name
         acc.account_type = parsed_type
+        if balance_option:  # the checkbox was on the form (unticked sends nothing)
+            acc.show_in_balance = bool(show_in_balance)
         await provider.accounts.update_account(acc)
         if became_debt:  # its payments were counted as income until now
             marked = await mark_debt_payments(provider, OWNER_USER_ID, acc.id)

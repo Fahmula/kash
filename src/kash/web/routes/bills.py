@@ -15,6 +15,8 @@ from kash.domain.models import (
     BillStatus,
     CandidateStatus,
 )
+from kash.services import formatting
+from kash.services.bills import from_transaction
 from kash.services.bills.service import (
     PRICE_CHANGE,
     accept_candidate,
@@ -25,7 +27,7 @@ from kash.services.bills.service import (
     refresh_bills,
     scan_for_bills,
 )
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to, safe_local_path
 
 router = APIRouter()
 
@@ -257,3 +259,72 @@ async def delete_bill(bill_id: UUID, provider: Provider) -> RedirectResponse:
     """Delete a bill and its due dates (transactions are not touched)."""
     await provider.bills.delete_bill(bill_id)
     return redirect_to("/bills", notice="Bill deleted.")
+
+
+# ---------------------------------------------------------------------------
+# Make a bill from a transaction (transaction pop-up; services/bills/from_transaction.py)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/transactions/{transaction_id}/bill-draft", response_class=HTMLResponse)
+async def transaction_bill_draft(
+    request: Request, transaction_id: UUID, provider: Provider, next: str = "/transactions"
+) -> HTMLResponse:
+    """The pre-filled "Make this a bill" form (or a link to the merchant's existing bill)."""
+    bill_draft = await from_transaction.draft(provider, OWNER_USER_ID, transaction_id)
+    categories = await provider.categories.list_categories(OWNER_USER_ID)
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="components/tx_bill_form.html",
+        context={
+            "draft": bill_draft,
+            "next_dues": {k: v.isoformat() for k, v in bill_draft.next_dues.items()},
+            "categories": [c for c in categories if not c.is_hidden and not c.is_transfer],
+            "frequency_labels": FREQUENCY_LABELS,
+            "next": safe_local_path(next, "/transactions"),
+        },
+    )
+
+
+@router.post("/transactions/{transaction_id}/make-bill")
+async def make_bill_from_transaction(
+    transaction_id: UUID,
+    provider: Provider,
+    name: Annotated[str, Form()],
+    expected_amount: Annotated[str, Form()],
+    frequency: Annotated[str, Form()] = "monthly",
+    next_due_date: Annotated[str, Form()] = "",
+    merchant: Annotated[str, Form()] = "",
+    category_id: Annotated[str, Form()] = "",
+    is_variable: Annotated[str, Form()] = "",
+    next: Annotated[str, Form()] = "/transactions",
+) -> RedirectResponse:
+    """Create the bill; this transaction is recorded as its first payment."""
+    target = safe_local_path(next, "/transactions")
+    try:
+        parsed_frequency = BillFrequency(frequency)
+    except ValueError:
+        return redirect_to(target, error="Unknown bill frequency.")
+    amount, due = _money(expected_amount), _date(next_due_date)
+    if amount is None or due is None:
+        return redirect_to(target, error="Enter the amount and the next due date.")
+    result = await from_transaction.create(
+        provider,
+        OWNER_USER_ID,
+        transaction_id,
+        name=name,
+        amount=amount,
+        frequency=parsed_frequency,
+        due=due,
+        merchant=merchant,
+        category_id=_uuid(category_id),
+        variable=bool(is_variable),
+    )
+    if isinstance(result, str):
+        return redirect_to(target, error=result)
+    await refresh_bills(provider, OWNER_USER_ID)
+    due_text = formatting.fulldate(result.next_due_date)
+    return redirect_to(
+        target,
+        notice=f"Bill “{result.name}” added with this payment as its first. Next due {due_text}.",
+    )
