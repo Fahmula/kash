@@ -64,6 +64,11 @@ the scheduled sync keeps trying, but if it happens often, fix DNS for the contai
    edit the container → **Advanced View** → *Extra Parameters*: `--dns=1.1.1.1 --dns=9.9.9.9`
    (or your router's IP), then **Apply**.
 
+### Bank sync says "timed out waiting for SimpleFIN to answer"
+Kash reached SimpleFIN, but it didn't answer within 2 minutes (it can be slow, most of
+all on the hour). Kash tries once more after 30 seconds and the next scheduled sync
+catches up; nothing is lost. Not a DNS problem.
+
 `beta-bridge.simplefin.org` in the connection name is normal: it's the address in the Access
 URL that SimpleFIN issued for your setup token (`bridge.simplefin.org` is their website).
 

@@ -28,6 +28,14 @@ logger = logging.getLogger(__name__)
 # reach SimpleFIN, so they don't use its daily request quota.
 CONNECT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 15.0)
 
+# SimpleFIN can take a while to answer, most of all at busy times (e.g. on the
+# hour, when many apps sync). Connecting still fails fast.
+CONNECT_TIMEOUT_SECONDS = 15.0
+READ_TIMEOUT_SECONDS = 120.0
+# One more try after a timeout. The first request may have reached SimpleFIN and
+# counted against its daily quota, so this is done once, and only after a pause.
+TIMEOUT_RETRY_DELAY = 30.0
+
 # Rolling request tracker for rate limiting: key -> list of UTC timestamps
 _REQUEST_HISTORY: dict[str, list[datetime]] = defaultdict(list)
 
@@ -85,6 +93,15 @@ async def _get_with_connect_retries(
             )
             await asyncio.sleep(delay)
     raise AssertionError("unreachable")
+
+
+def _describe(exc: httpx.RequestError) -> str:
+    """A readable reason; some httpx errors (timeouts) have an empty message."""
+    if isinstance(exc, httpx.ConnectTimeout):
+        return f"timed out connecting (after {CONNECT_TIMEOUT_SECONDS:.0f}s)"
+    if isinstance(exc, httpx.TimeoutException):
+        return f"timed out waiting for SimpleFIN to answer (after {READ_TIMEOUT_SECONDS:.0f}s)"
+    return str(exc) or type(exc).__name__
 
 
 class SimpleFINProvider:
@@ -213,8 +230,11 @@ class SimpleFINProvider:
         access_url: str,
         since: datetime | None = None,
         until: datetime | None = None,
+        balances_only: bool = False,
     ) -> dict[str, Any]:
-        """Make authenticated GET request to SimpleFIN Bridge accounts endpoint."""
+        """Make authenticated GET request to SimpleFIN Bridge accounts endpoint.
+
+        ``balances_only`` asks for accounts and balances without transactions."""
         settings = get_settings()
 
         # Rate limiting check
@@ -229,16 +249,18 @@ class SimpleFINProvider:
         else:
             endpoint = base
 
-        params: dict[str, Any] = {"version": "2", "pending": "1"}
-
-        # Handle 90-day transaction query window
-        now = datetime.now(UTC)
-        default_since = now - timedelta(days=90)
-        query_since = since if since is not None else default_since
-        params["start-date"] = str(int(query_since.timestamp()))
-
-        if until is not None:
-            params["end-date"] = str(int(until.timestamp()))
+        params: dict[str, Any] = {"version": "2"}
+        if balances_only:
+            params["balances-only"] = "1"
+        else:
+            params["pending"] = "1"
+            # Handle 90-day transaction query window
+            now = datetime.now(UTC)
+            default_since = now - timedelta(days=90)
+            query_since = since if since is not None else default_since
+            params["start-date"] = str(int(query_since.timestamp()))
+            if until is not None:
+                params["end-date"] = str(int(until.timestamp()))
 
         # Extract basic auth credentials if embedded in access URL
         auth = None
@@ -252,11 +274,25 @@ class SimpleFINProvider:
             if not clean_endpoint.endswith("/accounts"):
                 clean_endpoint = f"{clean_endpoint}/accounts"
 
-        client = self._client or httpx.AsyncClient(timeout=30.0)
+        client = self._client or httpx.AsyncClient(
+            timeout=httpx.Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
+        )
         close_client = self._client is None
         try:
             # SimpleFIN access URL contains HTTP Basic Auth credentials
-            resp = await _get_with_connect_retries(client, clean_endpoint, params, auth)
+            try:
+                resp = await _get_with_connect_retries(client, clean_endpoint, params, auth)
+            except httpx.TimeoutException as exc:
+                if isinstance(exc, httpx.ConnectTimeout):
+                    raise  # already retried; never reached SimpleFIN
+                logger.warning(
+                    "SimpleFIN %s; trying once more in %.0fs",
+                    _describe(exc),
+                    TIMEOUT_RETRY_DELAY,
+                )
+                await asyncio.sleep(TIMEOUT_RETRY_DELAY)
+                _check_and_record_rate_limit(rate_key, settings.simplefin_max_requests_per_day)
+                resp = await _get_with_connect_retries(client, clean_endpoint, params, auth)
 
             if resp.status_code in (401, 403):
                 raise BankAuthenticationError(
@@ -298,7 +334,7 @@ class SimpleFINProvider:
             return data
         except httpx.RequestError as e:
             raise BankNetworkError(
-                f"Network communication failure with SimpleFIN bridge: {e}",
+                f"Network communication failure with SimpleFIN bridge: {_describe(e)}",
                 provider_name=self.provider_name,
             ) from e
         finally:
@@ -306,8 +342,8 @@ class SimpleFINProvider:
                 await client.aclose()
 
     async def fetch_accounts(self, credentials: str) -> list[ExternalAccount]:
-        """Fetch normalized accounts from SimpleFIN Bridge."""
-        data = await self._request_simplefin_accounts(credentials)
+        """Fetch normalized accounts from SimpleFIN Bridge (balances only, no transactions)."""
+        data = await self._request_simplefin_accounts(credentials, balances_only=True)
         accounts_data = data.get("accounts", [])
 
         accounts: list[ExternalAccount] = []

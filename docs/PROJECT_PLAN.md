@@ -81,6 +81,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [ ] `TASK-P7-04`: **Customizable dashboard widgets** — reorder/toggle widgets, persisted per user.
 - [x] `TASK-P7-05`: **Router refactor** — done in P5.5. Remaining: `rules.html` (~70KB) could be split into partials.
 - [x] `TASK-P7-06`: **Settings persistence** — Settings → Display: currency (11), number/date format (12 locales) and theme (Light / Dark / Follow system), stored in `user_settings` and applied to every page (Jinja `money`/`day`/`fulldate`/`clock` filters, `window.kashMoney` in the browser, Python-built reasons). Dark mode fixed (ADR-015); the sidebar switch saves to the server. Code: `services/formatting.py`, `web/routes/settings.py`.
+- [ ] `TASK-P7-07`: **Add a transaction as a bill** — "Make this a bill" in the transaction pop-up (Transactions, Dashboard, AI suggestions) opens the new-bill form filled in from the transaction: name from the merchant, amount, category, next due date one period after the transaction's date, and "match payments from" text from the merchant key, so this and later charges are matched as payments. The transaction itself is recorded as the first payment. Monthly by default; the form lets you change frequency, amount (fixed or variable) and due date before saving. If the merchant already has a bill, link to it instead of creating a duplicate; a dismissed bill-detection suggestion for the merchant is cleared.
 
 ### Phase 8: Security, Testing & Deployment
 - [x] `TASK-P8-01`: **Authentication & sessions** (one account per instance, ADR-016) — first-run account creation (optional `SETUP_TOKEN`), login/logout, Argon2id passwords, signed HttpOnly SameSite=Lax cookies with expiry, same-origin check on every form post (CSRF), failed-login limit, password change (logs out other devices). Production refuses an example/short `SECRET_KEY`; compose secrets moved to `.env`.
@@ -96,7 +97,7 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - Order: P8-08 → P8-02 → P8-07 → P8-09 → P8-10, then P8-06.
 
 ### Phase 9: Optional AI & Backlog
-- [~] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it. Plan: `docs/AI_PLAN.md`. Phase A done: Settings → AI categorization (OpenAI, Gemini, Ollama, OpenAI-compatible), encrypted key, Test connection.
-- [ ] `TASK-P9-02`: AI-assisted category and rule suggestions.
+- [x] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it. Plan: `docs/AI_PLAN.md`. Settings → AI categorization (OpenAI, Gemini, OpenRouter, Ollama, OpenAI-compatible), encrypted key, Test connection. Merged 2026-09-29 (PR #7).
+- [~] `TASK-P9-02`: AI-assisted category and rule suggestions. AI plan phases B–C merged (review page, auto-apply threshold, after-sync runs, AI badge + Undo); D (exclusions editor) and E (rule suggestions) open.
 - [ ] `TASK-P9-03`: Price-increase and unusual-spending alerts.
 - Backlog: multi-currency with FX rates; receipt attachments; OFX/QIF import; CSV import with column mapping; passkeys; PWA/offline.

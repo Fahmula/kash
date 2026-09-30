@@ -446,7 +446,7 @@ async def test_simplefin_retries_when_it_cannot_connect(monkeypatch):
     reset_rate_limit_tracker()
 
 
-async def test_simplefin_gives_up_after_retries_and_never_retries_timeouts(monkeypatch):
+async def test_simplefin_gives_up_after_connect_retries(monkeypatch):
     from kash.services.bank import simplefin
 
     monkeypatch.setattr(simplefin, "CONNECT_RETRY_DELAYS", (0.0, 0.0, 0.0))
@@ -461,15 +461,64 @@ async def test_simplefin_gives_up_after_retries_and_never_retries_timeouts(monke
         with pytest.raises(BankNetworkError, match="name resolution"):
             await SimpleFINProvider(client=client).fetch_accounts("https://u:p@a.example/simplefin")
     assert len(calls) == 4  # first try + 3 retries
+    reset_rate_limit_tracker()
 
-    calls.clear()
+
+async def test_simplefin_timeout_is_retried_once_then_explained(monkeypatch):
+    """A slow answer is tried once more (it may have counted against the quota, so
+    only once), and the error says it timed out instead of ending in a blank."""
+    from kash.services.bank import simplefin
+
+    monkeypatch.setattr(simplefin, "TIMEOUT_RETRY_DELAY", 0.0)
+    reset_rate_limit_tracker()
+    calls = []
 
     def slow(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        raise httpx.ReadTimeout("timed out")  # the request may have reached SimpleFIN
+        raise httpx.ReadTimeout("")  # httpx's real timeouts often have no message
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as client:
-        with pytest.raises(BankNetworkError):
+        with pytest.raises(BankNetworkError, match="timed out waiting for SimpleFIN to answer"):
             await SimpleFINProvider(client=client).fetch_accounts("https://u:p@b.example/simplefin")
-    assert len(calls) == 1  # not retried: it could count against the daily quota twice
+    assert len(calls) == 2
+    assert len(simplefin._REQUEST_HISTORY["u:p@b.example"]) == 2  # both count toward the quota
+
+    calls.clear()
+
+    def slow_once(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("")
+        return httpx.Response(200, json={"accounts": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(slow_once)) as client:
+        assert (
+            await SimpleFINProvider(client=client).fetch_accounts("https://u:p@c.example/x") == []
+        )
+    assert len(calls) == 2
     reset_rate_limit_tracker()
+
+
+async def test_simplefin_accounts_call_asks_for_balances_only():
+    reset_rate_limit_tracker()
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"accounts": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = SimpleFINProvider(client=client)
+        await provider.fetch_accounts("https://u:p@d.example/simplefin")
+        await provider.fetch_transactions("https://u:p@d.example/simplefin")
+    accounts, transactions = (dict(r.url.params) for r in seen)
+    assert accounts == {"version": "2", "balances-only": "1"}
+    assert "balances-only" not in transactions
+    assert transactions["pending"] == "1" and "start-date" in transactions
+    reset_rate_limit_tracker()
+
+
+def test_simplefin_timeouts_allow_slow_answers():
+    from kash.services.bank import simplefin
+
+    assert simplefin.READ_TIMEOUT_SECONDS >= 120 and simplefin.CONNECT_TIMEOUT_SECONDS <= 15
