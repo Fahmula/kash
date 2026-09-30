@@ -202,6 +202,10 @@ class AccountModel(Base, TimestampMixin):
     mask: Mapped[str | None] = mapped_column(String(10), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     include_in_net_worth: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Counted in the dashboard's banking balance (0010); net worth always counts it
+    show_in_balance: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_reconciled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
