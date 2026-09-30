@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from kash.config import check_production_secrets, get_settings
 from kash.db.session import close_db, init_db, seed_initial_defaults
-from kash.services import formatting
+from kash.services import formatting, merchant_icons
 from kash.web.static_files import static_url
 
 settings = get_settings()
@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from kash.web.deps import get_data_provider
 
     await ensure_default_exclusions(get_data_provider(), OWNER_USER_ID)
+    await merchant_icons.load_custom(get_data_provider(), OWNER_USER_ID)
     sync_task = _start_sync_schedule()
     yield
     sync_task.cancel()
@@ -69,6 +70,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["display"] = formatting.current  # {{ display().theme }}
 templates.env.globals["static_url"] = static_url  # {{ static_url("css/app.css") }}
+# Merchant logos (components/merchant_icon.html): {{ merchant_box(tx=tx, ...) }}
+templates.env.globals["merchant_icon"] = merchant_icons.lookup
+templates.env.globals["transaction_icon"] = merchant_icons.for_transaction
+templates.env.globals["bill_icon"] = merchant_icons.for_bill
+templates.env.globals["transaction_icon_info"] = merchant_icons.transaction_info
 templates.env.filters["money"] = (
     formatting.money
 )  # {{ amount | money }}, money(0), money(sign=True)
