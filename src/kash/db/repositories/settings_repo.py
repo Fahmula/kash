@@ -28,6 +28,8 @@ def _to_domain(m: UserSettingsModel) -> UserSettings:
         ai_monthly_limit=m.ai_monthly_limit,
         ai_run_after_sync=m.ai_run_after_sync,
         ai_exclusions_seeded=m.ai_exclusions_seeded,
+        # Older rows hold a list of widget names from before customizing existed.
+        dashboard_layout=m.dashboard_widgets if isinstance(m.dashboard_widgets, dict) else {},
     )
 
 
@@ -71,5 +73,7 @@ class SqlSettingsRepository:
             model.ai_monthly_limit = settings.ai_monthly_limit
             model.ai_run_after_sync = settings.ai_run_after_sync
             model.ai_exclusions_seeded = settings.ai_exclusions_seeded
+            if settings.dashboard_layout or isinstance(model.dashboard_widgets, dict):
+                model.dashboard_widgets = settings.dashboard_layout
             await session.commit()
             return _to_domain(model)
