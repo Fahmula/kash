@@ -122,7 +122,7 @@
     <form method="post" action="/settings/ai" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-6 space-y-4">
       <div>
         <h3 class="font-bold text-lg mb-1">AI categorization <span class="text-xs font-semibold text-base-content/50">(optional)</span></h3>
-        <p class="text-xs text-base-content/60">Suggests categories only for transactions your rules can't categorize. Kash works the same with this off.{% if ai.ai_enabled %} <a href="/ai/review" class="font-semibold text-emerald-600 hover:underline">Review AI suggestions ›</a>{% endif %}</p>
+        <p class="text-xs text-base-content/60">Categorizes transactions your rules can't, after each sync. Confident answers are applied (you can undo them); the rest stay uncategorized. Kash works the same with this off.{% if ai.ai_enabled %} <a href="/ai/review" class="font-semibold text-emerald-600 hover:underline">AI activity ›</a>{% endif %}</p>
       </div>
       <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
         <input type="checkbox" name="enabled" value="1" class="toggle toggle-sm toggle-success" {% if ai.ai_enabled %}checked{% endif %} />
@@ -152,27 +152,59 @@
           <input type="password" name="api_key" autocomplete="off" placeholder="{% if ai_key_hint %}Saved {{ ai_key_hint }} (leave empty to keep){% else %}Paste your API key{% endif %}" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
           {% if ai_key_unreadable %}<span class="block text-[11px] text-rose-600 mt-1">The saved key can't be read anymore (the encryption key changed). Enter it again.</span>{% endif %}
         </label>
-        <label class="block">
-          <span class="block text-xs font-semibold text-base-content/70 mb-1">Apply categories automatically</span>
-          <select name="auto_apply" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
-            {% set known = ai_auto_apply_choices | map(attribute=0) | list %}
-            {% if ai_auto_apply not in known %}<option value="{{ ai_auto_apply }}" selected>When at least {{ ai_auto_apply }}% sure</option>{% endif %}
-            {% for value, label in ai_auto_apply_choices %}
-            <option value="{{ value }}" {% if value == ai_auto_apply %}selected{% endif %}>{{ label }}</option>
+        <label class="block md:col-span-2">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Categorize automatically when the AI is at least</span>
+          <select name="threshold" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for value, label in ai_threshold_choices %}
+            <option value="{{ value }}" {% if value == ai_threshold %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          <span class="block text-[11px] text-base-content/50 mt-1">Less sure answers wait for you in AI suggestions; below 50% nothing is suggested. Auto-applied ones get an AI badge and can be undone.</span>
-        </label>
-        <label class="block">
-          <span class="block text-xs font-semibold text-base-content/70 mb-1">Monthly limit (transactions sent)</span>
-          <input type="number" name="monthly_limit" min="1" max="100000" value="{{ ai_monthly_limit }}" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          <span class="block text-[11px] text-base-content/50 mt-1">Answers below this leave the transaction uncategorized, like before. AI-categorized transactions get an AI badge and can be undone.</span>
         </label>
       </div>
       <label class="flex items-start gap-2 text-sm cursor-pointer">
         <input type="checkbox" name="after_sync" value="1" class="checkbox checkbox-sm checkbox-success mt-0.5" {% if ai.ai_run_after_sync %}checked{% endif %} />
         <span><span class="font-semibold">Categorize new transactions after each bank sync</span>
-          <span class="block text-[11px] text-base-content/50">Only transactions from the last 30 days that your rules missed. Older ones: use the button in AI suggestions.</span></span>
+          <span class="block text-[11px] text-base-content/50">Off: only when you press "Categorize now" on the AI page.</span></span>
       </label>
+
+      <details class="rounded-xl border border-base-300 px-4 py-2" {% if ai_opts.system_prompt or ai_opts.max_tokens or ai_opts.temperature or ai_opts.batch_size != 25 or not ai_opts.send_examples %}open{% endif %}>
+        <summary class="cursor-pointer text-sm font-semibold select-none py-1">Advanced</summary>
+        <div class="space-y-4 pt-2 pb-2">
+          <label class="block">
+            <span class="flex items-center justify-between text-xs font-semibold text-base-content/70 mb-1">
+              <span>Instructions for the AI (system prompt)</span>
+              <button type="button" class="text-[11px] font-semibold text-emerald-600 hover:underline" onclick="document.getElementById('ai_prompt').value = document.getElementById('ai_prompt').dataset.default">Use the built-in prompt</button>
+            </span>
+            <textarea id="ai_prompt" name="system_prompt" rows="9" maxlength="8000" data-default="{{ ai_default_prompt }}" class="textarea textarea-bordered w-full rounded-xl bg-base-100 text-xs leading-snug font-mono">{{ ai_prompt }}</textarea>
+            <span class="block text-[11px] text-base-content/50 mt-1">Kash always adds the answer format after these instructions, so answers can be read: <span class="font-mono">{{ ai_output_format.splitlines()[1] }}</span></span>
+          </label>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label class="block">
+              <span class="block text-xs font-semibold text-base-content/70 mb-1">Temperature</span>
+              <input type="number" name="temperature" min="0" max="1" step="0.1" value="{{ ai_opts.temperature }}" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+              <span class="block text-[11px] text-base-content/50 mt-1">0 = most consistent (recommended).</span>
+            </label>
+            <label class="block">
+              <span class="block text-xs font-semibold text-base-content/70 mb-1">Maximum output tokens</span>
+              <input type="number" name="max_tokens" min="{{ ai_tokens_range[0] }}" max="{{ ai_tokens_range[1] }}" step="1" value="{{ ai_opts.max_tokens or '' }}" placeholder="Automatic" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+              <span class="block text-[11px] text-base-content/50 mt-1">Empty = sized to each request.</span>
+            </label>
+            <label class="block">
+              <span class="block text-xs font-semibold text-base-content/70 mb-1">Merchants per request</span>
+              <select name="batch_size" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+                {% for size in ai_batch_sizes %}<option value="{{ size }}" {% if size == ai_opts.batch_size %}selected{% endif %}>{{ size }}{% if size == 25 %} (default){% endif %}</option>{% endfor %}
+              </select>
+              <span class="block text-[11px] text-base-content/50 mt-1">Lower it for small local models.</span>
+            </label>
+          </div>
+          <label class="flex items-start gap-2 text-sm cursor-pointer">
+            <input type="checkbox" name="send_examples" value="1" class="checkbox checkbox-sm checkbox-success mt-0.5" {% if ai_opts.send_examples %}checked{% endif %} />
+            <span><span class="font-semibold">Include examples from my history</span>
+              <span class="block text-[11px] text-base-content/50">Up to 30 "merchant → category" pairs from your categorized transactions. Improves answers; turn off to send less.</span></span>
+          </label>
+        </div>
+      </details>
       <details class="text-xs text-base-content/60">
         <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">What Kash sends to the provider</summary>
         <ul class="mt-2 ml-4 list-disc space-y-0.5">

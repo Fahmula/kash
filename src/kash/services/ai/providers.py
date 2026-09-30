@@ -187,7 +187,9 @@ class AIClient:
         except (ValueError, AttributeError, TypeError, KeyError):
             raise AIProviderError("The provider's model list wasn't understood.") from None
 
-    async def chat_json(self, system: str, user: str, max_tokens: int = 1000) -> ChatResult:
+    async def chat_json(
+        self, system: str, user: str, max_tokens: int = 1000, temperature: float = 0.0
+    ) -> ChatResult:
         """One chat completion that must answer with a JSON object."""
         if not self.conn.model:
             raise AIProviderError("Choose a model.")
@@ -195,7 +197,7 @@ class AIClient:
             "model": self.conn.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_object"},
-            "temperature": 0,
+            "temperature": temperature,
             "max_tokens": max_tokens,
         }
         resp = await self._request(

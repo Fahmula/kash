@@ -1,4 +1,4 @@
-"""AI phase C: auto-apply threshold, Undo, corrections, after-sync runs (docs/AI_PLAN.md)."""
+"""AI runs automatically: threshold, Undo, corrections, after-sync runs (docs/AI_PLAN.md)."""
 
 from datetime import date, timedelta
 
@@ -26,7 +26,7 @@ def _by_description(answers: dict[str, tuple[str, float]]):
     return answer
 
 
-def _auto_apply(run, provider, threshold: float | None, after_sync: bool = True) -> None:
+def _auto_apply(run, provider, threshold: float | None = 0.9, after_sync: bool = True) -> None:
     _enable_ai(run, provider)
     saved = run(provider.settings.get_settings, OWNER_USER_ID)
     run(
@@ -62,23 +62,14 @@ def test_confident_answers_are_applied_and_the_rest_wait(client, run, provider) 
     summary = run(
         categorize.run, provider, OWNER_USER_ID, FakeClient(_by_description(FOOD_SURE_PHONE_UNSURE))
     )
-    assert (summary.applied, summary.suggestions) == (1, 1)
+    assert (summary.applied, summary.left) == (1, 1)
     assert _category(run, provider, food.id) == cats["Dining & Takeout"].id
     assert _category(run, provider, phone.id) is None
     assert _status(run, provider, food.id) == SuggestionStatus.AUTO_APPLIED
     assert _status(run, provider, phone.id) == SuggestionStatus.PENDING
 
 
-def test_never_auto_apply_leaves_everything_for_review(client, run, provider) -> None:
-    acc = _account(run, provider)
-    food = _tx(run, provider, acc, "BURGER KING", "-10")
-    _auto_apply(run, provider, None)
-    answer = _by_description({"BURGER KING": ("Dining & Takeout", 1.0)})
-    summary = run(categorize.run, provider, OWNER_USER_ID, FakeClient(answer))
-    assert summary.applied == 0 and _category(run, provider, food.id) is None
-
-
-def test_undo_puts_it_back_for_review_but_keeps_later_user_changes(client, run, provider) -> None:
+def test_undo_makes_it_uncategorized_but_keeps_later_user_changes(client, run, provider) -> None:
     cats = _categories(run, provider)
     acc = _account(run, provider)
     a = _tx(run, provider, acc, "BURGER KING", "-10")
@@ -95,8 +86,9 @@ def test_undo_puts_it_back_for_review_but_keeps_later_user_changes(client, run, 
     ids = [s.id for s in run(provider.ai.suggestions_for_transactions, [a.id, b.id])]
     assert run(categorize.undo, provider, OWNER_USER_ID, ids) == 1
     assert _category(run, provider, a.id) is None
-    assert _status(run, provider, a.id) == SuggestionStatus.PENDING
+    assert _status(run, provider, a.id) == SuggestionStatus.REJECTED  # not sent again
     assert _category(run, provider, b.id) == cats["Shopping"].id
+    assert run(categorize.find_candidates, provider, OWNER_USER_ID).groups == []
 
 
 def test_manual_category_changes_are_recorded(client, run, provider) -> None:
@@ -122,17 +114,21 @@ def test_manual_category_changes_are_recorded(client, run, provider) -> None:
     assert _status(run, provider, food.id) == SuggestionStatus.CHANGED
 
 
-def test_after_sync_sends_only_recent_transactions(client, run, provider, monkeypatch) -> None:
+def test_after_sync_sends_everything_eligible(client, run, provider, monkeypatch) -> None:
     acc = _account(run, provider)
     _tx(run, provider, acc, "BURGER KING", "-10")
     _tx(run, provider, acc, "OLD DINER", "-12", when=date.today() - timedelta(days=45))
     _auto_apply(run, provider, 0.9)
-    fake = FakeClient(_by_description({"BURGER KING": ("Dining & Takeout", 0.97)}))
+    fake = FakeClient(
+        _by_description(
+            {"BURGER KING": ("Dining & Takeout", 0.97), "OLD DINER": ("Dining & Takeout", 0.92)}
+        )
+    )
     monkeypatch.setattr(categorize, "AIClient", lambda conn: fake)
 
     summary = run(categorize.run_after_sync, provider, OWNER_USER_ID)
-    assert summary is not None and summary.applied == 1
-    assert [i["description"] for i in fake.items] == ["BURGER KING"]
+    assert summary is not None and summary.applied == 2  # no 30-day window any more
+    assert sorted(i["description"] for i in fake.items) == ["BURGER KING", "OLD DINER"]
     assert run(provider.ai.list_runs, OWNER_USER_ID)[0].trigger == "sync"
 
 
@@ -171,19 +167,15 @@ def test_scheduled_sync_runs_ai_afterwards(client, run, provider, monkeypatch) -
     assert calls == [OWNER_USER_ID]
 
 
-def test_settings_confidence_and_after_sync(client, run, provider) -> None:
-    _save(client, auto_apply="90")  # the after-sync box left unticked
+def test_settings_after_sync_toggle(client, run, provider) -> None:
+    _save(client, threshold="90")  # the after-sync box left unticked
     saved = run(provider.settings.get_settings, OWNER_USER_ID)
-    assert (saved.ai_auto_apply_threshold, saved.ai_run_after_sync) == (0.9, False)
+    assert saved.ai_run_after_sync is False
     html = client.get("/settings").text
-    assert '<option value="90" selected>When at least 90% sure</option>' in html
     [box] = [line for line in html.splitlines() if 'name="after_sync"' in line]
     assert "checked" not in box
-
-    _save(client, auto_apply="95", after_sync="1")
-    saved = run(provider.settings.get_settings, OWNER_USER_ID)
-    assert (saved.ai_auto_apply_threshold, saved.ai_run_after_sync) == (0.95, True)
-    assert "error=" in _save(client, auto_apply="42").headers["location"]
+    _save(client, threshold="95", after_sync="1")
+    assert run(provider.settings.get_settings, OWNER_USER_ID).ai_run_after_sync is True
 
 
 def test_badge_review_section_and_undo_route(client, run, provider) -> None:
@@ -198,12 +190,13 @@ def test_badge_review_section_and_undo_route(client, run, provider) -> None:
     )
     assert ">AI</span>" in client.get("/transactions").text
     page = client.get("/ai/review").text
-    assert "Categorized automatically" in page and "97%" in page
-    assert "at least 90% sure are applied automatically" in page
+    assert "Recent AI categorization" in page and "97% sure" in page
+    assert "at least 90% sure" in page
 
     [s] = run(provider.ai.suggestions_for_transactions, [food.id])
     resp = client.post("/ai/undo", data={"ids": str(s.id)}, follow_redirects=False)
     assert "Undone+for+1+transaction" in resp.headers["location"]
     assert _category(run, provider, food.id) is None
-    assert [p.transaction_id for p in _pending(run, provider)] == [food.id]
+    assert _pending(run, provider) == []  # no inbox: it's simply uncategorized
     assert ">AI</span>" not in client.get("/transactions").text
+    assert "Undone" in client.get("/ai/review").text

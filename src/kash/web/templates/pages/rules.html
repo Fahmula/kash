@@ -231,6 +231,8 @@
             <!-- Rule Name & Status -->
             <div class="flex items-center gap-2">
               <h4 class="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition-colors truncate">{{ rule.name }}</h4>
+              {% set ai_added = (rule.config or {}).get("ai_conditions") or [] %}
+              {% if ai_added or (rule.config or {}).get("origin") == "ai_suggested" %}<a href="/ai/review" onclick="event.stopPropagation()" class="flex-shrink-0 px-1.5 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="{% if ai_added %}{{ ai_added | length }} condition{{ 's' if ai_added | length != 1 }} added by AI after you approved {{ 'them' if ai_added | length != 1 else 'it' }}. Remove them on the AI activity page.{% else %}Rule created from an AI proposal.{% endif %}">AI</a>{% endif %}
               {% if not rule.is_active %}
                 <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
                   Paused
