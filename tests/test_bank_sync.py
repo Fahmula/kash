@@ -522,3 +522,41 @@ def test_simplefin_timeouts_allow_slow_answers():
     from kash.services.bank import simplefin
 
     assert simplefin.READ_TIMEOUT_SECONDS >= 120 and simplefin.CONNECT_TIMEOUT_SECONDS <= 15
+
+
+async def test_sync_marks_card_payments_as_transfers(db_provider):
+    """Money into a credit card whose other leg isn't found is a payment, not income."""
+    from kash.domain.models import ExternalTransaction
+
+    provider, user_id = db_provider
+
+    class WithCardPayment(MockBankProvider):
+        async def fetch_transactions(self, credentials, since=None, until=None):
+            txs = await super().fetch_transactions(credentials, since=since, until=until)
+            return [
+                *txs,
+                ExternalTransaction(
+                    external_id="card_payment_1",
+                    account_external_id="mock_acc_cc_01",
+                    posted_at=datetime.now(UTC) - timedelta(days=1),
+                    amount=Decimal("250.00"),
+                    description="PAYMENT THANK YOU",
+                    is_pending=False,
+                ),
+            ]
+
+    conn = await provider.bank_connections.create_connection(
+        BankConnection(
+            user_id=user_id,
+            provider_name="mock",
+            institution_name="Mock Chase Bank",
+            encrypted_credentials=encrypt_credentials("mock_cred:chase"),
+            status=BankConnectionStatus.ACTIVE,
+        )
+    )
+    service = BankSyncService(data_provider=provider, providers={"mock": WithCardPayment()})
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    txs = {t.external_id: t for t in await provider.transactions.list_transactions(user_id)}
+    assert txs["card_payment_1"].is_transfer is True
+    assert txs["mock_tx_007"].is_transfer is False  # savings interest is still income

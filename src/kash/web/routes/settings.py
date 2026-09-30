@@ -39,6 +39,7 @@ def _display(saved: UserSettings) -> formatting.DisplaySettings:
         currency=saved.currency_code if saved.currency_code in formatting.CURRENCIES else "USD",
         locale=saved.locale if saved.locale in formatting.LOCALES else "en_US",
         theme=saved.theme if saved.theme in formatting.THEMES else "light",
+        timezone=scheduler.effective_schedule(saved, get_settings()).timezone,
     )
 
 
@@ -130,7 +131,7 @@ async def save_sync(
     if interval not in scheduler.INTERVALS or not scheduler.valid_timezone(timezone):
         return redirect_to("/settings", error="Unknown sync interval or time zone.")
     saved = await provider.settings.get_settings(OWNER_USER_ID)
-    await provider.settings.save_settings(
+    updated = await provider.settings.save_settings(
         saved.model_copy(
             update={
                 "sync_enabled": bool(enabled),
@@ -139,5 +140,6 @@ async def save_sync(
             }
         )
     )
+    formatting.configure(_display(updated))  # times are shown in this zone too
     scheduler.notify_schedule_changed()
     return redirect_to("/settings", notice="Sync settings saved.")

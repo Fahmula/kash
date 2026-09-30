@@ -9,9 +9,10 @@ Month names stay in English; only order, separators and symbol placement change.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DateOrder = Literal["MDY", "DMY", "YMD"]
 
@@ -97,6 +98,7 @@ class DisplaySettings:
     currency: str = "USD"
     locale: str = "en_US"
     theme: str = "light"
+    timezone: str = "UTC"  # times are stored in UTC and shown in this zone
 
     @property
     def fmt(self) -> LocaleFormat:
@@ -155,8 +157,21 @@ def money(
     return f"+{body}" if sign and amount > 0 and not rounded_zero else body
 
 
+def local(value: date | datetime) -> date | datetime:
+    """A stored time (UTC, or naive = UTC) in the display time zone; dates unchanged."""
+    if not isinstance(value, datetime):
+        return value
+    try:
+        zone = ZoneInfo(_current.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return value
+    aware = value if value.tzinfo else value.replace(tzinfo=UTC)
+    return aware.astimezone(zone)
+
+
 def day(value: date | datetime) -> str:
     """Short date without the year: ``Sep 27`` / ``27 Sep`` / ``09-27``."""
+    value = local(value)
     order = _current.fmt.dates
     if order == "YMD":
         return f"{value:%m-%d}"
@@ -165,6 +180,7 @@ def day(value: date | datetime) -> str:
 
 def fulldate(value: date | datetime) -> str:
     """Date with the year: ``Sep 27, 2026`` / ``27 Sep 2026`` / ``2026-09-27``."""
+    value = local(value)
     order = _current.fmt.dates
     if order == "YMD":
         return f"{value:%Y-%m-%d}"
@@ -176,7 +192,8 @@ def fulldate(value: date | datetime) -> str:
 
 
 def clock(value: datetime) -> str:
-    """``3:05 PM`` or ``15:05``."""
+    """``3:05 PM`` or ``15:05``, in the display time zone."""
+    value = local(value)  # type: ignore[assignment]
     if _current.fmt.clock24:
         return f"{value:%H:%M}"
     return f"{value.hour % 12 or 12}:{value:%M} {value:%p}"

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from kash.domain.models import AccountType
+from kash.services.bills.service import refresh_bills
 from kash.services.ledger import counts_as_cash_flow, income_category_ids, spending_by_category
 from kash.services.reports import balance_series, line_chart, record_snapshots
 from kash.web.deps import (
@@ -18,6 +19,8 @@ from kash.web.deps import (
     rule_choices,
     transfer_category_ids,
 )
+from kash.web.routes.bills import UPCOMING_DAYS
+from kash.web.routes.transactions import UNCATEGORIZED
 
 router = APIRouter()
 
@@ -35,6 +38,41 @@ def greeting(now: datetime | None = None) -> str:
     if hour < 18:
         return "Good afternoon"
     return "Good evening"
+
+
+def donut_slices(spending: list[dict[str, Any]], total: Decimal) -> list[dict[str, Any]]:
+    """Ring slices, largest first: the top categories plus one "Other" slice, so
+    the ring is always complete. Lengths come from exact shares (not rounded %)."""
+    if total <= 0:
+        return []
+    ranked = sorted(spending, key=lambda s: s["total"], reverse=True)
+    top = ranked if len(ranked) <= DONUT_MAX_SLICES else ranked[: DONUT_MAX_SLICES - 1]
+    rest = ranked[len(top) :]
+    if rest:
+        top = [
+            *top,
+            {
+                "name": f"Other ({len(rest)})",
+                "color": "#cbd5e1",
+                "category_id": None,
+                "total": sum((r["total"] for r in rest), Decimal("0")),
+                "other": True,
+            },
+        ]
+    slices, offset = [], Decimal("0")
+    for slot in top:
+        share = slot["total"] / total
+        length = share * DONUT_CIRCUMFERENCE
+        slices.append(
+            {
+                **slot,
+                "pct": int((share * 100).quantize(Decimal("1"))),
+                "stroke_len": float(length.quantize(Decimal("0.01"))),
+                "stroke_offset": float(offset.quantize(Decimal("0.01"))),
+            }
+        )
+        offset -= length
+    return slices
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -55,7 +93,11 @@ async def dashboard(
         compare_end=rng.compare_end,
     )
     recent_txs = await provider.transactions.list_transactions(user_id, limit=RECENT_COUNT)
-    upcoming_bills = await provider.bills.list_upcoming_occurrences(user_id, days_ahead=7)
+    # Same refresh and window as the Bills page, so both list the same due dates
+    await refresh_bills(provider, user_id, date.today())
+    upcoming_bills = await provider.bills.list_upcoming_occurrences(
+        user_id, days_ahead=UPCOMING_DAYS
+    )
 
     groups = await provider.categories.list_groups(user_id)
     all_categories = await provider.categories.list_categories(user_id, include_hidden=True)
@@ -84,6 +126,7 @@ async def dashboard(
             {
                 "name": cat.name if cat else "Uncategorized",
                 "color": cat.color if cat else "#94a3b8",
+                "category_id": cat_id,
                 "total": total,
             }
         )
@@ -95,17 +138,7 @@ async def dashboard(
     uncategorized_deposits = sum(1 for t in needs_category if t.amount > 0)
 
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
-    donut: list[dict[str, Any]] = []
-    offset = Decimal("0")
-    if total_spending > 0:
-        top = sorted(spending, key=lambda s: s["total"], reverse=True)[:DONUT_MAX_SLICES]
-        for slot in top:
-            pct = int((slot["total"] / total_spending * 100).quantize(Decimal("1")))
-            length = (Decimal(pct) / 100 * DONUT_CIRCUMFERENCE).quantize(Decimal("0.1"))
-            donut.append(
-                {**slot, "pct": pct, "stroke_len": float(length), "stroke_offset": float(offset)}
-            )
-            offset -= length
+    donut = donut_slices(spending, total_spending)
 
     # Months with any data, newest first (for the month dropdown), always incl. this month
     history = await provider.transactions.list_transactions(user_id, limit=HISTORY_LIMIT)
@@ -145,6 +178,7 @@ async def dashboard(
             "summary": summary,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
+            "upcoming_days": UPCOMING_DAYS,
             # Today's balance, or the month-end balance when looking at a past month
             "banking_balance": trend[-1][1] if trend else summary.total_banking_balance,
             "balance_as_of": trend[-1][0] if trend else today,
@@ -160,6 +194,8 @@ async def dashboard(
             "uncategorized_count": len(needs_category),
             "uncategorized_deposits": uncategorized_deposits,
             "dashboard_categories": donut,
+            "donut_circumference": float(DONUT_CIRCUMFERENCE),
+            "uncategorized_value": UNCATEGORIZED,
             "spending_total": total_spending,
             # For the transaction detail modal
             "categories": [c for c in all_categories if not c.is_hidden],

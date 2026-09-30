@@ -360,45 +360,75 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
         <a href="/reports" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700">Reports ›</a>
       </div>
 
-      <div class="flex items-center gap-6">
-        <!-- SVG Donut Chart -->
-        <div class="relative w-36 h-36 flex-shrink-0 flex items-center justify-center">
-          <svg class="w-full h-full donut-gauge-ring -rotate-90" viewBox="0 0 100 100">
-            <!-- Background ring -->
+      <div id="kash-donut" class="flex flex-col xl:flex-row items-center gap-5">
+        <!-- SVG Donut Chart: hover a slice or a legend row to highlight it -->
+        <div class="relative w-40 h-40 flex-shrink-0 flex items-center justify-center">
+          <svg class="w-full h-full donut-gauge-ring" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="38" stroke="#f1f5f9" stroke-width="12" fill="none" />
-            <!-- Dynamic Category Slices -->
             {% for cat in dashboard_categories %}
-            <circle 
-              cx="50" cy="50" r="38" 
-              stroke="{{ cat.color }}" 
-              stroke-width="12" 
-              stroke-dasharray="{{ cat.stroke_len }} 238.8" 
-              stroke-dashoffset="{{ cat.stroke_offset }}" 
-              fill="none" 
-            />
+            <circle
+              class="kash-slice cursor-pointer" data-slice="{{ loop.index0 }}"
+              cx="50" cy="50" r="38"
+              stroke="{{ cat.color }}"
+              stroke-width="12"
+              stroke-dasharray="{{ cat.stroke_len }} {{ donut_circumference }}"
+              stroke-dashoffset="{{ cat.stroke_offset }}"
+              fill="none"
+            ><title>{{ cat.name }}: {{ cat.total | money }} ({{ cat.pct }}%)</title></circle>
             {% endfor %}
           </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span class="text-lg font-bold text-slate-900">{{ spending_total | money(0) }}</span>
-            <span class="text-[10px] text-slate-400 font-medium uppercase">Total</span>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 text-center">
+            <span id="kash-donut-value" class="text-lg font-bold text-slate-900 leading-tight">{{ spending_total | money(0) }}</span>
+            <span id="kash-donut-label" class="text-[10px] text-slate-400 font-medium uppercase leading-tight line-clamp-2">Total</span>
           </div>
         </div>
 
         <!-- Legend -->
-        <div class="flex-1 space-y-2 text-xs">
+        <div class="w-full min-w-0 flex-1 space-y-1 text-xs">
           {% for cat in dashboard_categories %}
-          <a href="/transactions?type=expense&{{ range_query }}" class="flex items-center justify-between hover:text-emerald-600 transition-colors group">
-            <div class="flex items-center gap-2 min-w-0">
+          {% if cat.other %}{% set href = "/transactions?type=expense&" ~ range_query %}
+          {% elif cat.category_id %}{% set href = "/transactions?category_id=" ~ cat.category_id ~ "&" ~ range_query %}
+          {% else %}{% set href = "/transactions?category_id=" ~ uncategorized_value ~ "&" ~ range_query %}{% endif %}
+          <a href="{{ href }}" data-slice="{{ loop.index0 }}" data-name="{{ cat.name }}" data-amount="{{ cat.total | money(0) }}" data-pct="{{ cat.pct }}"
+             class="kash-legend flex items-center justify-between gap-2 px-2 py-1 -mx-2 rounded-lg hover:bg-slate-50 transition-colors">
+            <span class="flex items-center gap-2 min-w-0">
               <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: {{ cat.color }};"></span>
-              <span class="text-slate-600 truncate group-hover:text-emerald-700 transition-colors">{{ cat.name }}</span>
-            </div>
-            <span class="font-bold text-slate-900 ml-2 flex-shrink-0">{{ cat.pct }}%</span>
+              <span class="text-slate-600 truncate">{{ cat.name }}</span>
+            </span>
+            <span class="flex-shrink-0 whitespace-nowrap"><span class="text-slate-400">{{ cat.total | money(0) }}</span> <span class="font-bold text-slate-900">{{ cat.pct }}%</span></span>
           </a>
           {% else %}
           <p class="text-slate-400">No spending recorded {{ period_phrase }}.</p>
           {% endfor %}
         </div>
       </div>
+      <script>
+        (function () {
+          const root = document.getElementById("kash-donut");
+          if (!root) return;
+          const value = document.getElementById("kash-donut-value");
+          const label = document.getElementById("kash-donut-label");
+          const total = [value.textContent, label.textContent];
+          const rows = [...root.querySelectorAll(".kash-legend")];
+          function show(i) {
+            root.querySelectorAll(".kash-slice").forEach(c => {
+              const on = i === null || c.dataset.slice === String(i);
+              c.style.opacity = on ? "1" : "0.25";
+              c.setAttribute("stroke-width", i !== null && on ? "15" : "12");
+            });
+            rows.forEach(r => r.classList.toggle("bg-slate-50", r.dataset.slice === String(i)));
+            const row = i === null ? null : rows[i];
+            value.textContent = row ? row.dataset.amount : total[0];
+            label.textContent = row ? row.dataset.name + " · " + row.dataset.pct + "%" : total[1];
+          }
+          root.querySelectorAll(".kash-slice, .kash-legend").forEach(el => {
+            el.addEventListener("mouseenter", () => show(Number(el.dataset.slice)));
+            el.addEventListener("mouseleave", () => show(null));
+          });
+          root.querySelectorAll(".kash-slice").forEach(c =>
+            c.addEventListener("click", () => rows[Number(c.dataset.slice)].click()));
+        })();
+      </script>
     </div>
 
     <!-- Recent Transactions - 7 cols -->
@@ -451,7 +481,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       </div>
 
       <div class="space-y-3">
-        {% for bill, occ in upcoming_bills %}
+        {% for bill, occ in upcoming_bills[:6] %}
         <div class="flex items-center justify-between text-xs">
           <div class="flex items-center gap-2.5">
             <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -466,9 +496,12 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
         </div>
         {% else %}
         <div class="py-6 text-center text-xs text-slate-400">
-          No bills due in the next 7 days.
+          No bills due in the next {{ upcoming_days }} days.
         </div>
         {% endfor %}
+        {% if upcoming_bills | length > 6 %}
+        <a href="/bills" class="block text-[11px] font-semibold text-emerald-600 hover:text-emerald-700">+ {{ upcoming_bills | length - 6 }} more in the next {{ upcoming_days }} days</a>
+        {% endif %}
       </div>
     </div>
 
