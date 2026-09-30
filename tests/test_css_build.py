@@ -22,6 +22,8 @@ JS_HOOKS = {
     "group-container",
     "group-content",
     "htmx-indicator",  # styled by HTMX itself
+    "kash-slice",  # dashboard donut: JavaScript hooks for the hover highlight
+    "kash-legend",
     "rule-existing",
     "rule-new",
     "rule-section",

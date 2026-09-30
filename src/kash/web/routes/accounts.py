@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import Account, AccountType
+from kash.services.transfers import mark_debt_payments
 from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
 router = APIRouter()
@@ -114,9 +115,18 @@ async def update_account(
     acc = await provider.accounts.get_account(account_id)
     parsed_type = _parse_account_type(account_type)
     if acc and parsed_type is not None:
+        became_debt = acc.account_type not in LIABILITY_TYPES and parsed_type in LIABILITY_TYPES
         acc.name = name.strip() or acc.name
         acc.account_type = parsed_type
         await provider.accounts.update_account(acc)
+        if became_debt:  # its payments were counted as income until now
+            marked = await mark_debt_payments(provider, OWNER_USER_ID, acc.id)
+            if marked:
+                noun = "payment" if marked == 1 else "payments"
+                return redirect_to(
+                    "/accounts",
+                    notice=f"{marked} {noun} into this account no longer count as income.",
+                )
     return redirect_to("/accounts")
 
 

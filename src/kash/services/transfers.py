@@ -10,11 +10,13 @@ from collections import defaultdict
 from datetime import date
 from uuid import UUID
 
-from kash.domain.models import Rule, Transaction
+from kash.domain.models import AccountType, Rule, Transaction
 from kash.domain.protocols import DataProvider
 from kash.services.rules.matching import evaluate_transfer_rules
 
 MAX_SCAN = 100_000
+# Money into these accounts is almost always a payment from another account.
+DEBT_ACCOUNT_TYPES = (AccountType.CREDIT_CARD, AccountType.LOAN)
 
 
 def _only_exact_rules(rules: list[Rule]) -> bool:
@@ -83,3 +85,41 @@ async def unlink_transfer(provider: DataProvider, tx: Transaction) -> None:
             partner.is_transfer = False
             partner.matched_transfer_id = None
             await provider.transactions.update_transaction(partner)
+
+
+def is_debt_payment(tx: Transaction) -> bool:
+    """Uncategorized money in on a credit card or loan: a payment, not income.
+    (Card refunds usually get a category from a rule or by hand and are kept.)"""
+    return (
+        tx.amount > 0
+        and tx.category_id is None
+        and not tx.is_transfer
+        and not tx.is_ignored
+        and tx.matched_transfer_id is None
+    )
+
+
+async def mark_debt_payments(
+    provider: DataProvider,
+    user_id: UUID,
+    account_id: UUID,
+    since: date | None = None,
+    only: set[UUID] | None = None,
+) -> int:
+    """Mark payments into a credit card / loan account as transfers (not income).
+
+    Called when an account becomes a credit card or loan (all its history) and
+    after a sync (``only`` the new transactions, so ones you un-marked stay that
+    way). Returns how many were marked."""
+    account = await provider.accounts.get_account(account_id)
+    if account is None or account.account_type not in DEBT_ACCOUNT_TYPES:
+        return 0
+    marked = 0
+    for tx in await provider.transactions.list_transactions(
+        user_id, account_id=account_id, start_date=since, limit=MAX_SCAN
+    ):
+        if (only is None or tx.id in only) and is_debt_payment(tx):
+            tx.is_transfer = True
+            await provider.transactions.update_transaction(tx)
+            marked += 1
+    return marked

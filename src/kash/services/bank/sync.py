@@ -26,7 +26,7 @@ from kash.services.bank.exceptions import (
 from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
-from kash.services.transfers import link_transfers
+from kash.services.transfers import link_transfers, mark_debt_payments
 
 
 def generate_transaction_fingerprint(
@@ -256,6 +256,13 @@ class BankSyncService:
                 await link_transfers(
                     self.data_provider, user_id, since=earliest - timedelta(days=7)
                 )
+                # Payments into cards/loans whose other leg wasn't found (e.g. paid
+                # from a bank that isn't connected) are still not income.
+                new_ids = {t.id for t in imported_txs}
+                for account_id in {t.account_id for t in imported_txs}:
+                    await mark_debt_payments(
+                        self.data_provider, user_id, account_id, since=earliest, only=new_ids
+                    )
 
             # 8. Bill Recurrence Trigger Hook
             if imported_txs and self.on_transactions_imported:
