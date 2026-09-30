@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -736,3 +737,21 @@ class GoalModel(Base, TimestampMixin):
 
     # Relationships
     user: Mapped[UserModel] = relationship("UserModel", back_populates="goals")
+
+
+class MerchantIconModel(Base):
+    """A custom logo the user uploaded for a merchant (0009, services/merchant_icons.py)."""
+
+    __tablename__ = "merchant_icons"
+    __table_args__ = (UniqueConstraint("user_id", "merchant", name="uq_merchant_icon_merchant"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    merchant: Mapped[str] = mapped_column(String(80), nullable=False)  # normalized name
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

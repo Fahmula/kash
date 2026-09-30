@@ -1,8 +1,10 @@
 {#
   Transaction detail modal: set the category, mark as transfer, create a rule,
   or add the transaction to an existing rule.
-  Needs `categories` and `rule_choices` in the template context. Open with openTxModal(...).
+  Needs `categories` and `rule_choices` in the template context. Open with openTxModal(...);
+  the optional last argument is transaction_icon_info(tx) for the merchant icon section.
 #}
+{% from "components/icons.html" import icon as tx_icon_svg %}
 <dialog id="tx_modal" class="modal">
   <div class="modal-box rounded-3xl bg-white border border-slate-100 shadow-2xl max-w-lg p-6">
     <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -19,6 +21,32 @@
       <div class="font-bold text-sm text-slate-800 mt-1.5" id="tx_modal_description">Description</div>
       <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-sm mx-auto" id="tx_modal_raw_desc"></div>
     </div>
+
+    <!-- Merchant icon: belongs to the merchant, so it changes every transaction and bill from it -->
+    <details id="tx_icon_section" class="hidden pt-4 pb-1 border-b border-slate-100">
+      <summary class="flex items-center gap-3 pb-3 cursor-pointer select-none list-none">
+        <div id="tx_icon_preview" class="kash-icon-box rounded-xl bg-slate-100 text-slate-600">{{ tx_icon_svg("receipt", "w-5 h-5") }}</div>
+        <span class="flex-1 min-w-0">
+          <span class="block text-xs font-bold text-slate-700">Merchant icon</span>
+          <span id="tx_icon_status" class="block text-[11px] text-slate-400 truncate"></span>
+        </span>
+        <span class="text-[11px] font-semibold text-emerald-600">Change</span>
+      </summary>
+      <div class="pb-4 space-y-2">
+        <label class="block">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">Use for merchants named</span>
+          <input id="tx_icon_merchant" type="text" maxlength="80" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 uppercase focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          <span class="block text-[11px] text-slate-400 mt-1">Every transaction and bill whose merchant has these words gets the icon. Shorten it (e.g. to just the brand) to cover all stores.</span>
+        </label>
+        <div class="flex items-center gap-2">
+          <label class="px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors">
+            Upload image<input id="tx_icon_file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="txIconUpload(this)">
+          </label>
+          <button id="tx_icon_remove" type="button" onclick="txIconRemove()" class="hidden px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">Remove my image</button>
+          <span class="text-[11px] text-slate-400">PNG, JPEG, WebP or GIF, up to 512 KB</span>
+        </div>
+      </div>
+    </details>
 
     <!-- 1. Quick Category Assignment -->
     <form id="tx_category_form" method="post" class="space-y-3 pt-4">
@@ -123,8 +151,51 @@
 </dialog>
 
 <script>
-function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName, isTransfer) {
+// Merchant icon section (see transaction_icon_info in services/merchant_icons.py)
+let txIconInfo = null;
+const txIconFallback = document.getElementById('tx_icon_preview').innerHTML;
+function txShowIcon(info, amount) {
+  txIconInfo = info || null;
+  const section = document.getElementById('tx_icon_section');
+  section.classList.toggle('hidden', !info || !info.merchant);
+  section.open = false;
+  if (!info) return;
+  const preview = document.getElementById('tx_icon_preview');
+  const logo = info.icon;
+  document.getElementById('tx_icon_merchant').value = info.merchant || '';
+  document.getElementById('tx_icon_remove').classList.toggle('hidden', !(logo && logo.custom));
+  document.getElementById('tx_icon_status').textContent = !logo
+    ? 'None yet: add one for this merchant'
+    : logo.custom ? `Your image · ${logo.merchant}` : `${logo.title} (built in)`;
+  if (logo) {
+    preview.className = 'kash-icon-box rounded-xl kash-logo-tile' + (logo.custom ? ' kash-logo-custom' : '');
+    preview.style.backgroundColor = logo.background;
+    preview.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = logo.url;
+    img.alt = '';
+    preview.appendChild(img);
+  } else {
+    preview.className = 'kash-icon-box rounded-xl bg-slate-100 text-slate-600';
+    preview.removeAttribute('style');
+    preview.innerHTML = txIconFallback;
+  }
+}
+function txIconUpload(input) {
+  const name = document.getElementById('tx_icon_merchant').value.trim();
+  if (input.files.length && name) kashMerchantIcon.upload(name, input.files[0]);
+  else if (!name) alert('Enter the merchant name the icon is for.');
+  input.value = '';
+}
+function txIconRemove() {
+  if (txIconInfo && txIconInfo.icon && txIconInfo.icon.custom_id) {
+    kashMerchantIcon.remove(txIconInfo.icon.custom_id);
+  }
+}
+
+function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName, isTransfer, merchant) {
   const modal = document.getElementById('tx_modal');
+  txShowIcon(merchant, amount);
   document.getElementById('tx_modal_meta').textContent = accName ? `${accName} • ${dateStr}` : dateStr;
   const amtNum = parseFloat(amount);
   const amtEl = document.getElementById('tx_modal_amount');

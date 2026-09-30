@@ -50,6 +50,7 @@
 {% endmacro %}
 
 {% block content %}
+{% from "components/merchant_icon.html" import merchant_box %}
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
   <div class="flex items-center justify-between pt-1 pb-1">
@@ -142,6 +143,8 @@
       {% for c in candidates %}
       <div id="candidate-{{ c.id }}" class="p-3 bg-white rounded-xl border border-slate-200/80 shadow-xs space-y-2">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0 flex items-center gap-3">
+          {{ merchant_box(merchant_icon(c.merchant_name), "calendar", box="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0", fallback_class="bg-emerald-50 text-emerald-600", icon_class="w-4 h-4") }}
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-bold text-sm text-slate-900">{{ c.merchant_name }}</span>
@@ -152,6 +155,7 @@
               {% if c.is_variable %}about {{ money(c.average_amount) }}{% else %}{{ money(c.last_amount) }}{% endif %} •
               next around {{ c.next_estimated_date | day }}
             </p>
+          </div>
           </div>
           <div class="flex items-center gap-2 self-end sm:self-auto">
             <form method="post" action="/bills/candidates/{{ c.id }}/dismiss">
@@ -201,9 +205,7 @@
       {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
       <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="kash-icon-box rounded-xl bg-slate-100 text-slate-600" {% if cat %}style="color: {{ cat.color }};"{% endif %}>
-            {{ icon(cat.icon if cat else "calendar", "w-5 h-5") }}
-          </div>
+          {{ merchant_box(bill_icon(bill), cat.icon if cat else "calendar", fallback_class="bg-slate-100 text-slate-600", fallback_style=("color: " ~ cat.color ~ ";") if cat else "") }}
           <div class="min-w-0">
             <div class="font-bold text-sm text-slate-900 leading-snug truncate">{{ bill.name }}</div>
             <div class="text-xs {% if days < 0 %}text-rose-600 font-semibold{% elif days <= 2 %}text-amber-600 font-semibold{% else %}text-slate-400{% endif %}">
@@ -236,18 +238,18 @@
       {% for bill in recurring_bills %}
       {% set cat = category_map.get(bill.category_id) if bill.category_id else none %}
       {% set last = last_closed.get(bill.id) %}
+      {% set logo = bill_icon(bill) %}
       {% set bill_data = {
         "id": bill.id | string, "name": bill.name, "merchant": bill.merchant_name,
         "amount": "%.2f" | format(bill.expected_amount), "frequency": bill.frequency.value,
         "due": bill.next_due_date.isoformat(), "category": (bill.category_id | string) if bill.category_id else "",
-        "variable": bill.is_variable_amount, "status": bill.status.value
+        "variable": bill.is_variable_amount, "status": bill.status.value,
+        "icon": logo.as_dict() if logo else none
       } %}
-      <div role="button" tabindex="0" onclick="openBillModal({{ bill_data | tojson | forceescape }})" onkeydown="if (event.key === 'Enter') this.click()"
+      <div role="button" tabindex="0" onclick="openBillModal({{ bill_data | tojson | forceescape }}, this)" onkeydown="if (event.key === 'Enter') this.click()"
         class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer {% if bill.status.value == 'paused' %}opacity-60{% endif %}">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="kash-icon-box rounded-xl bg-emerald-100 text-emerald-600" {% if cat %}style="color: {{ cat.color }};"{% endif %}>
-            {{ icon(cat.icon if cat else "calendar", "w-5 h-5") }}
-          </div>
+          {{ merchant_box(logo, cat.icon if cat else "calendar", fallback_class="bg-emerald-100 text-emerald-600", fallback_style=("color: " ~ cat.color ~ ";") if cat else "") }}
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
               <span class="font-bold text-sm text-slate-900 leading-snug truncate">{{ bill.name }}</span>
@@ -298,6 +300,18 @@
 <dialog id="edit_bill_modal" class="modal">
   <div class="modal-box rounded-2xl bg-white border border-slate-200 max-h-[90vh]">
     <h3 class="font-bold text-lg text-slate-900 mb-4">Edit Bill</h3>
+    <!-- Merchant icon: belongs to the merchant, so it shows on its transactions too -->
+    <div class="flex items-center gap-3 mb-4 p-3 rounded-xl bg-slate-50 border border-slate-100">
+      <div id="edit_icon_preview" class="kash-icon-box rounded-xl bg-emerald-100 text-emerald-600 kash-logo-tile">{{ icon("calendar", "w-5 h-5") }}</div>
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-semibold text-slate-700">Icon</div>
+        <div id="edit_icon_note" class="text-[11px] text-slate-400"></div>
+      </div>
+      <label class="px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors">
+        Upload<input id="edit_icon_file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="uploadMerchantIcon(this)">
+      </label>
+      <button id="edit_icon_remove" type="button" onclick="removeMerchantIcon()" class="hidden px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">Remove</button>
+    </div>
     <form id="edit_bill_form" method="POST" class="space-y-4">
       {{ bill_form_fields("edit") }}
       <div>
@@ -321,7 +335,7 @@
 </dialog>
 
 <script>
-  function openBillModal(bill) {
+  function openBillModal(bill, row) {
     document.getElementById("edit_bill_form").action = `/bills/${bill.id}/edit`;
     document.getElementById("delete_bill_form").action = `/bills/${bill.id}/delete`;
     document.getElementById("edit_name").value = bill.name;
@@ -332,7 +346,40 @@
     document.getElementById("edit_category").value = bill.category || "";
     document.getElementById("edit_merchant").value = bill.merchant;
     document.getElementById("edit_status").value = bill.status;
+    showBillIcon(bill, row);
     edit_bill_modal.showModal();
+  }
+
+  // Merchant icon in the pop-up (routes/merchant_icons.py)
+  let iconBill = null;
+  function showBillIcon(bill, row) {
+    iconBill = bill;
+    const preview = document.getElementById("edit_icon_preview");
+    const shown = row && row.querySelector(".kash-icon-box");
+    if (shown) {  // the same icon the list shows (logo or category icon)
+      preview.className = shown.className;
+      preview.setAttribute("style", shown.getAttribute("style") || "");
+      preview.innerHTML = shown.innerHTML;
+    }
+    const note = document.getElementById("edit_icon_note");
+    const logo = bill.icon;
+    note.textContent = !logo
+      ? "No logo for this merchant: the category icon is used. Upload a PNG, JPEG, WebP or GIF (up to 512 KB)."
+      : logo.custom
+        ? "Your image. It's used for this merchant everywhere, including its transactions."
+        : `${logo.title} logo (built in). Upload your own to replace it.`;
+    document.getElementById("edit_icon_remove").classList.toggle("hidden", !(logo && logo.custom));
+  }
+  function uploadMerchantIcon(input) {
+    if (input.files.length && iconBill) {
+      kashMerchantIcon.upload(iconBill.merchant || iconBill.name, input.files[0]);
+    }
+    input.value = "";
+  }
+  function removeMerchantIcon() {
+    if (iconBill && iconBill.icon && iconBill.icon.custom_id) {
+      kashMerchantIcon.remove(iconBill.icon.custom_id);
+    }
   }
   // Two clicks instead of a browser confirm() dialog
   let deleteArmed = false;

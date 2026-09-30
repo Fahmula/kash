@@ -28,6 +28,7 @@ from kash.domain.models import (
     ExternalAccount,
     ExternalTransaction,
     Goal,
+    MerchantIcon,
     Rule,
     Transaction,
     User,
@@ -228,6 +229,15 @@ class AIRepository(Protocol):
     async def items_sent_since(self, user_id: UUID, since: datetime) -> int: ...
 
 
+class MerchantIconRepository(Protocol):
+    """Custom merchant logos (services/merchant_icons.py)."""
+
+    async def list_icons(self, user_id: UUID) -> list[MerchantIcon]: ...  # without data
+    async def get_icon(self, icon_id: UUID) -> MerchantIcon | None: ...
+    async def save_icon(self, icon: MerchantIcon) -> MerchantIcon: ...  # replaces by merchant
+    async def delete_icon(self, icon_id: UUID) -> bool: ...
+
+
 class UserRepository(Protocol):
     """Protocol for login accounts."""
 
@@ -284,3 +294,6 @@ class DataProvider(Protocol):
 
     @property
     def ai(self) -> AIRepository: ...
+
+    @property
+    def merchant_icons(self) -> MerchantIconRepository: ...

@@ -3,6 +3,7 @@
 {% block title %}Dashboard - Kash{% endblock %}
 
 {% block content %}
+{% from "components/merchant_icon.html" import merchant_box %}
 {% macro delta(pct, good_when_up=true) -%}
   {%- if pct is none -%}
     <span class="text-slate-400 font-medium">No comparison yet</span>
@@ -73,7 +74,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro tx_click(tx) -%}
-openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (account_names.get(tx.account_id, '')) | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})
+openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (account_names.get(tx.account_id, '')) | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})
 {%- endmacro %}
 
 {# ---------------------------------------------------------------------------
@@ -176,13 +177,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     {% for tx in recent_transactions %}
     <div role="button" tabindex="0" onclick="{{ tx_click(tx) }}" onkeydown="if (event.key === 'Enter') this.click()" title="View details, set category, or create a rule" class="py-2.5 -mx-2 px-2 rounded-lg flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-lg {% if tx.amount < 0 %}bg-slate-100 text-slate-700{% else %}bg-emerald-100 text-emerald-600{% endif %} flex items-center justify-center">
-          {% if tx.amount < 0 %}
-            {{ icon("receipt", "w-4 h-4") }}
-          {% else %}
-            {{ icon("bank", "w-4 h-4") }}
-          {% endif %}
-        </div>
+        {{ merchant_box(transaction_icon(tx), "receipt" if tx.amount < 0 else "bank", box="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-700" if tx.amount < 0 else "bg-emerald-100 text-emerald-600", icon_class="w-4 h-4") }}
         <div>
           <div class="font-bold text-xs text-slate-900">{{ tx.clean_description }}</div>
           <div class="text-[10px] text-slate-400">{{ tx.merchant_name or tx.date | fulldate }}</div>
@@ -215,9 +210,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     {% for bill, occ in upcoming_bills[:6] %}
     <div class="flex items-center justify-between text-xs">
       <div class="flex items-center gap-2.5">
-        <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-          {{ icon("calendar", "w-3.5 h-3.5") }}
-        </div>
+        {{ merchant_box(bill_icon(bill), "calendar", box="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0", fallback_class="bg-blue-50 text-blue-600", icon_class="w-3.5 h-3.5") }}
         <div>
           <div class="font-semibold text-slate-900">{{ bill.name }}</div>
           <div class="text-[10px] text-slate-400">{{ occ.due_date | day }}</div>
@@ -497,13 +490,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     {% for tx in recent_transactions %}
     <div role="button" tabindex="0" onclick="{{ tx_click(tx) }}" onkeydown="if (event.key === 'Enter') this.click()" title="View details, set category, or create a rule" class="p-3.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer">
       <div class="flex items-center gap-3">
-        <div class="kash-icon-box {% if tx.amount < 0 %}bg-slate-100 text-slate-700{% else %}bg-emerald-100 text-emerald-600{% endif %} rounded-xl">
-          {% if tx.amount < 0 %}
-            {{ icon("receipt", "w-5 h-5") }}
-          {% else %}
-            {{ icon("bank", "w-5 h-5") }}
-          {% endif %}
-        </div>
+        {{ merchant_box(transaction_icon(tx), "receipt" if tx.amount < 0 else "bank", fallback_class="bg-slate-100 text-slate-700" if tx.amount < 0 else "bg-emerald-100 text-emerald-600") }}
         <div>
           <div class="font-bold text-sm text-slate-900 leading-snug">{{ tx.clean_description }}</div>
           <div class="text-xs text-slate-400">{{ tx.merchant_name or tx.date | fulldate }}</div>

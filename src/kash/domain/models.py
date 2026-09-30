@@ -518,3 +518,14 @@ class DashboardSummary(BaseDomainModel):
     def monthly_surplus(self) -> Decimal:
         """Net monthly surplus (income minus expenses)."""
         return self.monthly_income - self.monthly_expenses
+
+
+class MerchantIcon(BaseDomainModel):
+    """A custom logo for a merchant; ``merchant`` is the normalized merchant name."""
+
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    merchant: str
+    content_type: str
+    data: bytes = b""
+    updated_at: datetime = Field(default_factory=_utc_now)

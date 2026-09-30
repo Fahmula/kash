@@ -70,6 +70,11 @@ body {
 }
 
 /* Round icon containers */
+/* Merchant logos (components/merchant_icon.html): any image fits the box */
+.kash-logo-tile { overflow: hidden; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08); }
+.kash-logo-tile img { width: 60%; height: 60%; object-fit: contain; }
+.kash-logo-custom img { width: 100%; height: 100%; object-fit: contain; }
+
 .kash-icon-box {
   width: 2.5rem;
   height: 2.5rem;

@@ -1,4 +1,5 @@
 {% from "components/icons.html" import icon %}
+{% from "components/merchant_icon.html" import merchant_box %}
 <div id="tx-table-container" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
   
   <!-- Mobile Feed View (Phone Screens: ZERO Horizontal Scroll Required, Amount Always Visible) -->
@@ -7,21 +8,14 @@
     {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
     {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
     <div 
-      onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
+      onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
       class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
       title="Click to view details, assign category, or create rule"
     >
       
       <!-- Left: Icon & Description & Metadata -->
       <div class="flex items-center gap-3 min-w-0 flex-1">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 
-          {% if tx.amount < 0 %}bg-slate-100 text-slate-700{% else %}bg-emerald-50 text-emerald-600{% endif %}">
-          {% if tx.amount < 0 %}
-            {{ icon("receipt", "w-4 h-4") }}
-          {% else %}
-            {{ icon("bank", "w-4 h-4") }}
-          {% endif %}
-        </div>
+        {{ merchant_box(transaction_icon(tx), "receipt" if tx.amount < 0 else "bank", box="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-700" if tx.amount < 0 else "bg-emerald-50 text-emerald-600", icon_class="w-4 h-4") }}
 
         <div class="min-w-0 flex-1">
           <div class="font-bold text-sm text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
@@ -87,7 +81,7 @@
         {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
         {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
         <tr 
-          onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }})"
+          onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
           class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
           title="Click to view details, assign category, or create rule"
         >
@@ -96,9 +90,7 @@
           </td>
           <td class="py-3 px-4 overflow-hidden">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors">
-                {{ icon("receipt", "w-3.5 h-3.5") }}
-              </div>
+              {{ merchant_box(transaction_icon(tx), "receipt", box="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-600 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors", icon_class="w-3.5 h-3.5") }}
               <div class="min-w-0">
                 <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors" title="{{ tx.clean_description }}">{{ tx.clean_description }}</div>
                 {% if tx.original_description != tx.clean_description %}

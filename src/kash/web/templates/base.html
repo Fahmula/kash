@@ -209,6 +209,34 @@
   </nav>
 
   <script>
+    // Merchant logo that can't load: show the box's normal icon instead (components/merchant_icon.html).
+    function kashLogoFailed(img) {
+      const box = img.parentElement;
+      box.className = box.dataset.fallbackClass;
+      box.setAttribute("style", box.dataset.fallbackStyle || "");
+      box.removeAttribute("title");
+      box.innerHTML = box.querySelector("template").innerHTML;
+    }
+    // Upload / remove a merchant's custom icon (routes/merchant_icons.py), then reload.
+    window.kashMerchantIcon = {
+      async send(url, body) {
+        const resp = await fetch(url, { method: "POST", body });
+        if (resp.ok) return location.reload();
+        const data = await resp.json().catch(() => ({}));
+        alert(data.error || "Couldn't save the icon.");
+      },
+      upload(merchant, file) {
+        const form = new FormData();
+        form.append("merchant", merchant);
+        form.append("file", file);
+        return this.send("/merchant-icons", form);
+      },
+      remove(iconId) {
+        return this.send(`/merchant-icons/${iconId}/delete`);
+      },
+    };
+  </script>
+  <script>
     // Sidebar switch: change now, save in Settings in the background.
     function toggleTheme() {
       const html = document.documentElement;
