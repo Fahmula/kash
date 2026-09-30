@@ -56,6 +56,7 @@ class SqlAccountRepository:
                 mask=account.mask,
                 is_active=account.is_active,
                 include_in_net_worth=account.include_in_net_worth,
+                show_in_balance=account.show_in_balance,
                 external_id=account.external_id,
                 last_reconciled_at=account.last_reconciled_at,
                 last_reconciled_balance=account.last_reconciled_balance,
@@ -79,6 +80,7 @@ class SqlAccountRepository:
             model.mask = account.mask
             model.is_active = account.is_active
             model.include_in_net_worth = account.include_in_net_worth
+            model.show_in_balance = account.show_in_balance
             model.last_reconciled_at = account.last_reconciled_at
             model.last_reconciled_balance = account.last_reconciled_balance
 

@@ -46,6 +46,7 @@ class Account(BaseDomainModel):
     mask: str | None = None
     is_active: bool = True
     include_in_net_worth: bool = True
+    show_in_balance: bool = True  # in the dashboard's banking balance (still an asset)
     external_id: str | None = None
     last_reconciled_at: datetime | None = None
     last_reconciled_balance: Decimal | None = None
