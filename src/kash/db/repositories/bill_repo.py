@@ -223,6 +223,16 @@ class SqlBillRepository:
                 )
                 await session.commit()
 
+    async def remove_dismissal(self, user_id: UUID, normalized_merchant: str) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(BillDismissalModel).where(
+                    BillDismissalModel.user_id == user_id,
+                    BillDismissalModel.normalized_merchant == normalized_merchant,
+                )
+            )
+            await session.commit()
+
     async def list_occurrences(self, bill_id: UUID) -> list[BillOccurrence]:
         async with self._session_factory() as session:
             result = await session.execute(
