@@ -1,22 +1,26 @@
-"""AI categorization pipeline (docs/AI_PLAN.md, phases B and C).
+"""AI categorization pipeline (docs/AI_PLAN.md).
 
 1. Eligible: no category, posted, not ignored, not a transfer (paired or flagged),
    amount ≠ 0, active account, never sent before. Rules and transfer linking have
    already run, so anything they could categorize never gets here.
-2. Ambiguous payments (the "ai_exclusion" list) are set aside for the user.
+2. Ambiguous payments (the "ai_exclusion" list) are never sent; they stay
+   uncategorized like any other transaction.
 3. The rest is grouped by merchant + money in/out; one representative per group
-   is sent, in batches, within the monthly limit.
-4. Every transaction gets a suggestion row. At or above the user's auto-apply
-   threshold the category is applied ("auto_applied", can be undone); from
-   SUGGEST_MIN it waits for review ("pending"); below that it is "unknown".
-5. Runs from the review page (the backlog) and after each bank sync (recent
-   transactions only), never on page load and never while AI is off.
+   is sent, in batches (Settings → AI → Advanced → batch size).
+4. Every transaction gets a suggestion row. At or above the confidence threshold
+   the category is applied ("auto_applied", can be undone). Below it nothing
+   changes ("pending": the AI's guess is kept for learning but not shown as a to-do);
+   the transaction stays in the normal Uncategorized list. No answer: "unknown".
+5. Runs after each bank sync and from the AI page, never on page load and never
+   while AI is off. There is no quota; provider errors stop a run and the rest is
+   tried next time.
 """
 
+import asyncio
 import logging
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from kash.domain.models import (
@@ -29,21 +33,20 @@ from kash.domain.models import (
     UserSettings,
 )
 from kash.domain.protocols import DataProvider
+from kash.services.ai import options as ai_options
 from kash.services.ai.exclusions import load_exclusions, matching_exclusion
-from kash.services.ai.prompt import Group, build_request, parse_reply
+from kash.services.ai.prompt import Group, build_request, parse_reply, system_prompt
 from kash.services.ai.providers import AIClient, AIProviderError, Connection
 from kash.services.bills.merchant import normalize_merchant, transaction_merchant
 from kash.services.ledger import income_category_ids
 from kash.services.rules.engine import normalize_text
 from kash.services.security import decrypt_credentials
 
-SUGGEST_MIN = 0.5  # below this (or "unknown") nothing is shown for review
-BATCH_SIZE = 25  # merchant groups per request
-MAX_GROUPS_PER_RUN = 50  # per click; the rest waits for the next run
 MAX_EXAMPLES = 30
-DEFAULT_MONTHLY_LIMIT = 500
 SCAN_LIMIT = 100_000
-AFTER_SYNC_DAYS = 30  # after a sync, only transactions this recent are sent
+
+# One run at a time (after-sync and the button could overlap and send twice).
+_running = asyncio.Lock()
 
 logger = logging.getLogger(__name__)
 
@@ -164,42 +167,30 @@ async def find_candidates(
     )
 
 
-def month_start(today: date | None = None) -> datetime:
-    today = today or date.today()
-    return datetime(today.year, today.month, 1, tzinfo=UTC)
-
-
-async def remaining_this_month(provider: DataProvider, user_id: UUID, saved: UserSettings) -> int:
-    limit = saved.ai_monthly_limit or DEFAULT_MONTHLY_LIMIT
-    used = await provider.ai.items_sent_since(user_id, month_start())
-    return max(0, limit - used)
-
-
 @dataclass
 class RunSummary:
     groups_sent: int = 0
     applied: int = 0  # transactions categorized automatically
-    suggestions: int = 0  # transactions with a category to review
-    unknown: int = 0
+    left: int = 0  # the AI had a guess below the threshold: left uncategorized
+    unknown: int = 0  # the AI didn't know
     error: str | None = None
-    limit_reached: bool = False
+    busy: bool = False  # another run was already going
     run: AIRun | None = None
     notes: list[str] = field(default_factory=list)
 
 
 def _suggestions_for(
-    results_group: Group,
+    group: Group,
     category: Category | None,
     confidence: float,
     reason: str | None,
-    rule_pattern: str | None,
     user_id: UUID,
     conn: Connection,
-    threshold: float | None,
+    threshold: float,
 ) -> list[AISuggestion]:
-    if category is None or confidence < SUGGEST_MIN:
+    if category is None:
         status = SuggestionStatus.UNKNOWN
-    elif threshold is not None and confidence >= threshold:
+    elif confidence >= threshold:
         status = SuggestionStatus.AUTO_APPLIED
     else:
         status = SuggestionStatus.PENDING
@@ -211,14 +202,17 @@ def _suggestions_for(
             category_id=category.id if category else None,
             confidence=round(confidence, 3),
             reason=reason,
-            rule_pattern=rule_pattern,
             status=status,
             provider=conn.provider,
             model=conn.model,
             resolved_at=now if status == SuggestionStatus.AUTO_APPLIED else None,
         )
-        for tx in results_group.transactions
+        for tx in group.transactions
     ]
+
+
+def is_running() -> bool:
+    return _running.locked()
 
 
 async def run(
@@ -226,36 +220,46 @@ async def run(
     user_id: UUID,
     client: AIClient,
     trigger: str = "manual",
-    max_groups: int = MAX_GROUPS_PER_RUN,
     since: date | None = None,
 ) -> RunSummary:
-    """Ask the AI about up to ``max_groups`` merchant groups, apply the confident
-    answers (if the user allows it) and record the rest as suggestions."""
+    """Ask the AI about every eligible merchant group, apply the confident answers
+    and leave the rest uncategorized."""
+    if _running.locked():
+        return RunSummary(busy=True)
+    async with _running:
+        return await _run(provider, user_id, client, trigger, since)
+
+
+async def _run(
+    provider: DataProvider, user_id: UUID, client: AIClient, trigger: str, since: date | None
+) -> RunSummary:
     saved = await provider.settings.get_settings(user_id)
+    opts = ai_options.from_stored(saved.ai_options)
+    threshold = ai_options.threshold(saved.ai_auto_apply_threshold)
     summary = RunSummary()
-    remaining = await remaining_this_month(provider, user_id, saved)
-    if remaining <= 0:
-        summary.limit_reached = True
-        return summary
     candidates = await find_candidates(provider, user_id, since)
-    groups = candidates.groups[: min(max_groups, remaining)]
-    threshold = saved.ai_auto_apply_threshold
+    groups = candidates.groups
     if not groups:
         return summary
 
     conn = client.conn
+    system = system_prompt(opts.system_prompt)
+    examples = candidates.examples if opts.send_examples else []
     ai_run = AIRun(user_id=user_id, trigger=trigger, provider=conn.provider, model=conn.model)
-    for start in range(0, len(groups), BATCH_SIZE):
-        batch = groups[start : start + BATCH_SIZE]
+    for start in range(0, len(groups), opts.batch_size):
+        batch = groups[start : start + opts.batch_size]
         request = build_request(
             batch,
             candidates.categories,
             candidates.income_ids,
             candidates.account_types,
-            candidates.examples,
+            examples,
+            system,
         )
         try:
-            reply = await client.chat_json(request.system, request.user, 120 * len(batch) + 200)
+            reply = await client.chat_json(
+                request.system, request.user, opts.output_tokens(len(batch)), opts.temperature
+            )
         except AIProviderError as exc:
             ai_run.status = "partial" if ai_run.requests else "error"
             ai_run.error = str(exc)[:255]
@@ -269,26 +273,18 @@ async def run(
         new: list[AISuggestion] = []
         for r in parse_reply(request, reply.data):
             rows = _suggestions_for(
-                r.group,
-                r.category,
-                r.confidence,
-                r.reason,
-                r.rule_pattern,
-                user_id,
-                conn,
-                threshold,
+                r.group, r.category, r.confidence, r.reason, user_id, conn, threshold
             )
             if rows and rows[0].status == SuggestionStatus.AUTO_APPLIED:
                 summary.applied += await _apply(provider, r.group.transactions, rows[0].category_id)
             new += rows
         await provider.ai.save_suggestions(new)
         summary.groups_sent += len(batch)
-        summary.suggestions += sum(1 for s in new if s.status == SuggestionStatus.PENDING)
+        summary.left += sum(1 for s in new if s.status == SuggestionStatus.PENDING)
         summary.unknown += sum(1 for s in new if s.status == SuggestionStatus.UNKNOWN)
 
     if ai_run.requests or ai_run.error:
         summary.run = await provider.ai.save_run(ai_run)
-    summary.limit_reached = remaining < len(candidates.groups)
     return summary
 
 
@@ -305,15 +301,14 @@ async def _apply(provider: DataProvider, txs: list[Transaction], category_id: UU
 
 
 async def run_after_sync(provider: DataProvider, user_id: UUID) -> RunSummary | None:
-    """After a bank sync: categorize recent transactions the rules missed, if the
-    user turned that on. Never raises (a sync must not fail because of the AI)."""
+    """After a bank sync: categorize what the rules missed, if the user turned that
+    on. Never raises (a sync must not fail because of the AI)."""
     try:
         saved = await provider.settings.get_settings(user_id)
         conn = connection_for(saved)
         if conn is None or not saved.ai_run_after_sync:
             return None
-        since = date.today() - timedelta(days=AFTER_SYNC_DAYS)
-        summary = await run(provider, user_id, AIClient(conn), trigger="sync", since=since)
+        summary = await run(provider, user_id, AIClient(conn), trigger="sync")
         if summary.error:
             logger.warning("AI categorization after sync: %s", summary.error)
         return summary
@@ -323,8 +318,9 @@ async def run_after_sync(provider: DataProvider, user_id: UUID) -> RunSummary | 
 
 
 async def undo(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]) -> int:
-    """Take back automatically applied categories; the suggestions go back to
-    "To review". Transactions the user has re-categorized since are left alone."""
+    """Take back automatically applied categories: the transactions become
+    uncategorized again (and are not sent again). Ones the user re-categorized
+    since are left alone."""
     undone = 0
     changed: list[AISuggestion] = []
     for s in await provider.ai.get_suggestions(suggestion_ids):
@@ -335,7 +331,7 @@ async def undo(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]
             tx.category_id = None
             await provider.transactions.update_transaction(tx)
             undone += 1
-            s.status, s.resolved_at = SuggestionStatus.PENDING, None
+            s.status, s.resolved_at = SuggestionStatus.REJECTED, datetime.now(UTC)
         else:
             s.status = SuggestionStatus.CHANGED
         changed.append(s)
@@ -370,43 +366,3 @@ async def record_user_category(
         return
     s.resolved_at = datetime.now(UTC)
     await provider.ai.save_suggestions([s])
-
-
-async def decide(
-    provider: DataProvider,
-    user_id: UUID,
-    suggestion_ids: list[UUID],
-    category_id: UUID | None,
-) -> int:
-    """Apply ``category_id`` to these suggestions' transactions (None = skip them).
-
-    Only pending suggestions of this user are touched, and only transactions that
-    are still uncategorized get the category. Returns how many were categorized.
-    """
-    if category_id is not None:
-        category = await provider.categories.get_category(category_id)
-        if category is None or category.user_id != user_id or category.is_hidden:
-            raise ValueError("Unknown category.")
-    now = datetime.now(UTC)
-    applied = 0
-    resolved: list[AISuggestion] = []
-    for s in await provider.ai.get_suggestions(suggestion_ids):
-        if s.user_id != user_id or s.status != SuggestionStatus.PENDING:
-            continue
-        if category_id is None:
-            s.status = SuggestionStatus.REJECTED
-        else:
-            tx = await provider.transactions.get_transaction(s.transaction_id)
-            if tx is not None and tx.category_id is None:
-                tx.category_id = category_id
-                await provider.transactions.update_transaction(tx)
-                applied += 1
-            s.status = (
-                SuggestionStatus.ACCEPTED
-                if category_id == s.category_id
-                else SuggestionStatus.CHANGED
-            )
-        s.resolved_at = now
-        resolved.append(s)
-    await provider.ai.save_suggestions(resolved)
-    return applied

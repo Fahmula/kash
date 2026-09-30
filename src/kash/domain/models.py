@@ -433,6 +433,7 @@ class UserSettings(BaseDomainModel):
     ai_auto_apply_threshold: float | None = None  # None = never auto-apply
     ai_monthly_limit: int | None = None
     ai_run_after_sync: bool = True
+    ai_options: dict[str, Any] = Field(default_factory=dict)  # services/ai/options.py
     ai_exclusions_seeded: bool = False
     # Dashboard cards per device (services/dashboard_layout.py); {} = defaults.
     dashboard_layout: dict[str, Any] = Field(default_factory=dict)

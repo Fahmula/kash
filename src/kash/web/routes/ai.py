@@ -1,27 +1,31 @@
-"""Settings → AI categorization (optional, off by default; docs/AI_PLAN.md phase A)."""
+"""AI categorization: Settings card and the AI page (docs/AI_PLAN.md).
+
+AI is a fallback after rules and transfer linking. Answers at or above the
+confidence threshold are applied automatically; everything else stays in the
+normal Uncategorized list. The AI page is for looking back (recent AI
+categorizations, Undo), approving rule proposals, and running it by hand.
+"""
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import AISuggestion, SuggestionStatus, Transaction, UserSettings
-from kash.services.ai.categorize import (
-    BATCH_SIZE,
-    MAX_GROUPS_PER_RUN,
-    connection_for,
-    find_candidates,
-    group_key,
-    remaining_this_month,
-    saved_key,
-)
-from kash.services.ai.categorize import decide as decide_suggestions
+from kash.domain.models import AISuggestion, Category, SuggestionStatus, Transaction, UserSettings
+from kash.services.ai import categorize, rule_proposals
+from kash.services.ai import options as ai_options
+from kash.services.ai.categorize import connection_for, find_candidates, saved_key
 from kash.services.ai.categorize import run as run_categorization
 from kash.services.ai.categorize import undo as undo_suggestions
-from kash.services.ai.prompt import build_request
+from kash.services.ai.prompt import (
+    DEFAULT_INSTRUCTIONS,
+    OUTPUT_FORMAT,
+    build_request,
+    system_prompt,
+)
 from kash.services.ai.providers import (
     PRESETS,
     AIClient,
@@ -31,34 +35,20 @@ from kash.services.ai.providers import (
     is_plain_http_to_remote,
 )
 from kash.services.security import encrypt_credentials
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to, rule_choices
+from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
 router = APIRouter()
 
-# Settings → "Apply categories automatically": form value -> threshold (None = never).
-AUTO_APPLY_LEVELS: dict[str, float | None] = {
-    "never": None,
-    "95": 0.95,
-    "90": 0.90,
-    "85": 0.85,
-    "80": 0.80,
-    "70": 0.70,
-    # Older form values (phase A) keep working.
-    "very_sure": 0.95,
-    "fairly_sure": 0.85,
+THRESHOLD_LABELS = {
+    0.95: "95%: only when very sure",
+    0.90: "90% (recommended)",
+    0.85: "85%",
+    0.80: "80%",
+    0.70: "70%",
+    0.60: "60%: more automatic, more mistakes",
 }
-AUTO_APPLY_CHOICES = [
-    ("never", "Never: always ask me"),
-    ("95", "When at least 95% sure (recommended)"),
-    ("90", "When at least 90% sure"),
-    ("85", "When at least 85% sure"),
-    ("80", "When at least 80% sure"),
-    ("70", "When at least 70% sure"),
-]
-DEFAULT_MONTHLY_LIMIT = 500
-MAX_EXCLUDED_SHOWN = 50
-MAX_APPLIED_SHOWN = 200  # most recent auto-applied transactions listed for Undo
-MAX_MONTHLY_LIMIT = 100_000
+RECENT_SHOWN = 10  # recent AI categorizations shown before "Show all"
+RECENT_ALL = 200
 
 
 def settings_context(saved: UserSettings) -> dict[str, Any]:
@@ -67,8 +57,7 @@ def settings_context(saved: UserSettings) -> dict[str, Any]:
     provider = saved.ai_provider or "openai"
     preset = PRESETS.get(provider, PRESETS["openai"])
     base_url = (saved.ai_base_url or preset.base_url) if preset.custom_url else ""
-    threshold = saved.ai_auto_apply_threshold
-    level = "never" if threshold is None else str(round(threshold * 100))
+    opts = ai_options.from_stored(saved.ai_options)
     return {
         "ai": saved,
         "ai_presets": PRESETS,
@@ -76,40 +65,67 @@ def settings_context(saved: UserSettings) -> dict[str, Any]:
         "ai_base_url": base_url,
         "ai_key_hint": f"••••{key[-4:]}" if len(key) >= 8 else ("saved" if key else ""),
         "ai_key_unreadable": unreadable,
-        "ai_auto_apply": level,
-        "ai_auto_apply_choices": AUTO_APPLY_CHOICES,
-        "ai_monthly_limit": saved.ai_monthly_limit or DEFAULT_MONTHLY_LIMIT,
+        "ai_threshold": round(ai_options.threshold(saved.ai_auto_apply_threshold) * 100),
+        "ai_threshold_choices": [
+            (round(t * 100), THRESHOLD_LABELS[t]) for t in ai_options.THRESHOLDS
+        ],
+        "ai_opts": opts,
+        "ai_prompt": opts.system_prompt or DEFAULT_INSTRUCTIONS,
+        "ai_default_prompt": DEFAULT_INSTRUCTIONS,
+        "ai_output_format": OUTPUT_FORMAT,
+        "ai_batch_sizes": ai_options.BATCH_SIZES,
+        "ai_tokens_range": ai_options.MAX_TOKENS_RANGE,
         "ai_http_warning": preset.custom_url and is_plain_http_to_remote(base_url),
     }
 
 
-def _limit(value: str) -> int | None:
+def _advanced(form: dict[str, str], current: ai_options.AIOptions) -> ai_options.AIOptions | str:
+    """Advanced options from the form, or an error message."""
+    prompt = form.get("system_prompt", "").strip()
+    if prompt == DEFAULT_INSTRUCTIONS.strip():
+        prompt = ""  # unchanged: keep following the built-in prompt
+    if len(prompt) > ai_options.MAX_PROMPT_CHARS:
+        return f"The prompt is too long (at most {ai_options.MAX_PROMPT_CHARS:,} characters)."
     try:
-        number = int(value)
+        temperature = float(form.get("temperature") or ai_options.DEFAULT_TEMPERATURE)
+        tokens = int(form["max_tokens"]) if form.get("max_tokens", "").strip() else None
+        batch = int(form.get("batch_size") or ai_options.DEFAULT_BATCH_SIZE)
     except ValueError:
-        return None
-    return number if 1 <= number <= MAX_MONTHLY_LIMIT else None
+        return "Temperature, output tokens and batch size must be numbers."
+    low, high = ai_options.MAX_TOKENS_RANGE
+    if not 0 <= temperature <= 1:
+        return "Temperature must be between 0 and 1."
+    if tokens is not None and not low <= tokens <= high:
+        return f"Maximum output tokens must be {low:,}–{high:,}, or empty for automatic."
+    if batch not in ai_options.BATCH_SIZES:
+        return "Unknown batch size."
+    return replace(
+        current,
+        system_prompt=prompt or None,
+        temperature=temperature,
+        max_tokens=tokens,
+        batch_size=batch,
+        send_examples=bool(form.get("send_examples")),
+    )
 
 
 @router.post("/settings/ai")
-async def save_ai_settings(
-    provider: Provider,
-    ai_provider: Annotated[str, Form()],
-    model: Annotated[str, Form()] = "",
-    base_url: Annotated[str, Form()] = "",
-    api_key: Annotated[str, Form()] = "",
-    auto_apply: Annotated[str, Form()] = "never",
-    monthly_limit: Annotated[str, Form()] = str(DEFAULT_MONTHLY_LIMIT),
-    enabled: Annotated[str, Form()] = "",
-    after_sync: Annotated[str, Form()] = "",
-) -> RedirectResponse:
+async def save_ai_settings(request: Request, provider: Provider) -> RedirectResponse:
     """Save the AI settings. An empty key field keeps the saved key."""
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    ai_provider = form.get("ai_provider", "")
+    model, base_url = form.get("model", ""), form.get("base_url", "")
+    api_key, enabled = form.get("api_key", ""), form.get("enabled", "")
     saved = await provider.settings.get_settings(OWNER_USER_ID)
-    if ai_provider not in PRESETS or auto_apply not in AUTO_APPLY_LEVELS:
-        return redirect_to("/settings", error="Unknown AI provider or auto-apply level.")
-    limit = _limit(monthly_limit.strip())
-    if limit is None:
-        return redirect_to("/settings", error=f"Monthly limit must be 1–{MAX_MONTHLY_LIMIT:,}.")
+    try:
+        threshold = int(form.get("threshold", "90")) / 100
+    except ValueError:
+        threshold = -1.0
+    if ai_provider not in PRESETS or threshold not in ai_options.THRESHOLDS:
+        return redirect_to("/settings", error="Unknown AI provider or confidence level.")
+    advanced = _advanced(form, ai_options.from_stored(saved.ai_options))
+    if isinstance(advanced, str):
+        return redirect_to("/settings", error=advanced)
     key = api_key.strip() or saved_key(saved)[0]
     preset = PRESETS[ai_provider]
     if enabled:  # only a complete setup can be switched on
@@ -126,9 +142,9 @@ async def save_ai_settings(
             "ai_base_url": base_url.strip().rstrip("/") if preset.custom_url else None,
             "ai_model": model.strip() or None,
             "ai_api_key_encrypted": encrypt_credentials(key) if key else None,
-            "ai_auto_apply_threshold": AUTO_APPLY_LEVELS[auto_apply],
-            "ai_monthly_limit": limit,
-            "ai_run_after_sync": bool(after_sync),
+            "ai_auto_apply_threshold": threshold,
+            "ai_run_after_sync": bool(form.get("after_sync")),
+            "ai_options": ai_options.to_stored(advanced),
         }
     )
     await provider.settings.save_settings(updated)
@@ -173,105 +189,106 @@ async def remove_ai_key(provider: Provider) -> RedirectResponse:
     return redirect_to("/settings", notice="API key removed.")
 
 
-# --- Review page (phase B: suggestions only) -----------------------------------------
+# --- AI page: history, rule proposals, run by hand -----------------------------------
 
 
 @dataclass
-class ReviewGroup:
-    """Pending suggestions for one merchant, shown and decided together."""
-
-    category_id: UUID | None
-    confidence: float
-    reason: str | None
-    suggestions: list[AISuggestion] = field(default_factory=list)
-    transactions: list[Transaction] = field(default_factory=list)
+class HistoryRow:
+    suggestion: AISuggestion
+    transaction: Transaction
+    category: Category | None  # what the AI chose
+    current: Category | None  # the transaction's category now
 
     @property
-    def ids(self) -> str:
-        return ",".join(str(s.id) for s in self.suggestions)
-
-    @property
-    def likely(self) -> bool:
-        return self.confidence >= 0.8
+    def active(self) -> bool:
+        """The AI's category is still in place (so Undo is offered)."""
+        return (
+            self.suggestion.status == SuggestionStatus.AUTO_APPLIED
+            and self.transaction.category_id == self.suggestion.category_id
+        )
 
     @property
     def percent(self) -> int:
-        return round(self.confidence * 100)
+        return round(self.suggestion.confidence * 100)
 
 
-async def _review_groups(
-    provider: Provider, status: SuggestionStatus = SuggestionStatus.PENDING, limit: int = 0
-) -> list[ReviewGroup]:
-    """Suggestions with ``status`` grouped by merchant. Pending ones whose transaction
-    got a category some other way, and applied ones the user changed, are left out."""
-    groups: dict[tuple[str, UUID | None], ReviewGroup] = {}
-    rows = await provider.ai.list_suggestions(OWNER_USER_ID, status.value)
-    for s in rows[:limit] if limit else rows:
+HISTORY_STATUSES = (
+    SuggestionStatus.AUTO_APPLIED,
+    SuggestionStatus.ACCEPTED,  # the user took the AI's category (e.g. from an older version)
+    SuggestionStatus.CHANGED,
+    SuggestionStatus.REJECTED,
+)
+
+
+async def _history(provider: Provider, limit: int) -> tuple[list[HistoryRow], int]:
+    """What the AI categorized, newest first: (rows, total)."""
+    categories = {
+        c.id: c
+        for c in await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+    }
+    rows = [
+        s
+        for s in await provider.ai.list_suggestions(OWNER_USER_ID)
+        if s.status in HISTORY_STATUSES and s.category_id is not None
+    ]
+    rows.sort(key=lambda s: s.resolved_at or s.created_at, reverse=True)
+    history = []
+    for s in rows[:limit]:
         tx = await provider.transactions.get_transaction(s.transaction_id)
-        expected = None if status == SuggestionStatus.PENDING else s.category_id
-        if tx is None or tx.category_id != expected:
-            continue
-        key = (group_key(tx), s.category_id)
-        group = groups.setdefault(key, ReviewGroup(s.category_id, s.confidence, s.reason))
-        group.confidence = min(group.confidence, s.confidence)
-        group.suggestions.append(s)
-        group.transactions.append(tx)
-    ordered = sorted(groups.values(), key=lambda g: (-len(g.transactions), -g.confidence))
-    for g in ordered:
-        g.transactions.sort(key=lambda t: t.date, reverse=True)
-    return ordered
+        if tx is not None:
+            history.append(
+                HistoryRow(
+                    s,
+                    tx,
+                    categories.get(s.category_id) if s.category_id else None,
+                    categories.get(tx.category_id) if tx.category_id else None,
+                )
+            )
+    return history, len(rows)
 
 
 @router.get("/ai/review", response_class=HTMLResponse)
-async def ai_review(request: Request, provider: Provider) -> HTMLResponse:
-    """Suggestions to accept, change or skip; ambiguous payments to do by hand."""
+async def ai_review(request: Request, provider: Provider, show: str = "") -> HTMLResponse:
+    """Recent AI categorizations (with Undo), rule proposals, and a manual run."""
     saved = await provider.settings.get_settings(OWNER_USER_ID)
     candidates = await find_candidates(provider, OWNER_USER_ID)
-    categories = await provider.categories.list_categories(OWNER_USER_ID)
-    accounts = await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True)
+    history, total = await _history(provider, RECENT_ALL if show == "all" else RECENT_SHOWN)
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/ai_review.html",
         context={
             "active_page": "ai_review",
             "ai_ready": connection_for(saved) is not None,
-            "groups": await _review_groups(provider),
-            "applied": await _review_groups(
-                provider, SuggestionStatus.AUTO_APPLIED, MAX_APPLIED_SHOWN
-            ),
-            "auto_apply_percent": (
-                round(saved.ai_auto_apply_threshold * 100)
-                if saved.ai_auto_apply_threshold is not None
-                else None
-            ),
+            "threshold": round(ai_options.threshold(saved.ai_auto_apply_threshold) * 100),
+            "after_sync": saved.ai_run_after_sync,
+            "running": categorize.is_running(),
+            "history": history,
+            "history_total": total,
+            "show_all": show == "all",
+            "proposals": await rule_proposals.find_proposals(provider, OWNER_USER_ID),
+            "ai_conditions": await rule_proposals.ai_added_conditions(provider, OWNER_USER_ID),
             "candidates": candidates,
-            "excluded": candidates.excluded[:MAX_EXCLUDED_SHOWN],
-            "remaining": await remaining_this_month(provider, OWNER_USER_ID, saved),
-            "per_run": MAX_GROUPS_PER_RUN,
-            "runs": await provider.ai.list_runs(OWNER_USER_ID, limit=5),
-            "category_map": {c.id: c for c in categories},
-            # For the transaction pop-up
-            "categories": [c for c in categories if not c.is_hidden],
-            "accounts": accounts,
-            "account_names": {a.id: a.name for a in accounts},
-            "rule_choices": await rule_choices(provider, categories),
+            "runs": await provider.ai.list_runs(OWNER_USER_ID, limit=10),
         },
     )
 
 
 @router.get("/ai/run/preview", response_class=HTMLResponse)
 async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
-    """Exactly what the next request would contain (nothing is sent)."""
+    """Exactly what the first request would contain (nothing is sent)."""
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    opts = ai_options.from_stored(saved.ai_options)
     candidates = await find_candidates(provider, OWNER_USER_ID)
-    batch = candidates.groups[:BATCH_SIZE]
-    payload = (
+    batch = candidates.groups[: opts.batch_size]
+    request_data = (
         build_request(
             batch,
             candidates.categories,
             candidates.income_ids,
             candidates.account_types,
-            candidates.examples,
-        ).payload
+            candidates.examples if opts.send_examples else [],
+            system_prompt(opts.system_prompt),
+        )
         if batch
         else None
     )
@@ -279,7 +296,10 @@ async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
         request=request,
         name="components/ai_preview.html",
         context={
-            "payload": json.dumps(payload, indent=2, ensure_ascii=False) if payload else "",
+            "payload": json.dumps(request_data.payload, indent=2, ensure_ascii=False)
+            if request_data
+            else "",
+            "system": request_data.system if request_data else "",
             "groups": len(batch),
             "total_groups": len(candidates.groups),
         },
@@ -287,74 +307,62 @@ async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
 
 
 @router.post("/ai/run")
-async def ai_run(provider: Provider) -> RedirectResponse:
-    """Ask the AI about the next batch of uncategorized transactions."""
+async def ai_run(provider: Provider, background: BackgroundTasks) -> RedirectResponse:
+    """Categorize every eligible uncategorized transaction now (in the background)."""
     conn = connection_for(await provider.settings.get_settings(OWNER_USER_ID))
     if conn is None:
         return redirect_to("/ai/review", error="Turn on AI categorization in Settings first.")
-    summary = await run_categorization(provider, OWNER_USER_ID, AIClient(conn))
-    if summary.error and not summary.groups_sent:
-        return redirect_to("/ai/review", error=f"AI request failed: {summary.error}")
-    if summary.groups_sent == 0:
-        message = "Monthly AI limit reached." if summary.limit_reached else "Nothing to categorize."
-        return redirect_to("/ai/review", notice=message)
-    parts = [f"{summary.suggestions} suggestion{'s' if summary.suggestions != 1 else ''}"]
-    if summary.applied:
-        parts.insert(0, f"{summary.applied} categorized automatically")
-    if summary.unknown:
-        parts.append(f"{summary.unknown} the AI wasn't sure about")
-    if summary.error:
-        parts.append(f"stopped early: {summary.error}")
-    return redirect_to("/ai/review", notice="AI done: " + ", ".join(parts) + ".")
-
-
-@router.post("/ai/decide")
-async def ai_decide(request: Request, provider: Provider) -> RedirectResponse:
-    """Accept or skip one merchant's suggestions, or accept every card at once.
-
-    The form holds ``ids_<n>`` and ``category_<n>`` per card; the pressed button
-    sends ``decide`` = "accept:<n>", "skip:<n>" or "accept:all". Accepting uses
-    the category chosen on the card, so changes made before "Accept all" count.
-    """
-    form = await request.form()
-    action, _, which = str(form.get("decide", "")).partition(":")
-    if action not in ("accept", "skip"):
-        return redirect_to("/ai/review", error="Unknown action.")
-    cards = sorted(
-        {key.removeprefix("ids_") for key in form if key.startswith("ids_")}
-        if which == "all" and action == "accept"
-        else {which}
-    )
-    try:  # read every card before changing anything
-        decisions = [
-            (
-                [UUID(part) for part in str(form.get(f"ids_{card}", "")).split(",") if part],
-                UUID(str(form.get(f"category_{card}", ""))) if action == "accept" else None,
-            )
-            for card in cards
-        ]
-    except ValueError:
-        return redirect_to("/ai/review", error="Choose a category.")
-    applied = 0
-    try:
-        for suggestion_ids, chosen in decisions:
-            applied += await decide_suggestions(provider, OWNER_USER_ID, suggestion_ids, chosen)
-    except ValueError as exc:
-        return redirect_to("/ai/review", error=str(exc))
-    if action == "skip":
-        return redirect_to("/ai/review", notice="Skipped.")
+    if categorize.is_running():
+        return redirect_to("/ai/review", notice="AI is already categorizing. Refresh in a moment.")
+    groups = len((await find_candidates(provider, OWNER_USER_ID)).groups)
+    if not groups:
+        return redirect_to("/ai/review", notice="Nothing to categorize.")
+    background.add_task(run_categorization, provider, OWNER_USER_ID, AIClient(conn))
+    noun = "merchant" if groups == 1 else "merchants"
     return redirect_to(
-        "/ai/review", notice=f"Categorized {applied} transaction{'s' if applied != 1 else ''}."
+        "/ai/review", notice=f"Categorizing {groups} {noun}. Refresh in a moment to see results."
     )
 
 
 @router.post("/ai/undo")
 async def ai_undo(provider: Provider, ids: Annotated[str, Form()]) -> RedirectResponse:
-    """Take back categories the AI applied; they go back to "To review"."""
+    """Take back categories the AI applied; the transactions are uncategorized again."""
     try:
         suggestion_ids = [UUID(part) for part in ids.split(",") if part]
     except ValueError:
         return redirect_to("/ai/review", error="Unknown suggestion.")
     undone = await undo_suggestions(provider, OWNER_USER_ID, suggestion_ids)
     noun = "transaction" if undone == 1 else "transactions"
-    return redirect_to("/ai/review", notice=f"Undone for {undone} {noun}; back in To review.")
+    return redirect_to("/ai/review", notice=f"Undone for {undone} {noun}; now uncategorized.")
+
+
+@router.post("/ai/proposals/{key}/apply")
+async def ai_apply_proposal(key: str, provider: Provider) -> RedirectResponse:
+    """Approve a rule proposal."""
+    proposal = await rule_proposals.apply_proposal(provider, OWNER_USER_ID, key)
+    if proposal is None:
+        return redirect_to("/ai/review", error="That proposal no longer applies.")
+    target = (
+        f"added to rule “{proposal.rule.name}”"
+        if proposal.rule
+        else f"new rule “{proposal.category.name}”"
+    )
+    return redirect_to(
+        "/ai/review",
+        notice=f"Rule updated: {proposal.condition['field']} contains "
+        f"“{proposal.condition['value']}” {target}.",
+    )
+
+
+@router.post("/ai/proposals/{key}/dismiss")
+async def ai_dismiss_proposal(key: str, provider: Provider) -> RedirectResponse:
+    await rule_proposals.dismiss_proposal(provider, OWNER_USER_ID, key)
+    return redirect_to("/ai/review", notice="Proposal dismissed.")
+
+
+@router.post("/ai/rules/{rule_id}/conditions/{index}/remove")
+async def ai_remove_condition(rule_id: UUID, index: int, provider: Provider) -> RedirectResponse:
+    """Remove a condition the AI added (never one the user wrote)."""
+    if await rule_proposals.remove_ai_condition(provider, OWNER_USER_ID, rule_id, index):
+        return redirect_to("/ai/review", notice="AI condition removed.")
+    return redirect_to("/ai/review", error="That condition no longer exists.")

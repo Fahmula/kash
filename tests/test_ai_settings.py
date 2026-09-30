@@ -156,8 +156,7 @@ def _save(client, **fields):
     data = {
         "ai_provider": "openai",
         "model": "gpt-x",
-        "auto_apply": "never",
-        "monthly_limit": "500",
+        "threshold": "90",
     }
     return client.post("/settings/ai", data=data | fields, follow_redirects=False)
 
@@ -189,7 +188,7 @@ def test_key_is_encrypted_and_never_shown(client, run, provider) -> None:
 def test_only_a_complete_setup_can_be_enabled(client, run, provider) -> None:
     assert "needs+an+API+key" in _save(client, enabled="1").headers["location"]
     assert "choose+a+model" in _save(client, api_key=KEY, model="", enabled="1").headers["location"]
-    assert "Monthly+limit" in _save(client, monthly_limit="0").headers["location"]
+    assert "confidence" in _save(client, threshold="42").headers["location"]
     assert "Unknown" in _save(client, ai_provider="skynet").headers["location"]
     assert run(provider.settings.get_settings, OWNER_USER_ID).ai_enabled is False
 
@@ -199,12 +198,39 @@ def test_only_a_complete_setup_can_be_enabled(client, run, provider) -> None:
     assert saved.ai_provider == "ollama" and saved.ai_base_url == "http://192.168.1.20:11434/v1"
 
 
-def test_auto_apply_levels_and_limit(client, run, provider) -> None:
-    _save(client, auto_apply="very_sure", monthly_limit="250")
+def test_threshold_and_advanced_settings(client, run, provider) -> None:
+    from kash.services.ai.options import from_stored
+    from kash.services.ai.prompt import DEFAULT_INSTRUCTIONS
+
+    html = client.get("/settings").text
+    assert '<option value="90" selected>90% (recommended)</option>' in html  # default
+    assert "Advanced" in html and "Be conservative" in html  # built-in prompt shown
+
+    _save(client, threshold="95", temperature="0.2", max_tokens="1500", batch_size="10",
+          system_prompt="  Only food.  ", send_examples="1")  # fmt: skip
     saved = run(provider.settings.get_settings, OWNER_USER_ID)
-    assert (saved.ai_auto_apply_threshold, saved.ai_monthly_limit) == (0.95, 250)
-    _save(client, auto_apply="never")
-    assert run(provider.settings.get_settings, OWNER_USER_ID).ai_auto_apply_threshold is None
+    opts = from_stored(saved.ai_options)
+    assert saved.ai_auto_apply_threshold == 0.95
+    assert (opts.system_prompt, opts.temperature, opts.max_tokens, opts.batch_size) == (
+        "Only food.", 0.2, 1500, 10,
+    )  # fmt: skip
+    assert opts.send_examples is True
+
+    # The unchanged built-in prompt is not stored (improvements to it reach everyone).
+    _save(client, system_prompt=DEFAULT_INSTRUCTIONS)
+    saved = run(provider.settings.get_settings, OWNER_USER_ID)
+    assert saved.ai_options == {"send_examples": False}  # everything else default
+
+    for bad in ({"temperature": "3"}, {"max_tokens": "5"}, {"batch_size": "7"},
+                {"temperature": "hot"}):  # fmt: skip
+        assert "error=" in _save(client, **bad).headers["location"]
+
+
+def test_old_never_setting_now_means_the_default_threshold() -> None:
+    from kash.services.ai.options import DEFAULT_THRESHOLD, threshold
+
+    assert threshold(None) == DEFAULT_THRESHOLD and threshold(0.85) == 0.85
+    assert threshold(0.42) == DEFAULT_THRESHOLD
 
 
 def test_test_connection_uses_form_values_or_the_saved_key(client, monkeypatch) -> None:

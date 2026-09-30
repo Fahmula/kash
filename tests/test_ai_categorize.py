@@ -1,4 +1,4 @@
-"""AI phase B: what is sent, suggestions, review decisions (docs/AI_PLAN.md)."""
+"""AI categorization: what is sent, how answers are applied, the AI page (docs/AI_PLAN.md)."""
 
 import json
 from datetime import date, timedelta
@@ -23,12 +23,16 @@ class FakeClient:
     def __init__(self, answer=None, fail: str | None = None):
         self.conn = Connection.build("openrouter", "", "test/model", "sk-or-v1-test")
         self.requests: list[dict[str, Any]] = []
+        self.calls: list[dict[str, Any]] = []
         self.answer = answer or (lambda payload: [])
         self.fail = fail
 
-    async def chat_json(self, system: str, user: str, max_tokens: int = 1000) -> ChatResult:
+    async def chat_json(
+        self, system: str, user: str, max_tokens: int = 1000, temperature: float = 0.0
+    ) -> ChatResult:
         payload = json.loads(user)
         self.requests.append(payload)
+        self.calls.append({"system": system, "max_tokens": max_tokens, "temperature": temperature})
         if self.fail:
             raise AIProviderError(self.fail)
         return ChatResult({"results": self.answer(payload)}, 100, 20)
@@ -54,7 +58,7 @@ def _categories(run, provider) -> dict[str, Any]:
     return {c.name: c for c in run(provider.categories.list_categories, OWNER_USER_ID)}
 
 
-def _enable_ai(run, provider, limit: int = 500) -> None:
+def _enable_ai(run, provider, **extra) -> None:
     saved = run(provider.settings.get_settings, OWNER_USER_ID)
     run(
         provider.settings.save_settings,
@@ -64,7 +68,7 @@ def _enable_ai(run, provider, limit: int = 500) -> None:
                 "ai_provider": "openrouter",
                 "ai_model": "test/model",
                 "ai_api_key_encrypted": encrypt_credentials("sk-or-v1-test"),
-                "ai_monthly_limit": limit,
+                **extra,
             }
         ),
     )
@@ -150,9 +154,9 @@ def test_same_merchant_is_sent_once_and_every_transaction_gets_the_answer(
     fake = FakeClient(_all("Dining & Takeout"))
     summary = run(categorize.run, provider, OWNER_USER_ID, fake)
     assert len(fake.items) == 1 and fake.items[0]["count"] == 3
-    assert summary.suggestions == 3
-    pending = run(provider.ai.list_suggestions, OWNER_USER_ID, "pending")
-    assert len(pending) == 3 and len({s.category_id for s in pending}) == 1
+    assert summary.applied == 3  # 90% sure = the default threshold
+    applied = run(provider.ai.list_suggestions, OWNER_USER_ID, "auto_applied")
+    assert len(applied) == 3 and len({s.category_id for s in applied}) == 1
 
 
 def test_never_sent_twice_and_errors_are_retried_later(client, run, provider) -> None:
@@ -171,23 +175,67 @@ def test_never_sent_twice_and_errors_are_retried_later(client, run, provider) ->
     assert len(ok.items) == 1 and again.requests == []
 
 
-def test_monthly_limit(client, run, provider) -> None:
-    _enable_ai(run, provider, limit=1)
+def test_no_quota_everything_is_sent_in_batches(client, run, provider) -> None:
+    from kash.services.ai.options import AIOptions, to_stored
+
+    _enable_ai(run, provider, ai_options=to_stored(AIOptions(batch_size=10)))
     acc = _account(run, provider)
-    _tx(run, provider, acc, "BURGER KING", "-10")
-    _tx(run, provider, acc, "POPEYES", "-9")
+    for i in range(23):
+        _tx(run, provider, acc, f"MERCHANT {chr(65 + i)}{chr(65 + i)}", "-10")
     fake = FakeClient(_all("Dining & Takeout"))
     summary = run(categorize.run, provider, OWNER_USER_ID, fake)
-    assert len(fake.items) == 1 and summary.limit_reached
-    later = FakeClient(_all("Dining & Takeout"))
-    assert run(categorize.run, provider, OWNER_USER_ID, later).limit_reached
-    assert later.requests == []
+    assert [len(p["items"]) for p in fake.requests] == [10, 10, 3]
+    assert summary.groups_sent == 23 and summary.applied == 23
+    assert run(categorize.find_candidates, provider, OWNER_USER_ID).groups == []
+
+
+def test_prompt_and_advanced_options_are_used(client, run, provider) -> None:
+    from kash.services.ai.options import AIOptions, to_stored
+    from kash.services.ai.prompt import DEFAULT_INSTRUCTIONS, OUTPUT_FORMAT
+
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "BURGER KING", "-10")
+    _tx(
+        run,
+        provider,
+        acc,
+        "SHELL OIL",
+        "-40",
+        category_id=_categories(run, provider)["Transport"].id,
+    )
+    fake = FakeClient()
+    run(categorize.run, provider, OWNER_USER_ID, fake)
+    [call] = fake.calls
+    assert call["system"].startswith(DEFAULT_INSTRUCTIONS) and call["system"].endswith(
+        OUTPUT_FORMAT
+    )
+    assert call["temperature"] == 0.0 and fake.requests[0]["examples"]
+
+    custom = AIOptions(
+        system_prompt="Be brief.", temperature=0.3, max_tokens=900, send_examples=False
+    )
+    _enable_ai(run, provider, ai_options=to_stored(custom))
+    _tx(run, provider, acc, "POPEYES", "-9")
+    fake = FakeClient()
+    run(categorize.run, provider, OWNER_USER_ID, fake)
+    [call] = fake.calls
+    assert call["system"] == "Be brief.\n\n" + OUTPUT_FORMAT  # the format is always added
+    assert (call["temperature"], call["max_tokens"]) == (0.3, 900)
+    assert fake.requests[0]["examples"] == []
+
+
+def test_only_one_run_at_a_time(client, run, provider) -> None:
+    async def overlapping():
+        async with categorize._running:
+            return await categorize.run(provider, OWNER_USER_ID, FakeClient())
+
+    assert run(overlapping).busy is True
 
 
 # --- Reading the reply ----------------------------------------------------------------
 
 
-def test_unknown_unsure_and_invalid_answers_are_not_suggested(client, run, provider) -> None:
+def test_unknown_unsure_and_invalid_answers_are_not_applied(client, run, provider) -> None:
     acc = _account(run, provider)
     for name in ("MYSTERY LLC", "UNSURE CO", "BAD CODE INC", "MISSING SA", "SHOUTY ORG"):
         _tx(run, provider, acc, name, "-12")
@@ -204,9 +252,13 @@ def test_unknown_unsure_and_invalid_answers_are_not_suggested(client, run, provi
         ]
 
     summary = run(categorize.run, provider, OWNER_USER_ID, FakeClient(answer))
-    assert (summary.suggestions, summary.unknown) == (0, 5)
+    # A guess below the threshold is kept for learning but changes nothing.
+    assert (summary.applied, summary.left, summary.unknown) == (0, 2, 3)
     statuses = {s.status for s in run(provider.ai.list_suggestions, OWNER_USER_ID)}
-    assert statuses == {SuggestionStatus.UNKNOWN}
+    assert statuses == {SuggestionStatus.UNKNOWN, SuggestionStatus.PENDING}
+    assert all(
+        t.category_id is None for t in run(provider.transactions.list_transactions, OWNER_USER_ID)
+    )
 
 
 # --- Decisions ------------------------------------------------------------------------
@@ -214,53 +266,6 @@ def test_unknown_unsure_and_invalid_answers_are_not_suggested(client, run, provi
 
 def _pending(run, provider):
     return run(provider.ai.list_suggestions, OWNER_USER_ID, "pending")
-
-
-def test_accept_change_and_skip(client, run, provider) -> None:
-    cats = _categories(run, provider)
-    acc = _account(run, provider)
-    a = _tx(run, provider, acc, "BURGER KING", "-10")
-    b = _tx(run, provider, acc, "US MOBILE", "-25")
-    c = _tx(run, provider, acc, "EBAY", "-98")
-    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
-    by_tx = {s.transaction_id: s for s in _pending(run, provider)}
-
-    food, phone = cats["Dining & Takeout"].id, cats["Utilities"].id
-    assert run(categorize.decide, provider, OWNER_USER_ID, [by_tx[a.id].id], food) == 1
-    assert run(categorize.decide, provider, OWNER_USER_ID, [by_tx[b.id].id], phone) == 1
-    assert run(categorize.decide, provider, OWNER_USER_ID, [by_tx[c.id].id], None) == 0
-
-    assert run(provider.transactions.get_transaction, a.id).category_id == food
-    assert run(provider.transactions.get_transaction, b.id).category_id == phone
-    assert run(provider.transactions.get_transaction, c.id).category_id is None
-    statuses = {
-        s.transaction_id: s.status for s in run(provider.ai.list_suggestions, OWNER_USER_ID)
-    }
-    assert statuses == {
-        a.id: SuggestionStatus.ACCEPTED,
-        b.id: SuggestionStatus.CHANGED,
-        c.id: SuggestionStatus.REJECTED,
-    }
-    # Deciding again does nothing (no longer pending).
-    assert run(categorize.decide, provider, OWNER_USER_ID, [by_tx[c.id].id], food) == 0
-
-
-def test_decide_never_overwrites_and_refuses_hidden_categories(client, run, provider) -> None:
-    cats = _categories(run, provider)
-    acc = _account(run, provider)
-    tx = _tx(run, provider, acc, "BURGER KING", "-10")
-    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
-    [s] = _pending(run, provider)
-
-    hidden = cats["Groceries"].model_copy(update={"is_hidden": True})
-    run(provider.categories.update_category, hidden)
-    with pytest.raises(ValueError, match="Unknown category"):
-        run(categorize.decide, provider, OWNER_USER_ID, [s.id], hidden.id)
-
-    tx.category_id = cats["Shopping"].id  # categorized by hand meanwhile
-    run(provider.transactions.update_transaction, tx)
-    assert run(categorize.decide, provider, OWNER_USER_ID, [s.id], cats["Utilities"].id) == 0
-    assert run(provider.transactions.get_transaction, tx.id).category_id == cats["Shopping"].id
 
 
 # --- Exclusion list -------------------------------------------------------------------
@@ -316,12 +321,12 @@ def test_default_exclusion_patterns(client, run, provider, description, excluded
 # --- Pages ----------------------------------------------------------------------------
 
 
-def test_review_page_run_preview_and_decide(client, run, provider, monkeypatch) -> None:
+def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> None:
     from kash.web.routes import ai as ai_routes
 
-    cats = _categories(run, provider)
     acc = _account(run, provider)
     _tx(run, provider, acc, "BURGER KING #32070", "-10.59")
+    _tx(run, provider, acc, "MYSTERY LLC", "-5")
     _tx(run, provider, acc, "Zelle from JOHN DOE", "500")
 
     # Off: the page explains, and running is refused without contacting anyone.
@@ -329,86 +334,47 @@ def test_review_page_run_preview_and_decide(client, run, provider, monkeypatch) 
     assert "error=Turn+on" in client.post("/ai/run", follow_redirects=False).headers["location"]
 
     _enable_ai(run, provider)
-    fake = FakeClient(_all("Dining & Takeout"))
+
+    def answer(p):
+        by_desc = {i["description"]: i["id"] for i in p["items"]}
+        food = _code(p, "Dining & Takeout")
+        return [
+            {"id": by_desc["BURGER KING ##"], "category": food, "confidence": 0.97},
+            {"id": by_desc["MYSTERY LLC"], "category": food, "confidence": 0.4},
+        ]
+
+    fake = FakeClient(answer)
     monkeypatch.setattr(ai_routes, "AIClient", lambda conn: fake)
 
     preview = client.get("/ai/run/preview").text
     assert "BURGER KING #" in preview and "JOHN DOE" not in preview and fake.requests == []
+    assert "Be conservative" in preview  # the prompt is shown too
 
-    resp = client.post("/ai/run", follow_redirects=False)
-    assert "AI+done%3A+1+suggestion" in resp.headers["location"]
+    resp = client.post("/ai/run", follow_redirects=False)  # runs in the background
+    assert "Categorizing+2+merchants" in resp.headers["location"]
     page = client.get("/ai/review").text
-    assert "Suggested:" in page and "Dining &amp; Takeout" in page and "Likely" in page
-    assert "Needs your review" in page and "Zelle from JOHN DOE" in page
+    assert "Recent AI categorization" in page and "97% sure" in page and "Undo" in page
+    assert "MYSTERY" not in page  # below the threshold: just uncategorized, no inbox
+    assert "Accept" not in page and "To review" not in page
+    uncategorized = client.get("/transactions?category_id=none").text
+    assert "MYSTERY LLC" in uncategorized and "BURGER KING" not in uncategorized
+    assert "AI activity" in client.get("/more").text
 
-    [s] = _pending(run, provider)
-    client.post(
-        "/ai/decide",
-        data={"ids_1": str(s.id), "category_1": str(cats["Dining & Takeout"].id),
-              "decide": "accept:1"},
-    )  # fmt: skip
-    assert "No suggestions waiting" in client.get("/ai/review").text
-    assert "AI suggestions" in client.get("/more").text
+
+def test_history_shows_ten_then_all(client, run, provider) -> None:
+    acc = _account(run, provider)
+    for i in range(12):
+        _tx(run, provider, acc, f"SHOP {chr(65 + i)}{chr(65 + i)}", "-10")
+    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Shopping", 0.95)))
+    page = client.get("/ai/review").text
+    assert page.count(">Undo</button>") == 10 and "Show all 12" in page
+    assert client.get("/ai/review?show=all").text.count(">Undo</button>") == 12
 
 
 def test_sidebar_link_only_when_ai_is_on(client, run, provider) -> None:
     assert 'href="/ai/review"' not in client.get("/").text
     _enable_ai(run, provider)
     assert 'href="/ai/review"' in client.get("/").text
-
-
-def test_accept_all_uses_each_cards_category(client, run, provider) -> None:
-    cats = _categories(run, provider)
-    acc = _account(run, provider)
-    a = _tx(run, provider, acc, "BURGER KING", "-10")
-    b = _tx(run, provider, acc, "US MOBILE", "-25")
-    c = _tx(run, provider, acc, "EBAY", "-98")
-    _enable_ai(run, provider)
-    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
-    by_tx = {s.transaction_id: s for s in _pending(run, provider)}
-    assert "Accept all" in client.get("/ai/review").text
-
-    food, phone = cats["Dining & Takeout"].id, cats["Utilities"].id
-    resp = client.post(
-        "/ai/decide",
-        data={
-            "ids_1": str(by_tx[a.id].id), "category_1": str(food),
-            "ids_2": str(by_tx[b.id].id), "category_2": str(phone),  # changed on the card
-            "ids_3": str(by_tx[c.id].id), "category_3": str(food),
-            "decide": "accept:all",
-        },
-        follow_redirects=False,
-    )  # fmt: skip
-    assert "Categorized+3+transactions" in resp.headers["location"]
-    assert run(provider.transactions.get_transaction, a.id).category_id == food
-    assert run(provider.transactions.get_transaction, b.id).category_id == phone
-    statuses = {
-        s.transaction_id: s.status for s in run(provider.ai.list_suggestions, OWNER_USER_ID)
-    }
-    assert (
-        statuses[b.id] == SuggestionStatus.CHANGED and statuses[a.id] == SuggestionStatus.ACCEPTED
-    )
-
-
-def test_single_card_buttons_only_touch_that_card(client, run, provider) -> None:
-    cats = _categories(run, provider)
-    acc = _account(run, provider)
-    a = _tx(run, provider, acc, "BURGER KING", "-10")
-    b = _tx(run, provider, acc, "US MOBILE", "-25")
-    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_all("Dining & Takeout")))
-    by_tx = {s.transaction_id: s for s in _pending(run, provider)}
-    food = str(cats["Dining & Takeout"].id)
-    form = {"ids_1": str(by_tx[a.id].id), "category_1": food,
-            "ids_2": str(by_tx[b.id].id), "category_2": food}  # fmt: skip
-
-    client.post("/ai/decide", data={**form, "decide": "skip:2"})
-    assert run(provider.transactions.get_transaction, a.id).category_id is None
-    assert [s.transaction_id for s in _pending(run, provider)] == [a.id]
-    client.post("/ai/decide", data={**form, "decide": "accept:1"})
-    assert (
-        run(provider.transactions.get_transaction, a.id).category_id == cats["Dining & Takeout"].id
-    )
-    assert run(provider.transactions.get_transaction, b.id).category_id is None
 
 
 def test_ai_off_never_contacts_a_provider(client, run, provider, monkeypatch) -> None:

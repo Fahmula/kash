@@ -12,8 +12,8 @@ Out of scope for this phase: chat, financial advice, broad insights (TASK-P9-03)
 |---|---|---|
 | 1 | Include up to 30 "merchant → category" examples from the user's history in prompts | Yes, listed in "What Kash sends" |
 | 2 | Ambiguous payments (Zelle, Venmo, …) | Never sent; go to "Needs your review" |
-| 3 | Auto-apply | Never by default; Settings offers 95/90/85/80/70% (phase C) |
-| 4 | Monthly limit | 500 transactions sent per month |
+| 3 | Auto-apply | Always on: at or above the threshold (default 90%, Settings 60–95%) the category is applied; below it the transaction stays uncategorized (2026-09-30) |
+| 4 | Limits | None in the app (removed 2026-09-30); provider errors and rate limits stop a run, the rest is tried next time |
 | 5 | Gemini | Its OpenAI-compatible endpoint; native adapter only if needed |
 
 ## Pipeline
@@ -26,11 +26,13 @@ import / manual entry
   → ambiguity list ("ai_exclusion" rules)   → never sent, "Needs your review"
   → group by merchant key + direction, batch (~25 groups/request)
   → validate reply (category code from the list, or unknown)
-  → ≥ threshold: apply (AI badge, Undo) | 0.5–threshold: suggestion | < 0.5 / unknown: left
+  → ≥ threshold: apply (AI badge, Undo) | below / unknown: left uncategorized (normal list)
   → record outcome per transaction (never sent twice)
 ```
-Runs after each bank sync (new transactions only) and from a "Categorize with AI" button
-(backlog, with a preview of what will be sent). Never on page load; never when disabled.
+Runs after each bank sync and from "Categorize now" on the AI page (with a preview of
+what will be sent). Never on page load; never when disabled. One run at a time.
+The AI page is not an inbox: it shows recent AI categorizations (Undo), rule proposals,
+AI-added rule conditions and the request log.
 
 ## Components
 - `services/ai/providers.py`: presets (OpenAI, Gemini via OpenAI-compatible endpoint, OpenRouter,
@@ -66,4 +68,5 @@ cannot create rules or take actions.
 - [x] **B. Suggestions only** (2026-09-29): eligibility, masking, seeded exclusions, backlog button + preview, review page (`/ai/review`, More → AI suggestions). Migration 0006.
 - [x] **C. Automatic** (2026-09-29): auto-apply threshold in Settings (percent), after-sync run (last 30 days, toggle, migration 0007, never fails a sync), AI badge in Transactions, "Categorized automatically" list with Undo (back to To review), manual re-categorizing recorded as accepted/changed.
 - [ ] **D. Exclusions editor**: "AI exclusions" tab on the Rules page.
-- [ ] **E. Rules**: rule proposals from AI results and corrections, safety checks, review-page checkbox.
+- [x] **Automatic by default** (2026-09-30): threshold always applies (no "never"), no quotas, AI page = history + proposals, Settings split into basic + Advanced (prompt override, temperature, output tokens, batch size, examples; migration 0008 `ai_options`), one built-in prompt with a fixed output format.
+- [x] **E. Rules** (2026-09-30): `services/ai/rule_proposals.py`. Evidence = AI-categorized transactions still in the AI's category, and user choices after an AI answer; ≥ 3 per merchant + category. Condition = `merchant contains <words every store shares>` (description only without a merchant); rejected if it matches a transaction in another category, a rule already covers it, or it's only generic words. Prefers adding a condition to the user's rule for that category (`add_condition`), else `create_rule` placed after all rules. Applied only on Approve; AI-added conditions are listed in `rule.config["ai_conditions"]` and only those can be removed (AI page); dismissals stored in `ai_options`.

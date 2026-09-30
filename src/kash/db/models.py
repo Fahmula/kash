@@ -120,6 +120,8 @@ class UserSettingsModel(Base, TimestampMixin):
     ai_run_after_sync: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true(), nullable=False
     )
+    # Advanced AI settings and dismissed rule proposals (0008, services/ai/options.py)
+    ai_options: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
     # The default AI exclusion list (Zelle, Venmo, …) was added once (0006)
     ai_exclusions_seeded: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
