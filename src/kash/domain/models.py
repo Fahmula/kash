@@ -445,6 +445,7 @@ class UserSettings(BaseDomainModel):
     currency_code: str = "USD"
     currency_symbol: str = "$"
     locale: str = "en_US"
+    font_scale: int = 100  # text size, % (Settings → Display)
     # Automatic bank sync; None = not set in the app, use the environment defaults.
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None

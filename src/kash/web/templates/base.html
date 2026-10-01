@@ -1,7 +1,7 @@
 {% from "components/icons.html" import icon %}
 <!DOCTYPE html>
 {% set ui = display() %}
-<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}">
+<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}"{% if ui.font_scale != 100 %} style="font-size: {{ ui.font_scale }}%"{% endif %}>
 <head>
   <script>
     // "Follow system": pick light or dark before the page paints, and follow changes.
@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="{{ static_url("css/app.css") }}">
   
   <script src="{{ static_url("js/htmx.min.js") }}"></script>
+  {% include "components/pwa_head.html" %}
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col md:flex-row">
 
@@ -42,7 +43,7 @@
       </div>
       <div>
         <h1 class="text-lg font-bold tracking-tight text-white leading-none">Kash</h1>
-        <span class="text-[10px] text-slate-400 font-medium">Personal Finance</span>
+        <span class="text-[0.625rem] text-slate-400 font-medium">Personal Finance</span>
       </div>
     </div>
 
@@ -124,10 +125,10 @@
         </div>
         <div class="min-w-0 flex-1">
           <p class="text-xs font-semibold text-white truncate">{{ (request.state.user_name | default("")) or "Kash" }}</p>
-          <p class="text-[10px] text-emerald-400 font-medium">Self-Hosted</p>
+          <p class="text-[0.625rem] text-emerald-400 font-medium">Self-Hosted</p>
         </div>
         <form method="post" action="/logout">
-          <button type="submit" class="text-[11px] font-semibold text-slate-400 hover:text-white transition-colors" title="Log out">Log out</button>
+          <button type="submit" class="text-[0.6875rem] font-semibold text-slate-400 hover:text-white transition-colors" title="Log out">Log out</button>
         </form>
       </div>
     </div>

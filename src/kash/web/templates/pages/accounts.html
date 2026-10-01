@@ -3,8 +3,8 @@
 {% block title %}Accounts - Kash{% endblock %}
 
 {% macro cash_flow_badge(acc) -%}
-{% if acc.cash_flow.value == "income" %}<span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[10px]" title="Only money in with an Income category counts toward income">Income only</span>
-{% elif acc.cash_flow.value == "none" %}<span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[10px]" title="Not counted in income, spending, budgets or reports; still in net worth">Not in income &amp; spending</span>{% endif %}
+{% if acc.cash_flow.value == "income" %}<span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[0.625rem]" title="Only money in with an Income category counts toward income">Income only</span>
+{% elif acc.cash_flow.value == "none" %}<span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[0.625rem]" title="Not counted in income, spending, budgets or reports; still in net worth">Not in income &amp; spending</span>{% endif %}
 {%- endmacro %}
 {% block content %}
 <div class="space-y-5 max-w-4xl mx-auto pb-6">
@@ -36,15 +36,15 @@
     <!-- 3-Column Asset & Liability Breakdown -->
     <div class="grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-white/10 text-xs">
       <div>
-        <div class="text-[11px] text-slate-400 font-medium">Banking & Cash</div>
+        <div class="text-[0.6875rem] text-slate-400 font-medium">Banking & Cash</div>
         <div class="text-sm font-bold text-white mt-0.5">{{ total_banking | money }}</div>
       </div>
       <div class="border-l border-white/10 pl-3">
-        <div class="text-[11px] text-slate-400 font-medium">Investments</div>
+        <div class="text-[0.6875rem] text-slate-400 font-medium">Investments</div>
         <div class="text-sm font-bold text-emerald-300 mt-0.5">{{ total_investments | money }}</div>
       </div>
       <div class="border-l border-white/10 pl-3">
-        <div class="text-[11px] text-slate-400 font-medium">Liabilities</div>
+        <div class="text-[0.6875rem] text-slate-400 font-medium">Liabilities</div>
         <div class="text-sm font-bold text-rose-300 mt-0.5">{{ total_liabilities | money }}</div>
       </div>
     </div>
@@ -129,10 +129,10 @@
               <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
               {{ cash_flow_badge(acc) }}
               {% if not acc.is_active %}
-                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[0.625rem]">Sync Paused</span>
               {% endif %}
               {% if not acc.show_in_balance %}
-                <span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[10px]" title="Not in the dashboard's Total Banking Balance; still counted in net worth">Hidden on dashboard</span>
+                <span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[0.625rem]" title="Not in the dashboard's Total Banking Balance; still counted in net worth">Hidden on dashboard</span>
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -191,9 +191,9 @@
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
               {{ cash_flow_badge(acc) }}
-              <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[10px]">Investment</span>
+              <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[0.625rem]">Investment</span>
               {% if not acc.is_active %}
-                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[0.625rem]">Sync Paused</span>
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -252,7 +252,7 @@
               <span class="font-bold text-sm text-slate-900 truncate">{{ acc.name }}</span>
               {{ cash_flow_badge(acc) }}
               {% if not acc.is_active %}
-                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[10px]">Sync Paused</span>
+                <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold text-[0.625rem]">Sync Paused</span>
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -324,7 +324,7 @@
             placeholder="Paste your base64-encoded SimpleFIN Setup Token..."
             class="textarea textarea-bordered w-full rounded-2xl text-xs font-mono bg-slate-50 border-slate-200 focus:bg-white focus:border-emerald-500"
           ></textarea>
-          <p class="text-[11px] text-slate-400 mt-1.5">
+          <p class="text-[0.6875rem] text-slate-400 mt-1.5">
             Obtain a token from your <a href="https://bridge.simplefin.org" target="_blank" class="text-emerald-600 underline font-medium">SimpleFIN Bridge</a> account. Kash will claim the Access URL and store it with AES-256-GCM encryption.
           </p>
         </div>
@@ -397,7 +397,7 @@
         <input id="edit-acc-balance" type="checkbox" name="show_in_balance" value="1" class="checkbox checkbox-sm checkbox-success mt-0.5" />
         <span class="text-sm text-slate-700">
           <span class="font-semibold">Show in the dashboard's Total Banking Balance</span>
-          <span class="block text-[11px] text-slate-400">Untick for money you don't want to see there (e.g. a savings goal). It still counts in your net worth and on this page.</span>
+          <span class="block text-[0.6875rem] text-slate-400">Untick for money you don't want to see there (e.g. a savings goal). It still counts in your net worth and on this page.</span>
         </span>
       </label>
       <div>
@@ -407,7 +407,7 @@
           <option value="income">Count income only</option>
           <option value="none">Don't count</option>
         </select>
-        <p class="text-[11px] text-slate-400 mt-1">
+        <p class="text-[0.6875rem] text-slate-400 mt-1">
           What this account adds to income, spending, budgets and reports. <strong>Count everything</strong>: every transaction, as your rules and categories decide.
           <strong>Count income only</strong>: only money in that has an Income category (e.g. dividends your rules file under one); buys, sells and transfers never count.
           <strong>Don't count</strong>: only its balance (net worth). Balances aren't affected.
