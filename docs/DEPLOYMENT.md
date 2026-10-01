@@ -137,6 +137,20 @@ Keep the `.env` file (especially `DATA_ENCRYPTION_KEY` and `SECRET_KEY`) with th
 - Forgot your password (or the login email)? See **Reset the password** below.
 - To reach Kash from outside your network, put it behind HTTPS (e.g. Caddy, Nginx Proxy
   Manager or a Cloudflare Tunnel), then set `SECURE_COOKIES=true` and `FORWARDED_ALLOW_IPS`.
+- **Icon on an existing Unraid container:** the template now has an icon, but containers
+  added before keep theirs. Docker → click `kash` → **Edit** → switch on **Advanced View** →
+  *Icon URL*: `https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png`
+  → **Apply**. (The icon lives in the public `Fahmula/kash-assets` repo because this one is private.)
+
+## Install on your phone (app)
+Kash can be installed like an app: its own icon, full screen, no browser bar.
+- **iPhone (Safari):** open Kash → Share → **Add to Home Screen**. Works over plain
+  `http://` on your home network too.
+- **Android (Chrome) and desktop Chrome/Edge:** open Kash → menu → **Install app** (or
+  **Add to Home screen**). Chrome only offers a real install over **HTTPS**; on plain
+  `http://192.168.x.x` it adds a shortcut that opens in the browser. Put Kash behind HTTPS
+  (above) to get the full app.
+- Text too small or too big? **Settings → Display → Text size** (applies on every device).
 
 ## Reset the password
 There is no reset e-mail; reset it on the server instead. Every logged-in device is logged out.
