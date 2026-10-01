@@ -648,3 +648,111 @@ async def test_sync_repairs_date_of_still_pending_transaction(db_provider):
     ]
     assert len(txs) == 1
     assert txs[0].date == tx_day.date() and txs[0].is_pending
+
+
+async def _pending_sync_setup(provider, user_id, state):
+    """A mock connection whose transactions are whatever ``state["txs"]`` holds."""
+
+    class FromState(MockBankProvider):
+        async def fetch_transactions(self, credentials, since=None, until=None):
+            return list(state["txs"])
+
+    conn = await provider.bank_connections.create_connection(
+        BankConnection(
+            user_id=user_id,
+            provider_name="mock",
+            institution_name="Mock Chase Bank",
+            encrypted_credentials=encrypt_credentials("mock_cred:chase"),
+            status=BankConnectionStatus.ACTIVE,
+        )
+    )
+    return conn, BankSyncService(data_provider=provider, providers={"mock": FromState()})
+
+
+def _ext(external_id, amount, days_ago=1, pending=False):
+    from kash.domain.models import ExternalTransaction
+
+    return ExternalTransaction(
+        external_id=external_id,
+        account_external_id="mock_acc_cc_01",
+        posted_at=datetime.now(UTC) - timedelta(days=days_ago),
+        amount=Decimal(amount),
+        description=f"STORE {external_id}",
+        is_pending=pending,
+    )
+
+
+async def _by_id(provider, user_id):
+    return {t.external_id: t for t in await provider.transactions.list_transactions(user_id)}
+
+
+async def test_sync_removes_pending_that_posted_under_new_id_and_keeps_category(db_provider):
+    provider, user_id = db_provider
+    state = {"txs": [_ext("other", "-1.00", days_ago=3), _ext("hold_1", "-28.13", pending=True)]}
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    # The user categorizes the pending charge
+    hold = (await _by_id(provider, user_id))["hold_1"]
+    from kash.domain.models import Category
+
+    shopping = await provider.categories.create_category(Category(user_id=user_id, name="Shopping"))
+    hold.category_id = shopping.id
+    await provider.transactions.update_transaction(hold)
+
+    # It posts under a new id
+    state["txs"] = [_ext("other", "-1.00", days_ago=3), _ext("posted_1", "-28.13")]
+    result = await service.sync_connection(conn.id, user_id)
+    assert not result.errors and result.removed_pending_count == 1
+
+    txs = await _by_id(provider, user_id)
+    assert "hold_1" not in txs
+    assert txs["posted_1"].category_id == shopping.id and not txs["posted_1"].is_pending
+
+
+async def test_sync_removes_dropped_pending_but_keeps_ones_outside_the_window(db_provider):
+    provider, user_id = db_provider
+    state = {
+        "txs": [
+            _ext("other", "-1.00"),
+            _ext("dropped", "-50.00", pending=True),
+            _ext("older_hold", "-90.00", days_ago=6, pending=True),
+            _ext("ancient", "-5.57", days_ago=30, pending=True),
+        ]
+    }
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    # Next sync (window = last sync - 2 days) only returns the other transaction
+    state["txs"] = [_ext("other", "-1.00")]
+    result = await service.sync_connection(conn.id, user_id)
+    assert result.removed_pending_count == 2
+
+    txs = await _by_id(provider, user_id)
+    assert "dropped" not in txs  # in the window and not returned: the bank dropped it
+    assert "ancient" not in txs  # pending far longer than any hold lasts
+    assert "older_hold" in txs  # before the window: the bank just didn't resend it
+
+
+async def test_sync_keeps_pending_when_nothing_comes_back(db_provider):
+    provider, user_id = db_provider
+    state = {"txs": [_ext("hold_1", "-28.13", pending=True)]}
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    state["txs"] = []
+    assert (await service.sync_connection(conn.id, user_id)).removed_pending_count == 0
+    assert "hold_1" in await _by_id(provider, user_id)
+
+
+async def test_pending_posting_with_same_id_takes_the_posted_amount(db_provider):
+    provider, user_id = db_provider
+    state = {"txs": [_ext("tab", "-40.00", pending=True)]}
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    state["txs"] = [_ext("tab", "-48.00")]  # tip added when it posted
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    tab = (await _by_id(provider, user_id))["tab"]
+    assert tab.amount == Decimal("-48.00") and not tab.is_pending
