@@ -11,6 +11,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from kash.domain.models import (
+    Account,
     AccountType,
     Rule,
     RuleAction,
@@ -18,6 +19,7 @@ from kash.domain.models import (
     Transaction,
     TransactionType,
 )
+from kash.domain.protocols import DataProvider
 from kash.services import formatting
 from kash.services.ai.categorize import ai_applied_ids, record_user_category
 from kash.services.ledger import (
@@ -25,6 +27,7 @@ from kash.services.ledger import (
     cash_flow_kind,
     counts_as_cash_flow,
     income_category_ids,
+    with_investment_income,
 )
 from kash.services.rules.engine import (
     add_alternative_condition,
@@ -34,6 +37,7 @@ from kash.services.rules.engine import (
 from kash.services.transfers import unlink_transfer
 from kash.web.deps import (
     OWNER_USER_ID,
+    MonthWindow,
     Provider,
     get_templates,
     month_window,
@@ -47,6 +51,7 @@ router = APIRouter()
 
 BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 LEDGER_LIMIT = 500
+HISTORY_LIMIT = 20_000  # transactions read to list months for the month picker
 UNCATEGORIZED = "none"  # ?category_id=none lists transactions that need a category
 
 # ?type= filters, matching how the dashboard counts income and spending
@@ -72,6 +77,22 @@ def _date_or_none(value: str | None) -> date | None:
         return None
 
 
+async def _month_options(
+    provider: DataProvider,
+    user_id: UUID,
+    accounts: dict[UUID, Account],
+    selected: MonthWindow | None,
+) -> list[tuple[str, str]]:
+    """Months with transactions, newest first, always including this month and the
+    selected one: ``[("2026-10", "Oct 2026"), ...]`` for the month picker."""
+    history = await provider.transactions.list_transactions(user_id, limit=HISTORY_LIMIT)
+    months = {t.date.replace(day=1) for t in history if t.account_id in accounts}
+    months.add(date.today().replace(day=1))
+    if selected:
+        months.add(selected.start)
+    return [(m.strftime("%Y-%m"), m.strftime("%b %Y")) for m in sorted(months, reverse=True)]
+
+
 @router.get("/transactions", response_class=HTMLResponse)
 async def transactions(
     request: Request,
@@ -95,14 +116,21 @@ async def transactions(
 
     start_date: date | None = None
     end_date: date | None = None
+    selected_month: MonthWindow | None = None
     if month == "current":
         start_date = date.today().replace(day=1)
+        selected_month = month_window(None)
     elif month and len(month) == 7:
-        window = month_window(month)
-        start_date, end_date = window.start, window.end
+        selected_month = month_window(month)
+        start_date, end_date = selected_month.start, selected_month.end
     range_start, range_end = _date_or_none(start), _date_or_none(end)
     if range_start or range_end:
         start_date, end_date = range_start, range_end
+        # A range that is exactly one month (dashboard links) shows in the month picker
+        whole = month_window(range_start.strftime("%Y-%m")) if range_start else None
+        selected_month = (
+            whole if whole and (whole.start, whole.end) == (range_start, range_end) else None
+        )
 
     tx_list = await provider.transactions.list_transactions(
         user_id,
@@ -119,17 +147,28 @@ async def transactions(
     active_accounts = {acc.id: acc for acc in all_accounts if acc.is_active}
     tx_list = [tx for tx in tx_list if tx.account_id in active_accounts]
 
+    # How income/spending totals see each transaction: dividends and interest on
+    # investment accounts count as income (not transfers); other investment
+    # transactions don't count (None). Listed transactions show the counted form.
+    groups = await provider.categories.list_groups(user_id)
+    income_cats = income_category_ids(groups, all_categories)
+    counted = {
+        tx.id: with_investment_income(tx, active_accounts[tx.account_id], income_cats)
+        for tx in tx_list
+    }
+    tx_list = [counted[tx.id] or tx for tx in tx_list]
+
     if account_type == "banking":
         tx_list = [
             tx for tx in tx_list if active_accounts[tx.account_id].account_type in BANKING_TYPES
         ]
 
-    if range_start or range_end:
+    if selected_month:
+        period_text = selected_month.label
+    elif range_start or range_end:
         lo = formatting.day(range_start) if range_start else "…"
         hi = formatting.fulldate(range_end) if range_end else "today"
         period_text = f"{lo} – {hi}"
-    elif month == "current":
-        period_text = "This month"
     else:
         period_text = ""
 
@@ -139,22 +178,26 @@ async def transactions(
         tx_list = [
             tx
             for tx in tx_list
-            if tx.category_id is None and counts_as_cash_flow(tx, transfer_cats)
+            if tx.category_id is None
+            and counted[tx.id] is not None
+            and counts_as_cash_flow(tx, transfer_cats)
         ]
 
     filter_label = None
     if type in TYPE_FILTERS:
         kinds, noun = TYPE_FILTERS[type]
-        income_cats = income_category_ids(
-            await provider.categories.list_groups(user_id), all_categories
-        )
-        tx_list = [tx for tx in tx_list if cash_flow_kind(tx, transfer_cats, income_cats) in kinds]
+        tx_list = [
+            tx
+            for tx in tx_list
+            if counted[tx.id] is not None
+            and cash_flow_kind(tx, transfer_cats, income_cats) in kinds
+        ]
         prefix = f"{period_text}: " if period_text else ""
         filter_label = f"{prefix}{noun} ({len(tx_list)} transactions)"
     elif uncategorized:
         prefix = f"{period_text}: " if period_text else ""
         filter_label = f"{prefix}Needs a category ({len(tx_list)} transactions)"
-    elif period_text:
+    elif period_text and not selected_month:  # a single month shows in the month picker
         filter_label = f"{period_text} ({len(tx_list)} transactions)"
 
     context = {
@@ -185,6 +228,10 @@ async def transactions(
             "today": date.today().isoformat(),
             "current_start": start or "",
             "current_end": end or "",
+            "selected_month": selected_month,
+            "month_options": await _month_options(
+                provider, user_id, active_accounts, selected_month
+            ),
         },
     )
 

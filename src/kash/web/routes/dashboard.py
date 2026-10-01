@@ -15,6 +15,7 @@ from kash.services.dashboard_layout import DEVICES
 from kash.services.ledger import (
     CashFlowKind,
     cash_flow_kind,
+    cash_flow_transactions,
     counts_as_cash_flow,
     income_category_ids,
     spending_by_category,
@@ -182,13 +183,18 @@ async def dashboard(
     }
 
     # Net spending by category for the month (donut chart); refunds reduce a category.
-    period_txs = [
-        t
-        for t in await provider.transactions.list_transactions(
-            user_id, start_date=rng.start, end_date=rng.end, limit=100_000
-        )
-        if not t.is_pending and t.account_id in spending_account_ids
-    ]
+    # Investment accounts add only their income (dividends, interest).
+    period_txs = cash_flow_transactions(
+        (
+            t
+            for t in await provider.transactions.list_transactions(
+                user_id, start_date=rng.start, end_date=rng.end, limit=100_000
+            )
+            if not t.is_pending
+        ),
+        accounts,
+        income_cats,
+    )
     spending: list[dict[str, Any]] = []
     for cat_id, total in spending_by_category(period_txs, transfer_cats, income_cats).items():
         if total <= 0:

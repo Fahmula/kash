@@ -13,6 +13,7 @@ from kash.domain.models import (
     BankConnectionStatus,
     BankSyncResult,
     ExternalAccount,
+    ExternalTransaction,
     Transaction,
     TransactionSource,
     TransactionType,
@@ -27,6 +28,9 @@ from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
 from kash.services.transfers import link_transfers, mark_debt_payments
+
+# A pending transaction the bank hasn't reported for this long is gone
+STALE_PENDING_DAYS = 14
 
 
 def generate_transaction_fingerprint(
@@ -123,6 +127,62 @@ class BankSyncService:
 
         return account_map
 
+    async def _remove_stale_pending(
+        self,
+        user_id: UUID,
+        account_map: dict[str, UUID],
+        ext_transactions: list[ExternalTransaction],
+        since: datetime,
+        imported: list[Transaction],
+    ) -> int:
+        """Delete synced pending transactions that this fetch no longer returns.
+
+        Only pending ones dated inside the fetch window (the bank would have sent
+        them) or older than ``STALE_PENDING_DAYS`` (a hold doesn't last that long)
+        are removed. A category the user gave a removed one carries over to the
+        posted transaction that replaced it (same account and amount, close date).
+        """
+        if not ext_transactions:
+            return 0  # nothing came back at all: don't trust it to mean "dropped"
+        returned = {
+            (account_map.get(t.account_external_id), t.external_id) for t in ext_transactions
+        }
+        window_start = since.date()
+        too_old = datetime.now(UTC).date() - timedelta(days=STALE_PENDING_DAYS)
+        transactions = self.data_provider.transactions
+
+        removed = 0
+        for account_id in set(account_map.values()):
+            for tx in await transactions.list_transactions(
+                user_id, account_id=account_id, limit=100_000
+            ):
+                if (
+                    not tx.is_pending
+                    or tx.source != TransactionSource.SYNC
+                    or (account_id, tx.external_id) in returned
+                    or too_old <= tx.date < window_start
+                ):
+                    continue
+                if tx.category_id:
+                    replacement = next(
+                        (
+                            t
+                            for t in imported
+                            if t.account_id == account_id
+                            and not t.is_pending
+                            and t.amount == tx.amount
+                            and t.category_id is None
+                            and abs((t.date - tx.date).days) <= STALE_PENDING_DAYS
+                        ),
+                        None,
+                    )
+                    if replacement:
+                        replacement.category_id = tx.category_id
+                        await transactions.update_transaction(replacement)
+                await transactions.delete_transaction(tx.id)
+                removed += 1
+        return removed
+
     async def sync_connection(
         self,
         connection_id: UUID,
@@ -203,6 +263,15 @@ class BankSyncService:
                     if existing_tx.is_pending and not ext_tx.is_pending:
                         existing_tx.is_pending = False
                         existing_tx.date = tx_date
+                        # The posted amount can differ from the hold (tips, fuel)
+                        existing_tx.amount = ext_tx.amount
+                        existing_tx.type = tx_type
+                        await self.data_provider.transactions.update_transaction(existing_tx)
+                        result.updated_transactions_count += 1
+                    elif existing_tx.is_pending and existing_tx.date != tx_date:
+                        # Still pending: keep its date current (also repairs pending
+                        # rows saved as 1970-01-01 before posted=0 was handled)
+                        existing_tx.date = tx_date
                         await self.data_provider.transactions.update_transaction(existing_tx)
                         result.updated_transactions_count += 1
                     else:
@@ -249,6 +318,12 @@ class BankSyncService:
                 created_tx = await self.data_provider.transactions.create_transaction(new_tx)
                 imported_txs.append(created_tx)
                 result.new_transactions_count += 1
+
+            # 6b. Pending transactions the bank stopped reporting were dropped, or
+            # posted under a new id (imported above); remove them so they don't double up.
+            result.removed_pending_count = await self._remove_stale_pending(
+                user_id, account_map, ext_transactions, since, imported_txs
+            )
 
             # 7. Pair transfer legs (e.g. checking -> savings) so they are not income/spending
             if imported_txs:

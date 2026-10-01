@@ -80,6 +80,7 @@ templates.env.filters["money"] = (
 )  # {{ amount | money }}, money(0), money(sign=True)
 templates.env.filters["day"] = formatting.day  # Sep 27 / 27 Sep
 templates.env.filters["fulldate"] = formatting.fulldate  # Sep 27, 2026 / 27 Sep 2026
+templates.env.filters["dayheading"] = formatting.dayheading  # Today / Wed, Sep 27
 templates.env.filters["clock"] = formatting.clock  # 3:05 PM / 15:05
 app.state.templates = templates
 

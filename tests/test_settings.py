@@ -105,3 +105,14 @@ def test_saved_settings_load_at_startup(client, run, provider) -> None:
     )
     run(load_display_settings)
     assert money(5) == "£5.00" and formatting.current().locale == "en_GB"
+
+
+def test_day_heading() -> None:
+    from kash.services.formatting import dayheading
+
+    formatting.configure(DisplaySettings())
+    today = date(2026, 10, 1)
+    assert dayheading(today, today=today) == "Today"
+    assert dayheading(date(2026, 9, 30), today=today) == "Yesterday"
+    assert dayheading(SEP27, today=today) == "Sun, Sep 27"
+    assert dayheading(date(2025, 12, 31), today=today) == "Wed, Dec 31, 2025"

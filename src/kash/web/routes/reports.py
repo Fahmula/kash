@@ -14,6 +14,7 @@ from kash.services.ledger import (
     CashFlowKind,
     calculate_cashflow,
     cash_flow_kind,
+    cash_flow_transactions,
     income_category_ids,
     spending_by_category,
 )
@@ -191,11 +192,12 @@ async def reports(
     earliest = min((t.date for t in history), default=today)
     rng = report_range(range, period, start, end, today, earliest)
 
-    month_txs = [
-        t
-        for t in history
-        if rng.start <= t.date <= rng.end and t.account_id in spending_accounts and not t.is_pending
-    ]
+    # Investment accounts add only their income (dividends, interest)
+    month_txs = cash_flow_transactions(
+        (t for t in history if rng.start <= t.date <= rng.end and not t.is_pending),
+        accounts,
+        income_cats,
+    )
     flow = calculate_cashflow(
         month_txs, transfer_category_ids=transfer_cats, income_category_ids=income_cats
     )
