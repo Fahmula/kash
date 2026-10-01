@@ -259,71 +259,100 @@ def test_no_banner_when_everything_is_categorized(client, run, provider) -> None
     assert "need a category" not in html and "needs a category" not in html
 
 
-def test_investment_dividends_count_as_income_but_trades_do_not(client, run, provider) -> None:
+def test_investment_account_counts_by_its_income_and_spending_setting(
+    client, run, provider
+) -> None:
+    from kash.domain.models import AccountCashFlow
+
     checking = _account(run, provider, name="Checking")
     brokerage = _account(run, provider, name="Brokerage", account_type=AccountType.INVESTMENT)
     dividends = _category(run, provider, "Investments & Dividends")
     groceries = _category(run, provider, "Groceries")
 
     _tx(run, provider, checking, "Payroll", "2000.00")
-    # Sync flags every investment transaction as a transfer
+    _tx(run, provider, brokerage, "DIVIDEND RECEIVED SPAXX", "205.85", category_id=dividends.id)
+    # A rule gave the core purchase the dividends category too: still not income
     _tx(
-        run,
-        provider,
-        brokerage,
-        "DIVIDEND RECEIVED SPAXX",
-        "205.85",
-        category_id=dividends.id,
-        is_transfer=True,
+        run, provider, brokerage, "PURCHASE INTO CORE ACCOUNT", "-2400.00", category_id=dividends.id
     )
-    _tx(run, provider, brokerage, "YOU BOUGHT VTI", "-1000.00", is_transfer=True)
-    # The default brokerage rule files trades under the dividends category too
-    _tx(
-        run,
-        provider,
-        brokerage,
-        "PURCHASE INTO CORE ACCOUNT SPAXX",
-        "-2400.00",
-        category_id=dividends.id,
-        is_transfer=True,
-    )
-    _tx(
-        run,
-        provider,
-        brokerage,
-        "REINVESTMENT SPAXX",
-        "-205.85",
-        category_id=dividends.id,
-        is_transfer=True,
-    )
-    _tx(
-        run,
-        provider,
-        brokerage,
-        "REDEMPTION FROM CORE ACCOUNT SPAXX",
-        "300.00",
-        category_id=dividends.id,
-        is_transfer=True,
-    )
-    _tx(run, provider, brokerage, "INTEREST EARNED", "1.10", is_transfer=True)
+    _tx(run, provider, brokerage, "YOU SOLD VTI", "300.00")  # uncategorized money in
     _tx(run, provider, brokerage, "Odd charge", "-5.00", category_id=groceries.id)
-    _tx(run, provider, brokerage, "Deposit from checking", "500.00")  # uncategorized money in
 
-    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
-    assert summary.monthly_income == Decimal("2206.95")
-    assert summary.monthly_expenses == Decimal("0")
+    def income_and_spending():
+        summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+        return summary.monthly_income, summary.monthly_expenses
 
-    page = client.get("/reports").text
-    assert "$2,206.95" in page
+    def set_mode(mode):
+        acc = run(provider.accounts.get_account, brokerage.id)
+        acc.cash_flow = mode
+        run(provider.accounts.update_account, acc)
 
+    # A new investment account starts at "Don't count"
+    assert brokerage.cash_flow == AccountCashFlow.NONE
+    assert income_and_spending() == (Decimal("2000.00"), Decimal("0"))
+
+    set_mode(AccountCashFlow.INCOME)  # only money in with an Income category
+    assert income_and_spending() == (Decimal("2205.85"), Decimal("0"))
     income = client.get("/transactions?type=income", headers={"HX-Request": "true"}).text
-    assert "DIVIDEND RECEIVED SPAXX" in income and "YOU BOUGHT VTI" not in income
-    assert "INTEREST EARNED" in income
-    assert "Deposit from checking" not in income and "REDEMPTION" not in income
+    assert "DIVIDEND RECEIVED SPAXX" in income and "YOU SOLD VTI" not in income
     assert "PURCHASE INTO CORE" not in income
 
-    # Money in the user unmarks as a transfer and files under Income counts too
-    bonus = _tx(run, provider, brokerage, "Account bonus", "50.00", category_id=dividends.id)
+    # Everything; categories decide, so the purchase a rule put in an Income
+    # category reduces income (fix the rule, or mark it Transfer)
+    set_mode(AccountCashFlow.ALL)
+    assert income_and_spending() == (Decimal("105.85"), Decimal("5.00"))
+
+
+def test_account_income_and_spending_setting_is_saved_from_the_edit_form(
+    client, run, provider
+) -> None:
+    from kash.domain.models import AccountCashFlow
+
+    brokerage = _account(run, provider, name="Brokerage", account_type=AccountType.INVESTMENT)
+    resp = client.post(
+        f"/accounts/{brokerage.id}/update",
+        data={"name": "Brokerage", "account_type": "investment", "cash_flow": "income"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert run(provider.accounts.get_account, brokerage.id).cash_flow == AccountCashFlow.INCOME
+
+    page = client.get("/accounts").text
+    assert "Income only" in page and 'name="cash_flow"' in page
+
+
+def test_new_manual_accounts_get_a_default_setting(client, run, provider) -> None:
+    from kash.domain.models import AccountCashFlow
+
+    for kind in ("investment", "checking"):
+        client.post("/accounts/new", data={"name": kind, "account_type": kind})
+    accounts = {a.name: a for a in run(provider.accounts.list_accounts, OWNER_USER_ID)}
+    assert accounts["investment"].cash_flow == AccountCashFlow.NONE
+    assert accounts["checking"].cash_flow == AccountCashFlow.ALL
+
+
+def test_income_card_breaks_income_down_by_category(client, run, provider) -> None:
+    """Every Income-group category counts as income; the card lists each one."""
+    from kash.services.ledger import income_by_category
+
+    acc = _account(run, provider)
+    salary = _category(run, provider, "Salary & Income")
+    dividends = _category(run, provider, "Investments & Dividends")
+    _tx(run, provider, acc, "ACME PAYROLL", "3000.00", category_id=salary.id)
+    divi = _tx(run, provider, acc, "DIVIDEND", "205.85", category_id=dividends.id)
+    gift = _tx(run, provider, acc, "Zelle from brother", "50.00")
+
     summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
-    assert summary.monthly_income == Decimal("2256.95")
-    assert bonus.is_transfer is False
+    assert summary.monthly_income == Decimal("3255.85")
+    assert income_by_category([divi, gift], income_category_ids={dividends.id}) == {
+        dividends.id: Decimal("205.85"),
+        None: Decimal("50.00"),
+    }
+
+    html = client.get("/").text
+    salary_at = html.index(">Salary &amp; Income</a>")
+    dividends_at = html.index(">Investments &amp; Dividends</a>")
+    uncategorized_at = html.index(">Uncategorized</a>")
+    assert salary_at < dividends_at < uncategorized_at  # largest first, uncategorized last
+    assert "$205.85" in html
+    assert f"category_id={dividends.id}" in html

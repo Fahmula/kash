@@ -359,7 +359,8 @@ async def reset_to_defaults(provider: Provider) -> RedirectResponse:
     """Replace all rules with the built-in defaults, then re-run them."""
     await reset_rules_to_defaults(user_id=OWNER_USER_ID)
     await provider.rules.apply_all_rules(OWNER_USER_ID)
-    await link_transfers(provider, OWNER_USER_ID)
+    if (await provider.settings.get_settings(OWNER_USER_ID)).auto_transfers:
+        await link_transfers(provider, OWNER_USER_ID)
     return redirect_to("/rules")
 
 
@@ -386,7 +387,8 @@ async def delete_rule(request: Request, rule_id: UUID, provider: Provider) -> Re
 async def run_all_rules(request: Request, provider: Provider) -> Response:
     """Re-run all active rules over existing transactions."""
     changed = await provider.rules.apply_all_rules(OWNER_USER_ID)
-    linked = await link_transfers(provider, OWNER_USER_ID)
+    auto = (await provider.settings.get_settings(OWNER_USER_ID)).auto_transfers
+    linked = await link_transfers(provider, OWNER_USER_ID) if auto else 0
     if request.headers.get("hx-request"):
         return HTMLResponse(
             '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 text-xs py-2 px-3 '

@@ -17,6 +17,7 @@ from kash.domain.models import (
     Transaction,
     TransactionSource,
     TransactionType,
+    default_cash_flow,
 )
 from kash.domain.protocols import BankProvider, DataProvider
 from kash.services.bank.exceptions import (
@@ -93,6 +94,7 @@ class BankSyncService:
                     and existing.account_type != AccountType.INVESTMENT
                 ):
                     existing.account_type = AccountType.INVESTMENT
+                    existing.cash_flow = default_cash_flow(AccountType.INVESTMENT)
                 # Update existing account balances and reconciliation timestamp
                 existing.current_balance = ext_acc.current_balance
                 if ext_acc.available_balance is not None:
@@ -286,10 +288,6 @@ class BankSyncService:
                     result.duplicate_transactions_count += 1
                     continue
 
-                # Check if account is an investment account
-                local_acc = await self.data_provider.accounts.get_account(local_account_id)
-                is_inv = local_acc is not None and local_acc.account_type == AccountType.INVESTMENT
-
                 # Create new transaction
                 new_tx = Transaction(
                     id=uuid4(),
@@ -302,7 +300,6 @@ class BankSyncService:
                     clean_description=ext_tx.description,
                     merchant_name=ext_tx.payee,
                     is_pending=ext_tx.is_pending,
-                    is_transfer=is_inv,
                     source=TransactionSource.SYNC,
                     external_id=ext_tx.external_id,
                     fingerprint=fingerprint,
@@ -326,7 +323,10 @@ class BankSyncService:
             )
 
             # 7. Pair transfer legs (e.g. checking -> savings) so they are not income/spending
-            if imported_txs:
+            # (Settings → Bank sync → "Pair transfers between my accounts")
+            settings = await self.data_provider.settings.get_settings(user_id)
+            auto_transfers = settings.auto_transfers
+            if imported_txs and auto_transfers:
                 earliest = min(t.date for t in imported_txs)
                 await link_transfers(
                     self.data_provider, user_id, since=earliest - timedelta(days=7)

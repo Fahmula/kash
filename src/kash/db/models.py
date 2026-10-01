@@ -107,6 +107,10 @@ class UserSettingsModel(Base, TimestampMixin):
     sync_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     sync_interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sync_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Pair transfers / mark debt payments automatically (0011)
+    auto_transfers: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
     # Optional AI categorization (0005, docs/AI_PLAN.md). Off unless enabled.
     ai_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
@@ -205,6 +209,10 @@ class AccountModel(Base, TimestampMixin):
     # Counted in the dashboard's banking balance (0010); net worth always counts it
     show_in_balance: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true(), nullable=False
+    )
+    # What counts toward income/spending: all | income | none (0011)
+    cash_flow: Mapped[str] = mapped_column(
+        String(10), default="all", server_default="all", nullable=False
     )
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_reconciled_at: Mapped[datetime | None] = mapped_column(

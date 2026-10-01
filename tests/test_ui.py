@@ -314,7 +314,15 @@ def test_transactions_grouped_by_day_newest_first(client, run, provider) -> None
     html = client.get("/transactions", headers={"HX-Request": "true"}).text
     assert html.count("<section") == 2  # one card per day
     assert html.index("Today") < html.index("Today Coffee") < html.index("Old Lunch")
-    assert "2 transactions" in html and "1 transaction<" in html
+    assert "> · 2</span>" in html and "> · 1</span>" in html  # count after the date
+    assert "-$34.50" in html and "-$12.00" in html  # each day's total
+
+
+def test_pending_transactions_show_a_pill(client, run, provider) -> None:
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "YMCA", "-112.00", is_pending=True)
+    html = client.get("/transactions", headers={"HX-Request": "true"}).text
+    assert "Pending: not posted by the bank yet" in html
 
 
 def test_transactions_month_picker(client, run, provider) -> None:

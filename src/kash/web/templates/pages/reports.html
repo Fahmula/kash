@@ -76,7 +76,7 @@
       </div>
       <p class="text-2xl font-bold tracking-tight text-emerald-600">{{ total_income | money }}</p>
       <div class="mt-2 flex items-center justify-between text-xs text-base-content/50">
-        <span>Salary {{ total_earned | money(0) }} · Other {{ total_other_income | money(0) }}</span>
+        <span class="truncate">{% for inc in category_income[:2] %}{{ inc.name }} {{ inc.total | money(0) }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
         <span class="text-emerald-600 font-semibold group-hover:translate-x-0.5 transition-transform">View txs →</span>
       </div>
     </a>

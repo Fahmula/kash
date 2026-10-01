@@ -756,3 +756,56 @@ async def test_pending_posting_with_same_id_takes_the_posted_amount(db_provider)
 
     tab = (await _by_id(provider, user_id))["tab"]
     assert tab.amount == Decimal("-48.00") and not tab.is_pending
+
+
+async def test_sync_leaves_pairing_to_rules_when_auto_transfers_is_off(db_provider):
+    """Settings → Bank sync → "Pair transfers…" off: card payments aren't auto-marked."""
+    provider, user_id = db_provider
+    settings = await provider.settings.get_settings(user_id)
+    await provider.settings.save_settings(settings.model_copy(update={"auto_transfers": False}))
+
+    state = {"txs": [_ext("other", "-1.00"), _ext("card_payment", "250.00")]}
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+    assert (await _by_id(provider, user_id))["card_payment"].is_transfer is False
+
+
+async def test_sync_does_not_mark_investment_transactions_as_transfers(db_provider):
+    """No hidden flag: the account's "Income & spending" setting decides what counts."""
+    from kash.domain.models import AccountCashFlow, ExternalAccount
+
+    provider, user_id = db_provider
+
+    class WithBrokerage(MockBankProvider):
+        async def fetch_accounts(self, credentials):
+            return [
+                ExternalAccount(
+                    external_id="brokerage",
+                    name="Individual 9208",
+                    account_type=AccountType.INVESTMENT,
+                    current_balance=Decimal("1000.00"),
+                    institution_name="Fidelity",
+                )
+            ]
+
+        async def fetch_transactions(self, credentials, since=None, until=None):
+            tx = _ext("buy_1", "-500.00")
+            return [tx.model_copy(update={"account_external_id": "brokerage"})]
+
+    conn = await provider.bank_connections.create_connection(
+        BankConnection(
+            user_id=user_id,
+            provider_name="mock",
+            institution_name="Fidelity",
+            encrypted_credentials=encrypt_credentials("mock_cred:fidelity"),
+            status=BankConnectionStatus.ACTIVE,
+        )
+    )
+    service = BankSyncService(data_provider=provider, providers={"mock": WithBrokerage()})
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    brokerage = next(
+        a for a in await provider.accounts.list_accounts(user_id) if a.external_id == "brokerage"
+    )
+    assert brokerage.cash_flow == AccountCashFlow.NONE  # new investment accounts don't count
+    assert (await _by_id(provider, user_id))["buy_1"].is_transfer is False

@@ -7,8 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import AccountType, CategoryBudgetProgress
-from kash.services.ledger import spending_by_category
+from kash.domain.models import CategoryBudgetProgress
+from kash.services.ledger import cash_flow_transactions, spending_by_category
 from kash.web.deps import (
     OWNER_USER_ID,
     Provider,
@@ -41,15 +41,12 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
     transfer_ids = transfer_category_ids(all_categories)
     non_spending = income_ids | transfer_ids
     accounts = await provider.accounts.list_accounts(user_id)
-    spending_accounts = {
-        a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
-    }
 
     month_txs = await provider.transactions.list_transactions(
         user_id, start_date=window.start, end_date=window.end, limit=100_000
     )
     net_spending = spending_by_category(
-        (t for t in month_txs if t.account_id in spending_accounts and not t.is_pending),
+        cash_flow_transactions((t for t in month_txs if not t.is_pending), accounts, income_ids),
         transfer_ids,
         income_ids,
     )

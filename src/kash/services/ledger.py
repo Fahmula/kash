@@ -10,7 +10,6 @@ Strictly enforces:
 - Automatic transfer pair detection heuristics
 """
 
-import re
 from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -19,6 +18,7 @@ from uuid import UUID
 
 from kash.domain.models import (
     Account,
+    AccountCashFlow,
     AccountType,
     Budget,
     Category,
@@ -113,34 +113,26 @@ def counts_as_cash_flow(
     return tx.category_id is None or tx.category_id not in transfer_category_ids
 
 
-# Money in on an investment account that is income, not a trade or a cash move
-INVESTMENT_INCOME = re.compile(r"DIVIDEND|INTEREST|CAP(?:ITAL)? GAIN", re.IGNORECASE)
-
-
-def with_investment_income(
+def as_counted(
     tx: Transaction, account: Account | None, income_category_ids: Collection[UUID]
 ) -> Transaction | None:
-    """A transaction as income/spending totals see it, by its account.
+    """The transaction if its account's "Income & spending" setting lets it count
+    toward income/spending totals, else None. Categories, transfers and rules then
+    decide how it counts.
 
-    Inactive (or unknown) accounts: left out (None). Investment accounts: only
-    money in that is investment income counts, as income: a dividend, interest
-    or capital gain by its description (counted even though sync flags every
-    investment transaction as a transfer), or money in the user unmarked as a
-    transfer and put in an Income category. Buys, sells, reinvestments and cash
-    moves are left out, whatever category a rule gave them. Other accounts:
-    unchanged.
+    - Count everything: every transaction.
+    - Count income only: money in with an Income-group category (e.g. dividends a
+      rule files under "Investments & Dividends"); buys, sells and transfers never.
+    - Don't count, or an inactive/unknown account: nothing.
     """
     if account is None or not account.is_active:
         return None
-    if account.account_type != AccountType.INVESTMENT:
+    if account.cash_flow == AccountCashFlow.ALL:
         return tx
-    if tx.amount <= 0 or tx.is_ignored or tx.matched_transfer_id is not None:
-        return None
-    described = INVESTMENT_INCOME.search(f"{tx.original_description} {tx.clean_description}")
-    chosen = not tx.is_transfer and tx.category_id in income_category_ids
-    if not (described or chosen):
-        return None
-    return tx.model_copy(update={"is_transfer": False}) if tx.is_transfer else tx
+    if account.cash_flow == AccountCashFlow.INCOME:
+        is_income = tx.amount > 0 and tx.category_id in income_category_ids
+        return tx if is_income else None
+    return None
 
 
 def cash_flow_transactions(
@@ -148,12 +140,9 @@ def cash_flow_transactions(
     accounts: Iterable[Account],
     income_category_ids: Collection[UUID],
 ) -> list[Transaction]:
-    """The transactions income/spending totals use (see ``with_investment_income``)."""
+    """The transactions income/spending totals use (see ``as_counted``)."""
     by_id = {a.id: a for a in accounts}
-    counted = (
-        with_investment_income(t, by_id.get(t.account_id), income_category_ids)
-        for t in transactions
-    )
+    counted = (as_counted(t, by_id.get(t.account_id), income_category_ids) for t in transactions)
     return [t for t in counted if t is not None]
 
 
@@ -245,6 +234,26 @@ def spending_by_category(
             totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) + abs(tx.amount)
         elif kind is CashFlowKind.REFUND:
             totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) - tx.amount
+    return totals
+
+
+def income_by_category(
+    transactions: Iterable[Transaction],
+    transfer_category_ids: Collection[UUID] = frozenset(),
+    income_category_ids: Collection[UUID] = frozenset(),
+) -> dict[UUID | None, Decimal]:
+    """Income per category (Salary, Dividends, ...); ``None`` = uncategorized money in.
+
+    Sums to ``calculate_cashflow(...).income``; a debit in an Income category
+    (a reversed paycheck) reduces its category.
+    """
+    totals: dict[UUID | None, Decimal] = {}
+    for tx in transactions:
+        kind = cash_flow_kind(tx, transfer_category_ids, income_category_ids)
+        if kind is CashFlowKind.EARNED:
+            totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) + tx.amount
+        elif kind is CashFlowKind.OTHER_INCOME:
+            totals[None] = totals.get(None, Decimal("0")) + tx.amount
     return totals
 
 

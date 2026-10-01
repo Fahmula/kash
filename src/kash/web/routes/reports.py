@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from kash.domain.models import AccountType, Category, Transaction
+from kash.domain.models import AccountCashFlow, Category, Transaction
 from kash.services import formatting
 from kash.services.ledger import (
     CashFlowKind,
@@ -179,8 +179,9 @@ async def reports(
     await record_snapshots(provider, user_id, today)
 
     accounts = await provider.accounts.list_accounts(user_id)
+    # Accounts whose "Income & spending" setting lets anything count (month list)
     spending_accounts = {
-        a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
+        a.id for a in accounts if a.is_active and a.cash_flow != AccountCashFlow.NONE
     }
     category_list = await provider.categories.list_categories(user_id, include_hidden=True)
     categories = {c.id: c for c in category_list}

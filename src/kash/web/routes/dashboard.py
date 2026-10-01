@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from kash.domain.models import AccountType, Category, Transaction
+from kash.domain.models import AccountCashFlow, AccountType, Category, Transaction
 from kash.services import dashboard_layout, sankey
 from kash.services.bills.service import refresh_bills
 from kash.services.dashboard_layout import DEVICES
@@ -17,6 +17,7 @@ from kash.services.ledger import (
     cash_flow_kind,
     cash_flow_transactions,
     counts_as_cash_flow,
+    income_by_category,
     income_category_ids,
     spending_by_category,
 )
@@ -178,8 +179,9 @@ async def dashboard(
     transfer_cats = transfer_category_ids(all_categories)
     income_cats = income_category_ids(groups, all_categories)
     accounts = await provider.accounts.list_accounts(user_id)
+    # Accounts whose "Income & spending" setting lets anything count
     spending_account_ids = {
-        a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
+        a.id for a in accounts if a.is_active and a.cash_flow != AccountCashFlow.NONE
     }
 
     # Net spending by category for the month (donut chart); refunds reduce a category.
@@ -208,6 +210,20 @@ async def dashboard(
                 "total": total,
             }
         )
+
+    # Income by category for the Income card (uncategorized money in last)
+    income_lines = sorted(
+        (
+            {
+                "name": categories[cat_id].name if cat_id in categories else "Uncategorized",
+                "category_id": cat_id if cat_id in categories else None,
+                "total": total,
+            }
+            for cat_id, total in income_by_category(period_txs, transfer_cats, income_cats).items()
+            if total != 0
+        ),
+        key=lambda line: (line["category_id"] is None, -line["total"]),
+    )
 
     # Transactions this month that count as income/spending but have no category
     needs_category = [
@@ -261,6 +277,7 @@ async def dashboard(
             "active_page": "dashboard",
             "greeting": greeting(),
             "summary": summary,
+            "income_lines": income_lines,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
             "upcoming_days": UPCOMING_DAYS,
