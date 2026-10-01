@@ -92,6 +92,9 @@ CURRENCIES: dict[str, tuple[str, int]] = {
 
 THEMES = ("light", "dark", "system")
 
+# Text size (% of the browser's default); every size in the app scales with it
+FONT_SCALES = {90: "Small", 100: "Default", 110: "Large", 125: "Larger", 140: "Largest"}
+
 
 @dataclass(frozen=True)
 class DisplaySettings:
@@ -99,6 +102,7 @@ class DisplaySettings:
     locale: str = "en_US"
     theme: str = "light"
     timezone: str = "UTC"  # times are stored in UTC and shown in this zone
+    font_scale: int = 100  # FONT_SCALES
 
     @property
     def fmt(self) -> LocaleFormat:

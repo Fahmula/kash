@@ -10,7 +10,8 @@ from kash.config import get_settings
 from kash.services import auth
 from kash.web.deps import OWNER_USER_ID, get_data_provider
 
-PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz"}
+# The PWA manifest and service worker are fetched without the login cookie
+PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz", "/manifest.webmanifest", "/sw.js"}
 PUBLIC_PREFIXES = ("/static/",)
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 

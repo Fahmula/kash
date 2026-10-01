@@ -39,6 +39,7 @@ def _display(saved: UserSettings) -> formatting.DisplaySettings:
         currency=saved.currency_code if saved.currency_code in formatting.CURRENCIES else "USD",
         locale=saved.locale if saved.locale in formatting.LOCALES else "en_US",
         theme=saved.theme if saved.theme in formatting.THEMES else "light",
+        font_scale=saved.font_scale if saved.font_scale in formatting.FONT_SCALES else 100,
         timezone=scheduler.effective_schedule(saved, get_settings()).timezone,
     )
 
@@ -69,6 +70,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "current": formatting.current(),
             "currencies": formatting.CURRENCIES,
             "locales": formatting.LOCALES,
+            "font_scales": formatting.FONT_SCALES,
             "today_example": date.today(),
             "sync": schedule,
             "sync_intervals": scheduler.INTERVALS,
@@ -85,7 +87,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
     )
 
 
-async def _save(provider: Provider, **changes: str) -> formatting.DisplaySettings:
+async def _save(provider: Provider, **changes: str | int) -> formatting.DisplaySettings:
     saved = await provider.settings.get_settings(OWNER_USER_ID)
     updated = saved.model_copy(update=changes)
     updated.currency_symbol = formatting.CURRENCIES.get(updated.currency_code, ("$", 2))[0]
@@ -100,15 +102,17 @@ async def save_settings(
     currency: Annotated[str, Form()],
     locale: Annotated[str, Form()],
     theme: Annotated[str, Form()] = "light",
+    font_scale: Annotated[int, Form()] = 100,
 ) -> RedirectResponse:
     """Save display preferences; they apply to every page right away."""
     if (
         currency not in formatting.CURRENCIES
         or locale not in formatting.LOCALES
         or theme not in formatting.THEMES
+        or font_scale not in formatting.FONT_SCALES
     ):
-        return redirect_to("/settings", error="Unknown currency, format, or theme.")
-    await _save(provider, currency_code=currency, locale=locale, theme=theme)
+        return redirect_to("/settings", error="Unknown currency, format, theme, or text size.")
+    await _save(provider, currency_code=currency, locale=locale, theme=theme, font_scale=font_scale)
     return redirect_to("/settings", notice="Settings saved.")
 
 

@@ -103,6 +103,10 @@ class UserSettingsModel(Base, TimestampMixin):
     currency_code: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
     currency_symbol: Mapped[str] = mapped_column(String(5), default="$", nullable=False)
     locale: Mapped[str] = mapped_column(String(20), default="en_US", nullable=False)
+    # Text size in % (0012)
+    font_scale: Mapped[int] = mapped_column(
+        Integer, default=100, server_default="100", nullable=False
+    )
     # Automatic bank sync (0003). NULL = use SYNC_SCHEDULE_HOURS / SYNC_TIMEZONE.
     sync_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     sync_interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)

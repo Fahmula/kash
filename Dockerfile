@@ -17,6 +17,13 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 FROM python:3.13-slim AS runner
 
+# Icon for Unraid (and compose managers that read it); the image lives in the public
+# Fahmula/kash-assets repo because this one is private.
+LABEL org.opencontainers.image.title="Kash" \
+      org.opencontainers.image.description="Self-hosted personal finance and budgeting" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png" \
+      net.unraid.docker.webui="http://[IP]:[PORT:8000]/"
+
 WORKDIR /app
 
 # tzdata: time zones for SYNC_TIMEZONE (the slim image has none)
