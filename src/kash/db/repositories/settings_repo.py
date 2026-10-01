@@ -19,6 +19,7 @@ def _to_domain(m: UserSettingsModel) -> UserSettings:
         sync_enabled=m.sync_enabled,
         sync_interval_hours=m.sync_interval_hours,
         sync_timezone=m.sync_timezone,
+        auto_transfers=m.auto_transfers,
         ai_enabled=m.ai_enabled,
         ai_provider=m.ai_provider,
         ai_base_url=m.ai_base_url,
@@ -65,6 +66,7 @@ class SqlSettingsRepository:
             model.sync_enabled = settings.sync_enabled
             model.sync_interval_hours = settings.sync_interval_hours
             model.sync_timezone = settings.sync_timezone
+            model.auto_transfers = settings.auto_transfers
             model.ai_enabled = settings.ai_enabled
             model.ai_provider = settings.ai_provider
             model.ai_base_url = settings.ai_base_url

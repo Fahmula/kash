@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 def _utc_now() -> datetime:
@@ -34,6 +34,19 @@ class AccountType(StrEnum):
     LOAN = "loan"
 
 
+class AccountCashFlow(StrEnum):
+    """What an account adds to income and spending totals (a setting per account)."""
+
+    ALL = "all"  # every transaction; rules and categories decide
+    INCOME = "income"  # only money in with an Income-group category
+    NONE = "none"  # nothing: the account is only in balances and net worth
+
+
+def default_cash_flow(account_type: "AccountType") -> AccountCashFlow:
+    """New investment accounts stay out of income/spending; everything else counts."""
+    return AccountCashFlow.NONE if account_type == AccountType.INVESTMENT else AccountCashFlow.ALL
+
+
 class Account(BaseDomainModel):
     id: UUID = Field(default_factory=uuid4)
     user_id: UUID
@@ -47,11 +60,21 @@ class Account(BaseDomainModel):
     is_active: bool = True
     include_in_net_worth: bool = True
     show_in_balance: bool = True  # in the dashboard's banking balance (still an asset)
+    # What counts toward income/spending; when not given, set from the type
+    # (investment: don't count, others: count everything)
+    cash_flow: AccountCashFlow = AccountCashFlow.ALL
     external_id: str | None = None
     last_reconciled_at: datetime | None = None
     last_reconciled_balance: Decimal | None = None
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_cash_flow(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("cash_flow") is None and "account_type" in data:
+            data = {**data, "cash_flow": default_cash_flow(AccountType(data["account_type"]))}
+        return data
 
 
 class BalanceSnapshot(BaseDomainModel):
@@ -426,6 +449,8 @@ class UserSettings(BaseDomainModel):
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None
     sync_timezone: str | None = None
+    # Pair transfers between your accounts and mark card/loan payments as transfers
+    auto_transfers: bool = True
     # Optional AI categorization (docs/AI_PLAN.md); the key is stored encrypted.
     ai_enabled: bool = False
     ai_provider: str | None = None

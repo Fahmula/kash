@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from kash.domain.models import AccountType, Category, Transaction
+from kash.domain.models import AccountCashFlow, AccountType, Category, Transaction
 from kash.services import dashboard_layout, sankey
 from kash.services.bills.service import refresh_bills
 from kash.services.dashboard_layout import DEVICES
@@ -179,8 +179,9 @@ async def dashboard(
     transfer_cats = transfer_category_ids(all_categories)
     income_cats = income_category_ids(groups, all_categories)
     accounts = await provider.accounts.list_accounts(user_id)
+    # Accounts whose "Income & spending" setting lets anything count
     spending_account_ids = {
-        a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
+        a.id for a in accounts if a.is_active and a.cash_flow != AccountCashFlow.NONE
     }
 
     # Net spending by category for the month (donut chart); refunds reduce a category.

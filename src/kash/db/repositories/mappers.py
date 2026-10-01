@@ -18,6 +18,7 @@ from kash.db.models import (
 )
 from kash.domain.models import (
     Account,
+    AccountCashFlow,
     AccountType,
     BankConnection,
     BankConnectionStatus,
@@ -54,6 +55,7 @@ def account_to_domain(m: AccountModel) -> Account:
         is_active=m.is_active,
         include_in_net_worth=m.include_in_net_worth,
         show_in_balance=m.show_in_balance,
+        cash_flow=AccountCashFlow(m.cash_flow),
         external_id=m.external_id,
         last_reconciled_at=m.last_reconciled_at,
         last_reconciled_balance=m.last_reconciled_balance,
