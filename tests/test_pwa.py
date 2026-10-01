@@ -20,10 +20,18 @@ def test_manifest_and_service_worker_are_public(fresh_client) -> None:
     assert "kash-static-" in worker.text and "You're offline" in worker.text
 
 
-def test_pages_link_the_manifest_and_icons(client, fresh_client) -> None:
-    for html in (client.get("/").text, fresh_client.get("/setup").text):
-        assert '<link rel="manifest" href="/manifest.webmanifest">' in html
-        assert "apple-touch-icon" in html and 'name="theme-color"' in html
+# One app client per test: two at once don't share a PostgreSQL pool across event loops.
+def _links_manifest_and_icons(html: str) -> None:
+    assert '<link rel="manifest" href="/manifest.webmanifest">' in html
+    assert "apple-touch-icon" in html and 'name="theme-color"' in html
+
+
+def test_app_pages_link_the_manifest_and_icons(client) -> None:
+    _links_manifest_and_icons(client.get("/").text)
+
+
+def test_setup_page_links_the_manifest_and_icons(fresh_client) -> None:
+    _links_manifest_and_icons(fresh_client.get("/setup").text)
 
 
 def test_text_size_setting_scales_every_page(client, run, provider) -> None:
