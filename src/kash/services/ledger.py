@@ -10,6 +10,7 @@ Strictly enforces:
 - Automatic transfer pair detection heuristics
 """
 
+import re
 from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -110,6 +111,50 @@ def counts_as_cash_flow(
     if tx.is_transfer or tx.is_ignored or tx.matched_transfer_id is not None:
         return False
     return tx.category_id is None or tx.category_id not in transfer_category_ids
+
+
+# Money in on an investment account that is income, not a trade or a cash move
+INVESTMENT_INCOME = re.compile(r"DIVIDEND|INTEREST|CAP(?:ITAL)? GAIN", re.IGNORECASE)
+
+
+def with_investment_income(
+    tx: Transaction, account: Account | None, income_category_ids: Collection[UUID]
+) -> Transaction | None:
+    """A transaction as income/spending totals see it, by its account.
+
+    Inactive (or unknown) accounts: left out (None). Investment accounts: only
+    money in that is investment income counts, as income: a dividend, interest
+    or capital gain by its description (counted even though sync flags every
+    investment transaction as a transfer), or money in the user unmarked as a
+    transfer and put in an Income category. Buys, sells, reinvestments and cash
+    moves are left out, whatever category a rule gave them. Other accounts:
+    unchanged.
+    """
+    if account is None or not account.is_active:
+        return None
+    if account.account_type != AccountType.INVESTMENT:
+        return tx
+    if tx.amount <= 0 or tx.is_ignored or tx.matched_transfer_id is not None:
+        return None
+    described = INVESTMENT_INCOME.search(f"{tx.original_description} {tx.clean_description}")
+    chosen = not tx.is_transfer and tx.category_id in income_category_ids
+    if not (described or chosen):
+        return None
+    return tx.model_copy(update={"is_transfer": False}) if tx.is_transfer else tx
+
+
+def cash_flow_transactions(
+    transactions: Iterable[Transaction],
+    accounts: Iterable[Account],
+    income_category_ids: Collection[UUID],
+) -> list[Transaction]:
+    """The transactions income/spending totals use (see ``with_investment_income``)."""
+    by_id = {a.id: a for a in accounts}
+    counted = (
+        with_investment_income(t, by_id.get(t.account_id), income_category_ids)
+        for t in transactions
+    )
+    return [t for t in counted if t is not None]
 
 
 def cash_flow_kind(
