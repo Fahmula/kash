@@ -11,8 +11,12 @@
       <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Transactions</h2>
       <p class="text-xs text-slate-400 mt-0.5">Search, filter, and inspect your financial ledger</p>
     </div>
-    <div>
-      <button onclick="add_tx_modal.showModal()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5">
+    <div class="flex-shrink-0">
+      {# Phones: small round + like Accounts; computers: labeled button #}
+      <button onclick="add_tx_modal.showModal()" class="sm:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="New Transaction" aria-label="New Transaction">
+        {{ icon("plus", "w-4 h-4") }}
+      </button>
+      <button onclick="add_tx_modal.showModal()" class="hidden sm:flex px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors items-center gap-1.5">
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Transaction</span>
       </button>
@@ -29,10 +33,32 @@
       hx-trigger="change, keyup delay:300ms from:input"
       hx-push-url="true"
     >
-      {# Keep filters from dashboard/report links while searching #}
-      {% for name, value in (("type", current_type), ("month", current_month), ("start", current_start), ("end", current_end), ("account_type", current_account_type)) %}
+      {# Keep filters from dashboard/report links while searching; a whole month is in the month picker #}
+      {% set range_fields = () if selected_month else (("start", current_start), ("end", current_end)) %}
+      {% for name, value in (("type", current_type), ("account_type", current_account_type)) + range_fields %}
       {% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}
       {% endfor %}
+
+      {# Month picker: changing it reloads the page (keeps search, account, category, type) #}
+      <div class="md:col-span-4 flex items-center gap-1">
+        {% if selected_month %}
+        <button type="button" onclick="kashTxMonth('{{ selected_month.prev_period }}')" class="w-8 h-8 flex-shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Previous month" aria-label="Previous month">
+          {{ icon("chevron-left", "w-4 h-4") }}
+        </button>
+        {% endif %}
+        <select name="month" aria-label="Month" onchange="event.stopPropagation(); kashTxMonth(this.value)"
+          class="py-1.5 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          <option value="" {% if not selected_month %}selected{% endif %}>All months</option>
+          {% for value, label in month_options %}
+          <option value="{{ value }}" {% if selected_month and value == selected_month.period %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% if selected_month %}
+        <button type="button" onclick="kashTxMonth('{{ selected_month.next_period }}')" class="w-8 h-8 flex-shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Next month" aria-label="Next month">
+          {{ icon("chevron-right", "w-4 h-4") }}
+        </button>
+        {% endif %}
+      </div>
       <div class="md:col-span-2 relative">
         <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
           {{ icon("search", "w-4 h-4") }}
@@ -79,6 +105,20 @@
     </a>
   </div>
   {% endif %}
+
+  <script>
+    // Go to a month (or "" for all), keeping the other filters; a month replaces a date range.
+    function kashTxMonth(period) {
+      const form = document.querySelector('select[name="month"]').form;
+      const params = new URLSearchParams();
+      for (const [name, value] of new FormData(form)) {
+        if (value && !["month", "start", "end"].includes(name)) params.append(name, value);
+      }
+      if (period) params.set("month", period);
+      const query = params.toString();
+      window.location.href = "/transactions" + (query ? "?" + query : "");
+    }
+  </script>
 
   <!-- Transactions Table / Feed -->
   {% include "components/tx_table.html" %}

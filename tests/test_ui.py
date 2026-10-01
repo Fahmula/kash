@@ -315,3 +315,39 @@ def test_transactions_grouped_by_day_newest_first(client, run, provider) -> None
     assert html.count("<section") == 2  # one card per day
     assert html.index("Today") < html.index("Today Coffee") < html.index("Old Lunch")
     assert "2 transactions" in html and "1 transaction<" in html
+
+
+def test_transactions_month_picker(client, run, provider) -> None:
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "August Rent", "-900.00", when=date(2026, 8, 3))
+    _tx(run, provider, acc, "September Rent", "-900.00", when=date(2026, 9, 3))
+
+    html = client.get("/transactions?month=2026-09").text
+    assert "September Rent" in html and "August Rent" not in html
+    assert '<option value="2026-09" selected>Sep 2026</option>' in html
+    assert '<option value="2026-08" >Aug 2026</option>' in html  # months with data are listed
+    assert "kashTxMonth('2026-08')" in html and "kashTxMonth('2026-10')" in html
+    assert "Filtered by" not in html  # the picker shows the month; no banner
+
+    everything = client.get("/transactions").text
+    assert "August Rent" in everything and "September Rent" in everything
+    assert '<option value="" selected>All months</option>' in everything
+    assert "Previous month" not in everything
+
+
+def test_dashboard_month_range_shows_in_month_picker(client, run, provider) -> None:
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "September Rent", "-900.00", when=date(2026, 9, 3))
+
+    html = client.get("/transactions?type=expense&start=2026-09-01&end=2026-09-30").text
+    assert '<option value="2026-09" selected>Sep 2026</option>' in html
+    assert 'name="start"' not in html  # the month picker carries the range
+    assert "September 2026: Expenses" in html  # the type filter banner names the month
+
+    partial = client.get("/transactions?start=2026-09-05&end=2026-09-20").text
+    assert 'name="start" value="2026-09-05"' in partial  # not a whole month: range kept
+
+
+def test_new_transaction_button_is_small_on_phones(client) -> None:
+    html = client.get("/transactions").text
+    assert 'class="sm:hidden w-9 h-9 rounded-full' in html
