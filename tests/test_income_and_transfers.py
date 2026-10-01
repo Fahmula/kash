@@ -257,3 +257,73 @@ def test_no_banner_when_everything_is_categorized(client, run, provider) -> None
     _tx(run, provider, acc, "Known shop", "-20.00", category_id=groceries.id)
     html = client.get("/").text
     assert "need a category" not in html and "needs a category" not in html
+
+
+def test_investment_dividends_count_as_income_but_trades_do_not(client, run, provider) -> None:
+    checking = _account(run, provider, name="Checking")
+    brokerage = _account(run, provider, name="Brokerage", account_type=AccountType.INVESTMENT)
+    dividends = _category(run, provider, "Investments & Dividends")
+    groceries = _category(run, provider, "Groceries")
+
+    _tx(run, provider, checking, "Payroll", "2000.00")
+    # Sync flags every investment transaction as a transfer
+    _tx(
+        run,
+        provider,
+        brokerage,
+        "DIVIDEND RECEIVED SPAXX",
+        "205.85",
+        category_id=dividends.id,
+        is_transfer=True,
+    )
+    _tx(run, provider, brokerage, "YOU BOUGHT VTI", "-1000.00", is_transfer=True)
+    # The default brokerage rule files trades under the dividends category too
+    _tx(
+        run,
+        provider,
+        brokerage,
+        "PURCHASE INTO CORE ACCOUNT SPAXX",
+        "-2400.00",
+        category_id=dividends.id,
+        is_transfer=True,
+    )
+    _tx(
+        run,
+        provider,
+        brokerage,
+        "REINVESTMENT SPAXX",
+        "-205.85",
+        category_id=dividends.id,
+        is_transfer=True,
+    )
+    _tx(
+        run,
+        provider,
+        brokerage,
+        "REDEMPTION FROM CORE ACCOUNT SPAXX",
+        "300.00",
+        category_id=dividends.id,
+        is_transfer=True,
+    )
+    _tx(run, provider, brokerage, "INTEREST EARNED", "1.10", is_transfer=True)
+    _tx(run, provider, brokerage, "Odd charge", "-5.00", category_id=groceries.id)
+    _tx(run, provider, brokerage, "Deposit from checking", "500.00")  # uncategorized money in
+
+    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+    assert summary.monthly_income == Decimal("2206.95")
+    assert summary.monthly_expenses == Decimal("0")
+
+    page = client.get("/reports").text
+    assert "$2,206.95" in page
+
+    income = client.get("/transactions?type=income", headers={"HX-Request": "true"}).text
+    assert "DIVIDEND RECEIVED SPAXX" in income and "YOU BOUGHT VTI" not in income
+    assert "INTEREST EARNED" in income
+    assert "Deposit from checking" not in income and "REDEMPTION" not in income
+    assert "PURCHASE INTO CORE" not in income
+
+    # Money in the user unmarks as a transfer and files under Income counts too
+    bonus = _tx(run, provider, brokerage, "Account bonus", "50.00", category_id=dividends.id)
+    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+    assert summary.monthly_income == Decimal("2256.95")
+    assert bonus.is_transfer is False

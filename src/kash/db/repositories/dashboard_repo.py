@@ -24,7 +24,12 @@ from kash.domain.models import (
     DashboardSummary,
     Transaction,
 )
-from kash.services.ledger import calculate_cashflow, quantize_currency, spending_by_category
+from kash.services.ledger import (
+    calculate_cashflow,
+    cash_flow_transactions,
+    quantize_currency,
+    spending_by_category,
+)
 
 
 def _pct_change(current: Decimal, previous: Decimal) -> Decimal | None:
@@ -105,11 +110,9 @@ class SqlDashboardRepository:
                 Decimal("0.0000"),
             )
 
-            # 2. Month-to-date cash flow vs the same span of last month
-            #    (exclude inactive and investment accounts)
-            active_consumer_ids = [
-                a.id for a in accounts if a.is_active and a.account_type != AccountType.INVESTMENT
-            ]
+            # 2. Month-to-date cash flow vs the same span of last month (inactive
+            #    accounts left out; investment accounts add only their income)
+            active_ids = [a.id for a in accounts if a.is_active]
             transfer_cat_res = await session.execute(
                 select(CategoryModel.id).where(
                     CategoryModel.user_id == user_id, CategoryModel.is_transfer.is_(True)
@@ -129,17 +132,20 @@ class SqlDashboardRepository:
             window_start = min(start, compare_start, month_start)
             window_end = max(end, compare_end, today)
             transactions: list[Transaction] = []
-            if active_consumer_ids:
+            if active_ids:
                 tx_stmt = select(TransactionModel).where(
                     TransactionModel.user_id == user_id,
-                    TransactionModel.account_id.in_(active_consumer_ids),
-                    TransactionModel.is_transfer.is_(False),
+                    TransactionModel.account_id.in_(active_ids),
                     TransactionModel.is_ignored.is_(False),
                     TransactionModel.date >= window_start,
                     TransactionModel.date <= window_end,
                 )
                 tx_res = await session.execute(tx_stmt)
-                transactions = [transaction_to_domain(t) for t in tx_res.scalars().all()]
+                transactions = cash_flow_transactions(
+                    (transaction_to_domain(t) for t in tx_res.scalars().all()),
+                    accounts,
+                    income_cats,
+                )
 
             def between(lo: date, hi: date) -> list[Transaction]:
                 return [t for t in transactions if lo <= t.date <= hi]
