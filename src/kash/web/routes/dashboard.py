@@ -17,6 +17,7 @@ from kash.services.ledger import (
     cash_flow_kind,
     cash_flow_transactions,
     counts_as_cash_flow,
+    income_by_category,
     income_category_ids,
     spending_by_category,
 )
@@ -209,6 +210,20 @@ async def dashboard(
             }
         )
 
+    # Income by category for the Income card (uncategorized money in last)
+    income_lines = sorted(
+        (
+            {
+                "name": categories[cat_id].name if cat_id in categories else "Uncategorized",
+                "category_id": cat_id if cat_id in categories else None,
+                "total": total,
+            }
+            for cat_id, total in income_by_category(period_txs, transfer_cats, income_cats).items()
+            if total != 0
+        ),
+        key=lambda line: (line["category_id"] is None, -line["total"]),
+    )
+
     # Transactions this month that count as income/spending but have no category
     needs_category = [
         t for t in period_txs if t.category_id is None and counts_as_cash_flow(t, transfer_cats)
@@ -261,6 +276,7 @@ async def dashboard(
             "active_page": "dashboard",
             "greeting": greeting(),
             "summary": summary,
+            "income_lines": income_lines,
             "recent_transactions": recent_txs,
             "upcoming_bills": upcoming_bills,
             "upcoming_days": UPCOMING_DAYS,

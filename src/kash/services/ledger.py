@@ -248,6 +248,26 @@ def spending_by_category(
     return totals
 
 
+def income_by_category(
+    transactions: Iterable[Transaction],
+    transfer_category_ids: Collection[UUID] = frozenset(),
+    income_category_ids: Collection[UUID] = frozenset(),
+) -> dict[UUID | None, Decimal]:
+    """Income per category (Salary, Dividends, ...); ``None`` = uncategorized money in.
+
+    Sums to ``calculate_cashflow(...).income``; a debit in an Income category
+    (a reversed paycheck) reduces its category.
+    """
+    totals: dict[UUID | None, Decimal] = {}
+    for tx in transactions:
+        kind = cash_flow_kind(tx, transfer_category_ids, income_category_ids)
+        if kind is CashFlowKind.EARNED:
+            totals[tx.category_id] = totals.get(tx.category_id, Decimal("0")) + tx.amount
+        elif kind is CashFlowKind.OTHER_INCOME:
+            totals[None] = totals.get(None, Decimal("0")) + tx.amount
+    return totals
+
+
 def income_category_ids(
     groups: Sequence[CategoryGroup], categories: Sequence[Category]
 ) -> set[UUID]:
