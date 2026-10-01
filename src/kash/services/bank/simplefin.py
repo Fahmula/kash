@@ -402,12 +402,6 @@ class SimpleFINProvider:
 
             for raw_tx in raw_txs:
                 tx_id = str(raw_tx.get("id", ""))
-                posted_epoch = raw_tx.get("posted", 0)
-                try:
-                    posted_at = datetime.fromtimestamp(posted_epoch, tz=UTC)
-                except Exception:
-                    posted_at = datetime.now(UTC)
-
                 transacted_epoch = raw_tx.get("transacted_at")
                 transacted_at = None
                 if transacted_epoch:
@@ -415,6 +409,18 @@ class SimpleFINProvider:
                         transacted_at = datetime.fromtimestamp(transacted_epoch, tz=UTC)
                     except Exception:
                         transacted_at = None
+
+                # Pending transactions have no posted date yet (SimpleFIN sends 0);
+                # date them by when they happened, or today.
+                posted_epoch = raw_tx.get("posted") or 0
+                posted_at = None
+                if posted_epoch > 0:
+                    try:
+                        posted_at = datetime.fromtimestamp(posted_epoch, tz=UTC)
+                    except Exception:
+                        posted_at = None
+                if posted_at is None:
+                    posted_at = transacted_at or datetime.now(UTC)
 
                 amount_str = str(raw_tx.get("amount", "0.0000"))
                 try:

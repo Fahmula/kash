@@ -560,3 +560,91 @@ async def test_sync_marks_card_payments_as_transfers(db_provider):
     txs = {t.external_id: t for t in await provider.transactions.list_transactions(user_id)}
     assert txs["card_payment_1"].is_transfer is True
     assert txs["mock_tx_007"].is_transfer is False  # savings interest is still income
+
+
+async def test_simplefin_pending_without_posted_date_uses_transacted_at():
+    """SimpleFIN sends posted=0 for pending transactions; they must not land on 1970-01-01."""
+    now = datetime.now(UTC)
+    transacted = int((now - timedelta(days=2)).timestamp())
+    payload = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": "SF-ACC-01",
+                "name": "Checking 1111",
+                "currency": "USD",
+                "balance": "100.00",
+                "balance-date": int(now.timestamp()),
+                "transactions": [
+                    {
+                        "id": "P1",
+                        "posted": 0,
+                        "transacted_at": transacted,
+                        "amount": "-5.57",
+                        "description": "WHOLEFOODS",
+                        "pending": True,
+                    },
+                    {
+                        "id": "P2",
+                        "posted": 0,
+                        "amount": "-28.13",
+                        "description": "AMAZON",
+                        "pending": True,
+                    },
+                ],
+            }
+        ],
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    async with httpx.AsyncClient(transport=transport) as client:
+        txs = await SimpleFINProvider(client=client).fetch_transactions(
+            "https://user:pass@bridge.simplefin.org/simplefin"
+        )
+    by_id = {t.external_id: t for t in txs}
+    assert by_id["P1"].posted_at == datetime.fromtimestamp(transacted, tz=UTC)
+    assert by_id["P2"].posted_at.date() == now.date()
+
+
+async def test_sync_repairs_date_of_still_pending_transaction(db_provider):
+    """A pending transaction saved with a bad date gets its date fixed on the next sync."""
+    from kash.domain.models import ExternalTransaction
+
+    provider, user_id = db_provider
+    tx_day = datetime.now(UTC) - timedelta(days=1)
+    state = {"posted_at": datetime(1970, 1, 1, tzinfo=UTC)}
+
+    class WithPending(MockBankProvider):
+        async def fetch_transactions(self, credentials, since=None, until=None):
+            return [
+                ExternalTransaction(
+                    external_id="pending_1",
+                    account_external_id="mock_acc_cc_01",
+                    posted_at=state["posted_at"],
+                    amount=Decimal("-5.57"),
+                    description="WHOLEFOODS",
+                    is_pending=True,
+                )
+            ]
+
+    conn = await provider.bank_connections.create_connection(
+        BankConnection(
+            user_id=user_id,
+            provider_name="mock",
+            institution_name="Mock Chase Bank",
+            encrypted_credentials=encrypt_credentials("mock_cred:chase"),
+            status=BankConnectionStatus.ACTIVE,
+        )
+    )
+    service = BankSyncService(data_provider=provider, providers={"mock": WithPending()})
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    state["posted_at"] = tx_day
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    txs = [
+        t
+        for t in await provider.transactions.list_transactions(user_id)
+        if t.external_id == "pending_1"
+    ]
+    assert len(txs) == 1
+    assert txs[0].date == tx_day.date() and txs[0].is_pending
