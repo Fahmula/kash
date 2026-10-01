@@ -114,6 +114,7 @@ class BankSyncResult(BaseDomainModel):
     new_transactions_count: int = 0
     updated_transactions_count: int = 0
     duplicate_transactions_count: int = 0
+    removed_pending_count: int = 0  # pending ones the bank dropped or re-posted
     applied_rules_count: int = 0
     errors: list[str] = Field(default_factory=list)
 
