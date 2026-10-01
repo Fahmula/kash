@@ -16,6 +16,7 @@ def _to_domain(m: UserSettingsModel) -> UserSettings:
         currency_code=m.currency_code,
         currency_symbol=m.currency_symbol,
         locale=m.locale,
+        font_scale=m.font_scale,
         sync_enabled=m.sync_enabled,
         sync_interval_hours=m.sync_interval_hours,
         sync_timezone=m.sync_timezone,
@@ -63,6 +64,7 @@ class SqlSettingsRepository:
             model.currency_code = settings.currency_code
             model.currency_symbol = settings.currency_symbol
             model.locale = settings.locale
+            model.font_scale = settings.font_scale
             model.sync_enabled = settings.sync_enabled
             model.sync_interval_hours = settings.sync_interval_hours
             model.sync_timezone = settings.sync_timezone

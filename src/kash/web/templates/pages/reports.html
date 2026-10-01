@@ -138,7 +138,7 @@
         <h3 class="font-bold text-lg text-base-content">Income vs. Expenses</h3>
         <p class="text-xs text-base-content/60">By month, {{ period_label | lower if range.key != "custom" else period_label }}</p>
       </div>
-      <div class="flex items-center gap-3 text-[11px] font-medium text-base-content/70">
+      <div class="flex items-center gap-3 text-[0.6875rem] font-medium text-base-content/70">
         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Income</span>
         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Expenses</span>
       </div>
@@ -155,14 +155,14 @@
     </div>
     <div class="flex gap-2 sm:gap-4 mt-1.5 overflow-x-auto">
       {% for f in flows %}
-      <div class="flex-1 min-w-[2.5rem] text-center text-[10px] font-semibold text-base-content/60">{{ f.month.strftime("%b") }}{% if f.month.month == 1 or loop.first %} <span class="font-normal">{{ f.month.strftime("%y") }}</span>{% endif %}</div>
+      <div class="flex-1 min-w-[2.5rem] text-center text-[0.625rem] font-semibold text-base-content/60">{{ f.month.strftime("%b") }}{% if f.month.month == 1 or loop.first %} <span class="font-normal">{{ f.month.strftime("%y") }}</span>{% endif %}</div>
       {% endfor %}
     </div>
     <details class="mt-4 text-xs">
       <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">Monthly totals</summary>
       <div class="mt-2 overflow-x-auto">
         <table class="w-full text-left">
-          <thead class="text-[10px] uppercase tracking-wider text-base-content/50">
+          <thead class="text-[0.625rem] uppercase tracking-wider text-base-content/50">
             <tr><th class="py-1.5 font-semibold">Month</th><th class="py-1.5 font-semibold text-right">Income</th><th class="py-1.5 font-semibold text-right">Expenses</th><th class="py-1.5 font-semibold text-right">Net</th></tr>
           </thead>
           <tbody class="divide-y divide-base-200">
@@ -207,12 +207,12 @@
         {% endfor %}
       </svg>
     </div>
-    <div class="flex justify-between gap-2 text-[10px] font-semibold text-base-content/50 mt-1">
+    <div class="flex justify-between gap-2 text-[0.625rem] font-semibold text-base-content/50 mt-1">
       <span>{{ net_worth[0][0] | day }}</span>
       <span class="font-medium text-base-content/40">Low {{ net_worth_chart.low | money(0) }} · High {{ net_worth_chart.high | money(0) }}</span>
       <span>{{ net_worth[-1][0] | day }}</span>
     </div>
-    <p class="text-[11px] text-base-content/40 mt-2">Earlier balances are worked out from your transactions, so investment gains before Kash saw them aren't included.</p>
+    <p class="text-[0.6875rem] text-base-content/40 mt-2">Earlier balances are worked out from your transactions, so investment gains before Kash saw them aren't included.</p>
   </div>
   {% endif %}
 

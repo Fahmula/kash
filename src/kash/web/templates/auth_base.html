@@ -1,6 +1,6 @@
 {% set ui = display() %}
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}">
+<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}"{% if ui.font_scale != 100 %} style="font-size: {{ ui.font_scale }}%"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="{{ static_url("css/daisyui.min.css") }}">
   <link rel="stylesheet" href="{{ static_url("css/tailwind.min.css") }}">
   <link rel="stylesheet" href="{{ static_url("css/app.css") }}">
+  {% include "components/pwa_head.html" %}
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex items-center justify-center px-4 py-10">
   <main class="w-full max-w-sm space-y-6">
@@ -29,7 +30,7 @@
       {% endif %}
       {% block card %}{% endblock %}
     </div>
-    <p class="text-center text-[11px] text-slate-400">Self-hosted personal finance</p>
+    <p class="text-center text-[0.6875rem] text-slate-400">Self-hosted personal finance</p>
   </main>
 </body>
 </html>

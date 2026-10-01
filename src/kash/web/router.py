@@ -15,6 +15,7 @@ from kash.web.routes import (
     goals,
     merchant_icons,
     pages,
+    pwa,
     reports,
     rules,
     settings,
@@ -39,6 +40,7 @@ for module in (
     settings,
     ai,
     merchant_icons,
+    pwa,
     pages,
 ):
     router.include_router(module.router)

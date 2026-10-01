@@ -10,6 +10,7 @@
   <Overview>Kash: self-hosted personal finance and budgeting (accounts, transactions, rules, bills, budgets, reports, SimpleFIN bank sync). Needs the kash-postgres container (or any PostgreSQL 16). Kash itself stores nothing on disk, so it has no path mappings; everything lives in PostgreSQL.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8000]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png</Icon>
   <Requires>A PostgreSQL database, e.g. the kash-postgres template from the same folder.</Requires>
   <Config Name="Web UI port" Target="8000" Default="8000" Mode="tcp" Description="Port for the Kash web page." Type="Port" Display="always" Required="true" Mask="false">8000</Config>
   <Config Name="Postgres host" Target="POSTGRES_HOST" Default="kash-postgres" Description="Name of the Postgres container when both are on the 'kash' network, or your server's IP address." Type="Variable" Display="always" Required="true" Mask="false">kash-postgres</Config>

@@ -74,7 +74,7 @@
       </div>
 
       {% if goal.target_date %}
-      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+      <div class="flex items-center justify-between text-[0.6875rem] text-slate-400 pt-0.5">
         <span>Target Date: {{ goal.target_date | fulldate }}</span>
         <span>{{ (goal.target_amount - goal.current_amount) | money }} remaining</span>
       </div>

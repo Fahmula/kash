@@ -18,10 +18,10 @@
     <div class="p-2.5 flex items-center justify-between gap-3 hover:bg-base-200/40">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
-          <span class="text-base-content/50 font-mono text-[10px]">{{ item.date }}</span>
+          <span class="text-base-content/50 font-mono text-[0.625rem]">{{ item.date }}</span>
           <span class="font-medium text-base-content truncate">{{ item.new_description or item.current_description }}</span>
         </div>
-        <div class="flex items-center gap-1.5 mt-0.5 text-[11px]">
+        <div class="flex items-center gap-1.5 mt-0.5 text-[0.6875rem]">
           {% if item.current_category_name and item.new_category_name and item.current_category_name != item.new_category_name %}
             <span class="text-base-content/50 line-through">{{ item.current_category_name }}</span>
             <span class="text-base-content/40">➔</span>
@@ -40,9 +40,9 @@
         </span>
         <div>
           {% if item.will_change %}
-            <span class="badge badge-xs badge-success text-[9px]">Updates</span>
+            <span class="badge badge-xs badge-success text-[0.5625rem]">Updates</span>
           {% else %}
-            <span class="badge badge-xs badge-ghost text-[9px] text-base-content/40">Match</span>
+            <span class="badge badge-xs badge-ghost text-[0.5625rem] text-base-content/40">Match</span>
           {% endif %}
         </div>
       </div>
