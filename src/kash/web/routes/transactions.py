@@ -24,10 +24,10 @@ from kash.services import formatting
 from kash.services.ai.categorize import ai_applied_ids, record_user_category
 from kash.services.ledger import (
     CashFlowKind,
+    as_counted,
     cash_flow_kind,
     counts_as_cash_flow,
     income_category_ids,
-    with_investment_income,
 )
 from kash.services.rules.engine import (
     add_alternative_condition,
@@ -147,16 +147,14 @@ async def transactions(
     active_accounts = {acc.id: acc for acc in all_accounts if acc.is_active}
     tx_list = [tx for tx in tx_list if tx.account_id in active_accounts]
 
-    # How income/spending totals see each transaction: dividends and interest on
-    # investment accounts count as income (not transfers); other investment
-    # transactions don't count (None). Listed transactions show the counted form.
+    # Whether each transaction can count toward income/spending, by its account's
+    # "Income & spending" setting (the type/needs-a-category filters use it)
     groups = await provider.categories.list_groups(user_id)
     income_cats = income_category_ids(groups, all_categories)
     counted = {
-        tx.id: with_investment_income(tx, active_accounts[tx.account_id], income_cats)
+        tx.id: as_counted(tx, active_accounts[tx.account_id], income_cats) is not None
         for tx in tx_list
     }
-    tx_list = [counted[tx.id] or tx for tx in tx_list]
 
     if account_type == "banking":
         tx_list = [
@@ -178,9 +176,7 @@ async def transactions(
         tx_list = [
             tx
             for tx in tx_list
-            if tx.category_id is None
-            and counted[tx.id] is not None
-            and counts_as_cash_flow(tx, transfer_cats)
+            if tx.category_id is None and counted[tx.id] and counts_as_cash_flow(tx, transfer_cats)
         ]
 
     filter_label = None
@@ -189,8 +185,7 @@ async def transactions(
         tx_list = [
             tx
             for tx in tx_list
-            if counted[tx.id] is not None
-            and cash_flow_kind(tx, transfer_cats, income_cats) in kinds
+            if counted[tx.id] and cash_flow_kind(tx, transfer_cats, income_cats) in kinds
         ]
         prefix = f"{period_text}: " if period_text else ""
         filter_label = f"{prefix}{noun} ({len(tx_list)} transactions)"

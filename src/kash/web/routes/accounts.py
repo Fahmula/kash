@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import Account, AccountType
+from kash.domain.models import Account, AccountCashFlow, AccountType
 from kash.services.transfers import mark_debt_payments
 from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
@@ -112,8 +112,10 @@ async def update_account(
     account_type: Annotated[str, Form()],
     balance_option: Annotated[str, Form()] = "",
     show_in_balance: Annotated[str, Form()] = "",
+    cash_flow: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Rename an account, change its type, or hide it from the dashboard balance."""
+    """Rename an account, change its type, hide it from the dashboard balance, or set
+    what it adds to income and spending."""
     acc = await provider.accounts.get_account(account_id)
     parsed_type = _parse_account_type(account_type)
     if acc and parsed_type is not None:
@@ -122,8 +124,11 @@ async def update_account(
         acc.account_type = parsed_type
         if balance_option:  # the checkbox was on the form (unticked sends nothing)
             acc.show_in_balance = bool(show_in_balance)
+        if cash_flow in {mode.value for mode in AccountCashFlow}:
+            acc.cash_flow = AccountCashFlow(cash_flow)
         await provider.accounts.update_account(acc)
-        if became_debt:  # its payments were counted as income until now
+        auto = (await provider.settings.get_settings(OWNER_USER_ID)).auto_transfers
+        if became_debt and auto:  # its payments were counted as income until now
             marked = await mark_debt_payments(provider, OWNER_USER_ID, acc.id)
             if marked:
                 noun = "payment" if marked == 1 else "payments"
