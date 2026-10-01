@@ -1,127 +1,113 @@
 {% from "components/icons.html" import icon %}
 {% from "components/merchant_icon.html" import merchant_box %}
-<div id="tx-table-container" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
-  
-  <!-- Mobile Feed View (Phone Screens: ZERO Horizontal Scroll Required, Amount Always Visible) -->
-  <div class="block lg:hidden divide-y divide-slate-100">
-    {% for tx in transactions %}
-    {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
-    {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
-    <div 
-      onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
-      class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
-      title="Click to view details, assign category, or create rule"
-    >
-      
-      <!-- Left: Icon & Description & Metadata -->
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        {{ merchant_box(transaction_icon(tx), "receipt" if tx.amount < 0 else "bank", box="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-700" if tx.amount < 0 else "bg-emerald-50 text-emerald-600", icon_class="w-4 h-4") }}
+{# One card per day, newest first (groupby sorts ascending and keeps each day's order). #}
+<div id="tx-table-container" class="space-y-3">
+  {% for day_group in transactions | groupby('date') | reverse %}
+  <section class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
+    <h3 class="flex items-center justify-between px-3.5 lg:px-4 py-2 bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <span>{{ day_group.grouper | dayheading }}</span>
+      <span class="font-semibold normal-case tracking-normal text-slate-400">{{ day_group.list | length }} {{ 'transaction' if day_group.list | length == 1 else 'transactions' }}</span>
+    </h3>
 
-        <div class="min-w-0 flex-1">
-          <div class="font-bold text-sm text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
-            {{ tx.clean_description }}
-          </div>
-          
-          <div class="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
-            <span class="font-medium text-slate-500 whitespace-nowrap">{{ tx.date | day }}</span>
-            <span>•</span>
-            <span class="truncate max-w-[110px]">{{ matched_acc.name if matched_acc else '—' }}</span>
-            <span>•</span>
-            <span class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold truncate max-w-[120px]">
-              {{ matched_cat.name if matched_cat else 'Uncategorized' }}
-            </span>
-            {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it on the AI activity page.">AI</span>{% endif %}
-            {% if tx.is_transfer %}
-            <span class="inline-block px-1 py-px rounded bg-blue-50 text-blue-600 text-[9px] font-bold">Transfer</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
+    <!-- Phones: amount always visible, no horizontal scroll -->
+    <div class="block lg:hidden divide-y divide-slate-100">
+      {% for tx in day_group.list %}
+      {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+      {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
+      <div
+        onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
+        class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
+        title="Click to view details, assign category, or create rule"
+      >
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          {{ merchant_box(transaction_icon(tx), "receipt" if tx.amount < 0 else "bank", box="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-700" if tx.amount < 0 else "bg-emerald-50 text-emerald-600", icon_class="w-4 h-4") }}
 
-      <!-- Right: Amount Prominently Displayed Without Scrolling -->
-      <div class="text-right flex-shrink-0 pl-1">
-        <div class="font-extrabold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
-          {{ tx.amount | money(sign=True) }}
-        </div>
-        {% if tx.is_pending %}
-        <div class="text-[10px] text-amber-500 font-semibold uppercase tracking-wider">Pending</div>
-        {% endif %}
-      </div>
-
-    </div>
-    {% else %}
-    <div class="py-12 px-4 text-center text-slate-400 text-xs">
-      No transactions found matching your criteria.
-    </div>
-    {% endfor %}
-  </div>
-
-  <!-- Desktop Table View (Wide Screens) -->
-  <div class="hidden lg:block">
-    {# table-fixed + explicit widths: long bank descriptions truncate instead of pushing Amount off-screen #}
-    <table class="w-full table-fixed text-xs text-left">
-      <colgroup>
-        <col class="w-28">
-        <col>
-        <col class="w-36">
-        <col class="w-40">
-        <col class="w-28">
-      </colgroup>
-      <thead>
-        <tr class="text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50/70 border-b border-slate-100">
-          <th class="py-3 px-4 font-semibold">Date</th>
-          <th class="py-3 px-4 font-semibold">Description</th>
-          <th class="py-3 px-4 font-semibold">Category</th>
-          <th class="py-3 px-4 font-semibold">Account</th>
-          <th class="py-3 px-4 font-semibold text-right">Amount</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for tx in transactions %}
-        {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
-        {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
-        <tr 
-          onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
-          class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
-          title="Click to view details, assign category, or create rule"
-        >
-          <td class="py-3 px-4 text-slate-500 font-medium whitespace-nowrap">
-            {{ tx.date | fulldate }}
-          </td>
-          <td class="py-3 px-4 overflow-hidden">
-            <div class="flex items-center gap-2.5 min-w-0">
-              {{ merchant_box(transaction_icon(tx), "receipt", box="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-600 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors", icon_class="w-3.5 h-3.5") }}
-              <div class="min-w-0">
-                <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors" title="{{ tx.clean_description }}">{{ tx.clean_description }}</div>
-                {% if tx.original_description != tx.clean_description %}
-                <div class="text-[10px] text-slate-400 truncate" title="{{ tx.original_description }}">{{ tx.original_description }}</div>
-                {% endif %}
-              </div>
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-sm text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
+              {{ tx.clean_description }}
             </div>
-          </td>
-          <td class="py-3 px-4">
-            <span class="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
-              {{ matched_cat.name if matched_cat else 'Uncategorized' }}
-            </span>
-            {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it on the AI activity page.">AI</span>{% endif %}
-          </td>
-          <td class="py-3 px-4">
-            <span class="block truncate text-slate-600 font-medium" title="{{ matched_acc.name if matched_acc else '' }}">
-              {{ matched_acc.name if matched_acc else '—' }}
-            </span>
-          </td>
-          <td class="py-3 px-4 text-right font-bold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
+              <span class="truncate max-w-[130px]">{{ matched_acc.name if matched_acc else '—' }}</span>
+              <span>•</span>
+              <span class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold truncate max-w-[120px]">
+                {{ matched_cat.name if matched_cat else 'Uncategorized' }}
+              </span>
+              {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it on the AI activity page.">AI</span>{% endif %}
+              {% if tx.is_transfer %}
+              <span class="inline-block px-1 py-px rounded bg-blue-50 text-blue-600 text-[9px] font-bold">Transfer</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="text-right flex-shrink-0 pl-1">
+          <div class="font-extrabold text-sm whitespace-nowrap {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">
             {{ tx.amount | money(sign=True) }}
-          </td>
-        </tr>
-        {% else %}
-        <tr>
-          <td colspan="5" class="py-8 text-center text-slate-400">
-            No transactions found matching your criteria.
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+          </div>
+          {% if tx.is_pending %}
+          <div class="text-[10px] text-amber-500 font-semibold uppercase tracking-wider">Pending</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Computers -->
+    <div class="hidden lg:block">
+      {# table-fixed + explicit widths: long bank descriptions truncate instead of pushing Amount off-screen #}
+      <table class="w-full table-fixed text-xs text-left">
+        <colgroup>
+          <col>
+          <col class="w-40">
+          <col class="w-44">
+          <col class="w-32">
+        </colgroup>
+        <tbody class="divide-y divide-slate-100">
+          {% for tx in day_group.list %}
+          {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
+          {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
+          <tr
+            onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
+            class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
+            title="Click to view details, assign category, or create rule"
+          >
+            <td class="py-3 px-4 overflow-hidden">
+              <div class="flex items-center gap-2.5 min-w-0">
+                {{ merchant_box(transaction_icon(tx), "receipt", box="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0", fallback_class="bg-slate-100 text-slate-600 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors", icon_class="w-3.5 h-3.5") }}
+                <div class="min-w-0">
+                  <div class="font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors" title="{{ tx.clean_description }}">{{ tx.clean_description }}</div>
+                  {% if tx.original_description != tx.clean_description %}
+                  <div class="text-[10px] text-slate-400 truncate" title="{{ tx.original_description }}">{{ tx.original_description }}</div>
+                  {% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
+                {{ matched_cat.name if matched_cat else 'Uncategorized' }}
+              </span>
+              {% if tx.id in (ai_applied | default([])) %}<span class="inline-block px-1 py-px rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold" title="Categorized by AI. Change it here, or undo it on the AI activity page.">AI</span>{% endif %}
+            </td>
+            <td class="py-3 px-4">
+              <span class="block truncate text-slate-600 font-medium" title="{{ matched_acc.name if matched_acc else '' }}">
+                {{ matched_acc.name if matched_acc else '—' }}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+              <div class="font-bold text-sm {% if tx.amount < 0 %}text-slate-900{% else %}text-emerald-600{% endif %}">{{ tx.amount | money(sign=True) }}</div>
+              {% if tx.is_pending %}
+              <div class="text-[10px] text-amber-500 font-semibold uppercase tracking-wider">Pending</div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% else %}
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl py-12 px-4 text-center text-slate-400 text-xs">
+    No transactions found matching your criteria.
   </div>
+  {% endfor %}
 </div>
