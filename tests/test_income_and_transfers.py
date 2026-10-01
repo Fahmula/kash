@@ -327,3 +327,30 @@ def test_investment_dividends_count_as_income_but_trades_do_not(client, run, pro
     summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
     assert summary.monthly_income == Decimal("2256.95")
     assert bonus.is_transfer is False
+
+
+def test_income_card_breaks_income_down_by_category(client, run, provider) -> None:
+    """Every Income-group category counts as income; the card lists each one."""
+    from kash.services.ledger import income_by_category
+
+    acc = _account(run, provider)
+    salary = _category(run, provider, "Salary & Income")
+    dividends = _category(run, provider, "Investments & Dividends")
+    _tx(run, provider, acc, "ACME PAYROLL", "3000.00", category_id=salary.id)
+    divi = _tx(run, provider, acc, "DIVIDEND", "205.85", category_id=dividends.id)
+    gift = _tx(run, provider, acc, "Zelle from brother", "50.00")
+
+    summary = run(provider.dashboard.get_summary, OWNER_USER_ID)
+    assert summary.monthly_income == Decimal("3255.85")
+    assert income_by_category([divi, gift], income_category_ids={dividends.id}) == {
+        dividends.id: Decimal("205.85"),
+        None: Decimal("50.00"),
+    }
+
+    html = client.get("/").text
+    salary_at = html.index(">Salary &amp; Income</a>")
+    dividends_at = html.index(">Investments &amp; Dividends</a>")
+    uncategorized_at = html.index(">Uncategorized</a>")
+    assert salary_at < dividends_at < uncategorized_at  # largest first, uncategorized last
+    assert "$205.85" in html
+    assert f"category_id={dividends.id}" in html

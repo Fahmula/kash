@@ -408,8 +408,9 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       <dl class="border-t border-slate-100 pt-2 pb-1 space-y-1.5 text-[11px]">
         <div class="font-semibold">{{ delta(summary.monthly_income_delta_pct) }}</div>
         <div class="flex justify-between gap-2"><dt class="text-slate-500">{{ compare_name }}</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.compare_income | money }}</dd></div>
-        <div class="flex justify-between gap-2"><dt class="text-slate-500">Salary</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.monthly_earned | money }}</dd></div>
-        <div class="flex justify-between gap-2"><dt class="text-slate-500">Other</dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ summary.monthly_other_income | money }}</dd></div>
+        {% for line in income_lines %}
+        <div class="flex justify-between gap-2"><dt class="text-slate-500 truncate"><a href="/transactions?type=income&category_id={{ line.category_id or 'none' }}&{{ range_query }}" class="hover:text-emerald-700 hover:underline">{{ line.name }}</a></dt><dd class="font-semibold text-slate-700 whitespace-nowrap">{{ line.total | money }}</dd></div>
+        {% endfor %}
       </dl>
     </details>
   </div>
