@@ -205,6 +205,12 @@ class BankSyncService:
                         existing_tx.date = tx_date
                         await self.data_provider.transactions.update_transaction(existing_tx)
                         result.updated_transactions_count += 1
+                    elif existing_tx.is_pending and existing_tx.date != tx_date:
+                        # Still pending: keep its date current (also repairs pending
+                        # rows saved as 1970-01-01 before posted=0 was handled)
+                        existing_tx.date = tx_date
+                        await self.data_provider.transactions.update_transaction(existing_tx)
+                        result.updated_transactions_count += 1
                     else:
                         result.duplicate_transactions_count += 1
                     continue
