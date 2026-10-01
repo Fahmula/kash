@@ -191,6 +191,22 @@ def fulldate(value: date | datetime) -> str:
     )
 
 
+def dayheading(value: date | datetime, today: date | None = None) -> str:
+    """Heading for a day's transactions: ``Today``, ``Yesterday``, ``Wed, Sep 27``
+    (the year is added when it isn't this year)."""
+    value = local(value)
+    if isinstance(value, datetime):
+        value = value.date()
+    if today is None:
+        today = local(datetime.now(UTC)).date()  # type: ignore[union-attr]
+    if value == today:
+        return "Today"
+    if (today - value).days == 1:
+        return "Yesterday"
+    label = fulldate(value) if value.year != today.year else day(value)
+    return f"{value:%a}, {label}"
+
+
 def clock(value: datetime) -> str:
     """``3:05 PM`` or ``15:05``, in the display time zone."""
     value = local(value)  # type: ignore[assignment]

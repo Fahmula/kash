@@ -301,3 +301,17 @@ def test_balance_card_shows_change_since_last_month(client, run, provider) -> No
     last = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
     past = client.get(f"/?period={last}").text.split("DESKTOP VIEW")[0]
     assert "Total Banking Balance ·" in past and "$1,000.00" in past  # that month's closing balance
+
+
+def test_transactions_grouped_by_day_newest_first(client, run, provider) -> None:
+    from datetime import timedelta
+
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "Old Lunch", "-12.00", when=date.today() - timedelta(days=5))
+    _tx(run, provider, acc, "Today Coffee", "-4.50")
+    _tx(run, provider, acc, "Today Gas", "-30.00")
+
+    html = client.get("/transactions", headers={"HX-Request": "true"}).text
+    assert html.count("<section") == 2  # one card per day
+    assert html.index("Today") < html.index("Today Coffee") < html.index("Old Lunch")
+    assert "2 transactions" in html and "1 transaction<" in html
