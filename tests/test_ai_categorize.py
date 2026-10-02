@@ -395,7 +395,7 @@ def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> 
 
     preview = client.get("/ai/run/preview").text
     assert "BURGER KING #" in preview and fake.requests == []
-    assert "Be conservative" in preview  # the prompt is shown too
+    assert "You categorize bank transactions" in preview  # the prompt is shown too
 
     resp = client.post("/ai/run", follow_redirects=False)  # runs in the background
     assert "Categorizing+2+merchants" in resp.headers["location"]
