@@ -240,7 +240,7 @@ class Rule(BaseDomainModel):
     name: str
     priority: int = 0
     is_active: bool = True
-    rule_type: Literal["categorization", "transfer", "recurring", "ai_exclusion"] = "categorization"
+    rule_type: Literal["categorization", "transfer", "recurring"] = "categorization"
     action_mode: Literal["links", "suggests"] = "links"
     config: dict[str, Any] = Field(default_factory=dict)
     conditions_op: Literal["and", "or"] = "and"
@@ -462,7 +462,6 @@ class UserSettings(BaseDomainModel):
     ai_monthly_limit: int | None = None
     ai_run_after_sync: bool = True
     ai_options: dict[str, Any] = Field(default_factory=dict)  # services/ai/options.py
-    ai_exclusions_seeded: bool = False
     # Dashboard cards per device (services/dashboard_layout.py); {} = defaults.
     dashboard_layout: dict[str, Any] = Field(default_factory=dict)
 

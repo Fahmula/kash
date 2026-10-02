@@ -1,8 +1,8 @@
 """What Kash sends to the AI provider, and how the reply is checked (docs/AI_PLAN.md).
 
 Sent per merchant group (one representative transaction):
-  description and bank text with every run of 4+ digits replaced by "#", the
-  merchant name, money in/out, the amount rounded to whole units, the account
+  the bank's original description with every run of 4+ digits replaced by "#",
+  money in/out, the amount rounded to whole units, the account
   type (not its name), the month (not the day), and how many transactions share it.
 Sent once per request: category names as codes (c1, c2, …) with Income/Spending,
 and a few "merchant → category" examples from the user's own history.
@@ -33,16 +33,17 @@ DEFAULT_INSTRUCTIONS = """You categorize bank transactions for a personal financ
 Be conservative: a wrong category is worse than none.
 
 For every item, pick the category code from "categories" that fits it, or "unknown".
-- Use only the facts given: description, bank text, merchant, money in/out, amount,
-  account type and month. Do not invent details about a merchant or purpose.
+- Use only the facts given: description, money in/out, amount, account type and month.
+  Do not invent details about a merchant or purpose.
 - Answer "unknown" when the text does not clearly say what was bought or received,
   for example a bare person's name, a generic "payment", "deposit" or reference number.
 - Money "out" is spending: choose a spending category. Money "in" is income, or a
   refund from a merchant: choose an income category for pay, interest or other
   earnings, and the spending category of the merchant for a refund.
-- Transfers between the user's own accounts, credit card or loan payments, and
-  payments to or from people (Zelle, Venmo, cash apps) are handled elsewhere:
-  answer "unknown" for them.
+- Transfers between the user's own accounts, credit card or loan payments, deposits
+  and ATM or cash withdrawals, and payments to or from people (Zelle, Venmo, Cash App,
+  PayPal transfers, Apple Cash, Western Union) could be anything: answer "unknown"
+  for them.
 - "examples" show how this user categorized other merchants; follow them when the
   merchant is the same.
 - "confidence" is how sure you are, from 0 to 1. Use 0.9 or more only when the
@@ -93,18 +94,13 @@ def _item(code: str, group: Group, account_types: dict[UUID, str]) -> dict[str, 
     tx = group.sample
     item: dict[str, Any] = {
         "id": code,
-        "description": mask(tx.clean_description),
+        "description": mask(tx.original_description or tx.clean_description),
         "direction": "in" if tx.amount > 0 else "out",
         "amount": int(abs(tx.amount).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
         "account": account_types.get(tx.account_id, "other"),
         "month": tx.date.strftime("%Y-%m"),
         "count": len(group.transactions),
     }
-    original = mask(tx.original_description)
-    if original and original != item["description"]:
-        item["bank_text"] = original
-    if tx.merchant_name:
-        item["merchant"] = mask(tx.merchant_name)
     return item
 
 
