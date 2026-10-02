@@ -17,7 +17,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from kash.domain.models import AISuggestion, Category, SuggestionStatus, Transaction, UserSettings
 from kash.services.ai import categorize, rule_proposals
 from kash.services.ai import options as ai_options
-from kash.services.ai.categorize import connection_for, find_candidates, saved_key
+from kash.services.ai.categorize import (
+    ask_again,
+    connection_for,
+    find_candidates,
+    retryable,
+    saved_key,
+)
 from kash.services.ai.categorize import run as run_categorization
 from kash.services.ai.categorize import undo as undo_suggestions
 from kash.services.ai.prompt import (
@@ -268,6 +274,7 @@ async def ai_review(request: Request, provider: Provider, show: str = "") -> HTM
             "proposals": await rule_proposals.find_proposals(provider, OWNER_USER_ID),
             "ai_conditions": await rule_proposals.ai_added_conditions(provider, OWNER_USER_ID),
             "candidates": candidates,
+            "retry_count": len(await retryable(provider, OWNER_USER_ID)),
             "runs": await provider.ai.list_runs(OWNER_USER_ID, limit=10),
         },
     )
@@ -321,6 +328,31 @@ async def ai_run(provider: Provider, background: BackgroundTasks) -> RedirectRes
     noun = "merchant" if groups == 1 else "merchants"
     return redirect_to(
         "/ai/review", notice=f"Categorizing {groups} {noun}. Refresh in a moment to see results."
+    )
+
+
+@router.post("/ai/ask-again")
+async def ai_ask_again(
+    provider: Provider, background: BackgroundTasks, ids: Annotated[str, Form()] = ""
+) -> RedirectResponse:
+    """Ask the AI again about "No answer" transactions (the ones in ``ids``, or all of
+    them when empty), with the current prompt and settings."""
+    conn = connection_for(await provider.settings.get_settings(OWNER_USER_ID))
+    if conn is None:
+        return redirect_to("/ai/review", error="Turn on AI categorization in Settings first.")
+    try:
+        suggestion_ids = [UUID(part) for part in ids.split(",") if part] or None
+    except ValueError:
+        return redirect_to("/ai/review", error="Unknown suggestion.")
+    if categorize.is_running():
+        return redirect_to("/ai/review", notice="AI is already categorizing. Refresh in a moment.")
+    count = len(await retryable(provider, OWNER_USER_ID, suggestion_ids))
+    if not count:
+        return redirect_to("/ai/review", notice="Nothing to ask again.")
+    background.add_task(ask_again, provider, OWNER_USER_ID, AIClient(conn), suggestion_ids)
+    noun = "transaction" if count == 1 else "transactions"
+    return redirect_to(
+        "/ai/review", notice=f"Asking the AI again about {count} {noun}. Refresh in a moment."
     )
 
 
