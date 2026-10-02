@@ -8,6 +8,8 @@ JSON also remembers which rule proposals the user dismissed.
 from dataclasses import dataclass, field
 from typing import Any
 
+from kash.services.ai.prompt import is_default
+
 DEFAULT_THRESHOLD = 0.90  # apply automatically when at least this sure
 THRESHOLDS = (0.95, 0.90, 0.85, 0.80, 0.70, 0.60)
 
@@ -48,8 +50,10 @@ def from_stored(data: Any) -> AIOptions:
     tokens = data.get("max_tokens")
     low, high = MAX_TOKENS_RANGE
     dismissed = data.get("dismissed_proposals")
+    if isinstance(prompt, str) and is_default(prompt):
+        prompt = None  # a saved copy of the built-in prompt: keep following the current one
     return AIOptions(
-        system_prompt=prompt.strip()[:MAX_PROMPT_CHARS] or None
+        system_prompt=prompt.replace("\r\n", "\n").strip()[:MAX_PROMPT_CHARS] or None
         if isinstance(prompt, str)
         else None,
         temperature=_float(data.get("temperature"), DEFAULT_TEMPERATURE, 0.0, 1.0),
