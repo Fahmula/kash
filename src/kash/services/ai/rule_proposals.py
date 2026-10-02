@@ -1,17 +1,21 @@
-"""Rule proposals learned from AI categorizations and the user's corrections.
+"""Rule proposals learned from the categories on your transactions.
 
-The AI never changes rules itself. From transactions whose category the AI set
-(and the user kept) or the user chose after an AI answer, Kash proposes:
+From categorized transactions that no rule handles yet (set by hand, an accepted AI
+guess, or applied by the AI), Kash proposes:
 
 - ``add_condition``: add a merchant condition to the user's existing rule for
   that category (preferred), or
 - ``create_rule``: a new rule for the category when there is none.
 
-A proposal is shown only when there are at least ``MIN_EVIDENCE`` transactions
-from the merchant in that category, no rule already matches them, and the
-condition doesn't match any transaction that has a different category (so one
-the user filed elsewhere blocks it).
-Nothing is applied until the user approves it.
+A proposal exists when there are at least ``MIN_EVIDENCE`` transactions from the
+merchant in that category, and the condition doesn't match any transaction that has a
+different category (so one filed elsewhere blocks it). Words like Zelle or Venmo never
+make a rule by themselves.
+
+Right after the user categorizes a transaction (``auto_apply``), the proposals it is
+evidence for are applied automatically when a person chose or accepted at least one of
+the categories involved; the rest wait for approval on the AI page. Everything the AI
+adds is listed there and can be removed.
 
 Conditions target the merchant (the bank's payee) with ``contains``, using the
 words every piece of evidence shares, so store numbers and cities don't matter.
@@ -46,7 +50,7 @@ from kash.services.rules.engine import (
     rule_category_id,
 )
 
-MIN_EVIDENCE = 3
+MIN_EVIDENCE = 2  # the one just categorized plus an earlier one
 MIN_PATTERN = 3
 SCAN_LIMIT = 100_000
 AI_CONDITIONS = "ai_conditions"  # rule.config key listing conditions the AI added
@@ -55,6 +59,8 @@ GENERIC = {
     "POS", "POINT", "OF", "SALE", "WITHDRAWAL", "DEBIT", "CREDIT", "CARD", "PURCHASE",
     "PAYMENT", "PAYMENTS", "DEPOSIT", "TRANSFER", "ONLINE", "MOBILE", "EXTERNAL", "ACH",
     "CHECK", "ATM", "FEE", "THE", "INC", "LLC", "CO", "WWW", "COM", "STORE", "RECURRING",
+    # Payments to or from people can be anything, so they never make a rule by themselves.
+    "ZELLE", "VENMO", "CASHAPP", "PAYPAL", "XOOM", "REMITLY", "MONEYGRAM", "WESTERN", "UNION",
 }  # fmt: skip
 EVIDENCE = (SuggestionStatus.AUTO_APPLIED, SuggestionStatus.ACCEPTED, SuggestionStatus.CHANGED)
 
@@ -69,6 +75,7 @@ class Proposal:
     rule: Rule | None = None  # the rule to extend (add_condition)
     will_categorize: int = 0  # uncategorized transactions it would categorize now
     merchant: str = ""
+    user_confirmed: bool = False  # a person chose or accepted at least one of the categories
 
     @property
     def reason(self) -> str:
@@ -147,28 +154,31 @@ async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal
         if not c.is_hidden and not c.is_transfer
     }
     txs = await provider.transactions.list_transactions(user_id, limit=SCAN_LIMIT)
-    by_id = {t.id: t for t in txs}
     rules = [
         r
         for r in await provider.rules.list_rules(user_id, rule_type="categorization")
         if r.is_active
     ]
+    ai_status = {s.transaction_id: s.status for s in await provider.ai.list_suggestions(user_id)}
 
-    # Evidence: transactions the AI categorized (still as it set them) or that the
-    # user categorized after an AI answer. The current category is the truth.
-    # Grouped by the merchant's first word and the category, so the same chain at
-    # different stores ("Zippy Fuel #12 Milford", "Zippy Fuel New Haven") is one
+    # Evidence: categorized transactions no rule handles yet, however they got their
+    # category (by hand, accepted AI guess, or applied by the AI). The current category
+    # is the truth. Grouped by the merchant's first word and the category, so the same
+    # chain at different stores ("Zippy Fuel #12 Milford", "Zippy Fuel New Haven") is one
     # group; the words they share become the pattern.
     groups: dict[tuple[str, UUID], list[Transaction]] = {}
-    for s in await provider.ai.list_suggestions(user_id):
-        tx = by_id.get(s.transaction_id)
-        if s.status not in EVIDENCE or tx is None or tx.category_id not in categories:
+    confirmed: set[UUID] = set()  # transactions whose category a person chose or accepted
+    for tx in txs:
+        if tx.category_id not in categories or tx.is_transfer or tx.is_ignored or tx.is_pending:
             continue
-        if tx.is_transfer or tx.is_ignored:
-            continue
+        if any(conditions_match(r.conditions_op, r.conditions_data, tx) for r in rules):
+            continue  # a rule already covers it
         words = normalize_merchant(transaction_merchant(tx)).split()
-        if words:
-            groups.setdefault((words[0], tx.category_id), []).append(tx)  # type: ignore[arg-type]
+        if not words:
+            continue
+        groups.setdefault((words[0], tx.category_id), []).append(tx)  # type: ignore[arg-type]
+        if ai_status.get(tx.id) != SuggestionStatus.AUTO_APPLIED:
+            confirmed.add(tx.id)
 
     by_category = _category_rules(rules)
     proposals: list[Proposal] = []
@@ -177,10 +187,6 @@ async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal
             continue
         category = categories[category_id]
         # Already handled by a rule (e.g. one the user added since)?
-        if any(
-            conditions_match(r.conditions_op, r.conditions_data, t) for r in rules for t in evidence
-        ):
-            continue
         condition = condition_for(evidence)
         if condition is None:
             continue
@@ -207,6 +213,7 @@ async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal
                     if t.category_id is None and not t.is_transfer and not t.is_ignored
                 ),
                 merchant=evidence[0].merchant_name or condition["value"],
+                user_confirmed=any(t.id in confirmed for t in evidence),
             )
         )
     proposals.sort(key=lambda p: -len(p.evidence))
@@ -249,6 +256,26 @@ async def apply_proposal(provider: DataProvider, user_id: UUID, key: str) -> Pro
             tx.category_id = proposal.category.id
             await provider.transactions.update_transaction(tx)
     return proposal
+
+
+async def auto_apply(provider: DataProvider, user_id: UUID, touched: set[UUID]) -> list[Proposal]:
+    """Right after the user categorized ``touched`` transactions: apply the proposals
+    those transactions are evidence for, when the evidence includes a category a person
+    chose or accepted (not just the AI's own answers). The rest stay proposals that wait
+    for approval on the AI page. Returns what was applied."""
+    applied = []
+    for proposal in await find_proposals(provider, user_id):
+        if proposal.user_confirmed and any(t.id in touched for t in proposal.evidence):
+            if await apply_proposal(provider, user_id, proposal.key) is not None:
+                applied.append(proposal)
+    return applied
+
+
+def added_notice(applied: list[Proposal]) -> str:
+    """One line for the page after rules were added automatically."""
+    parts = [f"{p.condition['value']} → {p.category.name}" for p in applied]
+    noun = "rule" if len(parts) == 1 else "rules"
+    return f"Added {noun}: {'; '.join(parts)}. Review or remove it on the AI activity page."
 
 
 async def dismiss_proposal(provider: DataProvider, user_id: UUID, key: str) -> None:

@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from kash.domain.models import AccountCashFlow, AccountType, Category, Transaction
 from kash.services import dashboard_layout, sankey
+from kash.services.ai.categorize import guesses_for
 from kash.services.bills.service import refresh_bills
 from kash.services.dashboard_layout import DEVICES
 from kash.services.ledger import (
@@ -230,6 +231,7 @@ async def dashboard(
         t for t in period_txs if t.category_id is None and counts_as_cash_flow(t, transfer_cats)
     ]
     uncategorized_deposits = sum(1 for t in needs_category if t.amount > 0)
+    ai_guess_count = len(await guesses_for(provider, user_id, [t.id for t in needs_category]))
 
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut = donut_slices(spending, total_spending)
@@ -294,6 +296,7 @@ async def dashboard(
             "compare_label": rng.compare_label,
             "period_phrase": "this month" if rng.is_current else f"in {rng.month.label}",
             "uncategorized_count": len(needs_category),
+            "ai_guess_count": ai_guess_count,
             "uncategorized_deposits": uncategorized_deposits,
             "dashboard_categories": donut,
             # About one SVG unit per pixel on a phone and on a computer

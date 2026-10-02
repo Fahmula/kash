@@ -446,6 +446,43 @@ def test_use_guess_applies_the_category_and_counts_as_accepted(client, run, prov
     )
 
 
+def test_uncategorized_list_and_dashboard_offer_the_guesses(client, run, provider) -> None:
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "MYSTERY LLC", "-5")
+    _tx(run, provider, acc, "UNSURE CO", "-6")
+    fake = FakeClient(
+        lambda p: [
+            {"id": i["id"], "category": _code(p, "Dining & Takeout"), "confidence": 0.55}
+            for i in p["items"]
+        ]
+    )
+    run(categorize.run, provider, OWNER_USER_ID, fake)
+
+    page = client.get("/transactions?category_id=none").text
+    assert "2 AI suggestions for these transactions" in page and "Accept all" in page
+    assert "AI: Dining &amp; Takeout · 55%" in page
+    # Only on the needs-a-category list.
+    assert "AI suggestion" not in client.get("/transactions").text
+
+    assert "2 with an AI suggestion" in client.get("/").text
+
+    # Accept all from that list returns to it, with a notice.
+    ids = ",".join(str(s.id) for s in _pending(run, provider))
+    resp = client.post(
+        "/ai/accept",
+        data={"ids": ids, "next": "/transactions?category_id=none"},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"].startswith("/transactions?category_id=none&notice=")
+    assert "Needs a category (0 transactions)" in client.get("/transactions?category_id=none").text
+
+    # The redirect target must be on this site.
+    evil = client.post(
+        "/ai/accept", data={"ids": ids, "next": "https://evil.example/"}, follow_redirects=False
+    )
+    assert evil.headers["location"].startswith("/ai/review")
+
+
 def test_history_shows_ten_then_all(client, run, provider) -> None:
     acc = _account(run, provider)
     for i in range(12):
