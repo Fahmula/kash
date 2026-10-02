@@ -62,6 +62,21 @@ def merchant_tokens(text: str) -> list[str]:
     return tokens[:MAX_TOKENS]
 
 
+def description_words(*texts: str | None) -> set[str]:
+    """Every word in the given texts, uppercased, in any order (no prefix stripping,
+    no cap): for "does this transaction mention these words anywhere?" checks."""
+    words: set[str] = set()
+    for text in texts:
+        text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode()
+        text = re.sub(r"(?<=[A-Z])[-'](?=[A-Z])", "", text.upper())  # T-MOBILE -> TMOBILE
+        words.update(
+            w
+            for w in re.split(r"[^A-Z0-9&]+", text)
+            if len(w) > 1 and not any(c.isdigit() for c in w)
+        )
+    return words
+
+
 def normalize_merchant(text: str) -> str:
     """Merchant key as a string, e.g. ``"NETFLIX"`` (empty if nothing meaningful)."""
     return " ".join(merchant_tokens(text))
