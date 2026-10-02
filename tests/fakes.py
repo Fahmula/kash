@@ -11,6 +11,8 @@ from kash.services.bank.exceptions import (
     BankRateLimitError,
 )
 
+MOCK_BALANCE_AS_OF = datetime(2026, 9, 30, 10, 5, tzinfo=UTC)
+
 
 class MockBankProvider:
     """Deterministic Mock Bank Provider implementing BankProvider protocol."""
@@ -76,6 +78,7 @@ class MockBankProvider:
                 available_balance=Decimal("5382.10"),
                 mask="4122",
                 institution_name="Mock Financial",
+                balance_as_of=MOCK_BALANCE_AS_OF,
             ),
             ExternalAccount(
                 external_id="mock_acc_sav_01",

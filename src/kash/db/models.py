@@ -219,6 +219,8 @@ class AccountModel(Base, TimestampMixin):
         DateTime(timezone=True), nullable=True
     )
     last_reconciled_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    # When the bank last reported this balance, per SimpleFIN's balance-date (0014)
+    balance_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     user: Mapped[UserModel] = relationship("UserModel", back_populates="accounts")

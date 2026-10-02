@@ -103,6 +103,7 @@ class BankSyncService:
                     existing.mask = ext_acc.mask
                 existing.last_reconciled_at = now
                 existing.last_reconciled_balance = ext_acc.current_balance
+                existing.balance_as_of = ext_acc.balance_as_of or existing.balance_as_of
 
                 await self.data_provider.accounts.update_account(existing)
                 account_map[ext_acc.external_id] = existing.id
@@ -123,6 +124,7 @@ class BankSyncService:
                     external_id=ext_acc.external_id,
                     last_reconciled_at=now,
                     last_reconciled_balance=ext_acc.current_balance,
+                    balance_as_of=ext_acc.balance_as_of,
                 )
                 created = await self.data_provider.accounts.create_account(new_account)
                 account_map[ext_acc.external_id] = created.id

@@ -162,11 +162,14 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
             {% for acc in linked_accounts %}
             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-              <div>
+              <div class="min-w-0">
                 <span class="font-semibold text-slate-800">{{ acc.name }}</span>
                 {% if acc.mask %}
                 <span class="text-slate-400 ml-1">•••• {{ acc.mask }}</span>
                 {% endif %}
+                <div class="text-[0.6875rem] text-slate-400" title="When the bank last reported this balance to SimpleFIN">
+                  {% if acc.balance_as_of %}Balance as of {{ acc.balance_as_of | day }} {{ acc.balance_as_of | clock }}{% else %}Balance date unknown{% endif %}
+                </div>
               </div>
               <span class="font-mono font-bold {{ 'text-rose-600' if acc.current_balance < 0 else 'text-slate-700' }}">
                 {{ acc.current_balance | money }}

@@ -366,6 +366,14 @@ class SimpleFINProvider:
                 except Exception:
                     available_balance = None
 
+            balance_as_of = None
+            balance_epoch = raw_acc.get("balance-date")
+            if isinstance(balance_epoch, int | float) and balance_epoch > 0:
+                try:
+                    balance_as_of = datetime.fromtimestamp(balance_epoch, tz=UTC)
+                except (OverflowError, OSError, ValueError):
+                    balance_as_of = None
+
             org_name = None
             if isinstance(raw_acc.get("org"), dict):
                 org_name = raw_acc["org"].get("name")
@@ -380,6 +388,7 @@ class SimpleFINProvider:
                     available_balance=available_balance,
                     mask=self._extract_mask(name),
                     institution_name=org_name or "SimpleFIN",
+                    balance_as_of=balance_as_of,
                 )
             )
 
