@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from kash.owner import OWNER_USER_ID
+from tests.fakes import MOCK_BALANCE_AS_OF
 
 
 def test_connections_page_renders(client):
@@ -56,6 +57,19 @@ def test_synced_balances_are_not_double_counted(client, run, provider):
     client.post(f"/connections/{conn.id}/sync")
     again = run(provider.accounts.get_account, checking.id)
     assert again.current_balance == Decimal("5432.1000")
+
+
+def test_balance_date_is_stored_and_shown_per_account(client, run, provider):
+    client.post("/connections/create", data={"token": "mock_token_chase", "provider_type": "mock"})
+    accounts = {a.name: a for a in run(provider.accounts.list_accounts, OWNER_USER_ID)}
+    stored = accounts["Mock Premier Checking"].balance_as_of
+    assert stored is not None and stored.replace(tzinfo=None) == MOCK_BALANCE_AS_OF.replace(
+        tzinfo=None
+    )
+    assert accounts["Mock High Yield Savings"].balance_as_of is None  # bank gave none
+
+    page = client.get("/connections").text
+    assert "as of " in page and "balance date unknown" in page
 
 
 def test_create_connection_empty_token(client):

@@ -59,6 +59,7 @@ def account_to_domain(m: AccountModel) -> Account:
         external_id=m.external_id,
         last_reconciled_at=m.last_reconciled_at,
         last_reconciled_balance=m.last_reconciled_balance,
+        balance_as_of=m.balance_as_of,
         created_at=m.created_at,
         updated_at=m.updated_at,
     )

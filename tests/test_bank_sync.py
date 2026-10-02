@@ -210,11 +210,13 @@ async def test_simplefin_fetch_accounts_and_transactions():
         assert cc.available_balance == Decimal("4749.50")
         assert cc.mask == "9876"
         assert cc.institution_name == "Chase Bank"
+        assert cc.balance_as_of == datetime.fromtimestamp(now_epoch, tz=UTC)
 
         sav = accounts[1]
         assert sav.account_type == AccountType.SAVINGS
         assert sav.current_balance == Decimal("8000.00")
         assert sav.mask == "1234"
+        assert sav.balance_as_of is not None
 
         # Fetch transactions
         txs = await provider.fetch_transactions(access_url)
