@@ -452,8 +452,6 @@ class UserSettings(BaseDomainModel):
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None
     sync_timezone: str | None = None
-    # Pair transfers between your accounts and mark card/loan payments as transfers
-    auto_transfers: bool = True
     # Optional AI categorization (docs/AI_PLAN.md); the key is stored encrypted.
     ai_enabled: bool = False
     ai_provider: str | None = None

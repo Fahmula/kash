@@ -96,13 +96,6 @@
         <p>No bank connected yet. Connect one under <a href="/accounts" class="font-semibold text-emerald-600 hover:underline">Accounts</a>.</p>
         {% endfor %}
       </div>
-      <label class="flex items-start gap-2 cursor-pointer border-t border-base-200 pt-4">
-        <input type="checkbox" name="auto_transfers" value="1" class="checkbox checkbox-sm checkbox-success mt-0.5" {% if auto_transfers %}checked{% endif %} />
-        <span class="text-sm">
-          <span class="font-semibold">Pair transfers between my accounts automatically</span>
-          <span class="block text-[0.6875rem] text-base-content/60">After each sync (and when you apply rules), money out of one account and into another that your transfer-matching rules pair up (Rules page) are marked Transfer, so they aren't income or spending. Payments into a credit card or loan are marked Transfer too, even when the bank they came from isn't connected. Turn off to leave this to your rules.</span>
-        </span>
-      </label>
       <div class="flex justify-end">
         <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
       </div>

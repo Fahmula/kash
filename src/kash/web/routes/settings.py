@@ -77,7 +77,6 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "sync_timezones": timezones,
             "sync_next": scheduler.next_run_at if schedule.enabled else None,
             "connections": connections,
-            "auto_transfers": saved.auto_transfers,
             **ai_settings_context(saved),
             "sample": {
                 "money": formatting.money(-1234.56),
@@ -131,10 +130,8 @@ async def save_sync(
     interval: Annotated[int, Form()],
     timezone: Annotated[str, Form()],
     enabled: Annotated[str, Form()] = "",
-    auto_transfers: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Automatic bank sync: on/off, every N hours from midnight, time zone, and
-    whether transfers between your accounts are paired automatically."""
+    """Automatic bank sync: on/off, every N hours from midnight, and time zone."""
     if interval not in scheduler.INTERVALS or not scheduler.valid_timezone(timezone):
         return redirect_to("/settings", error="Unknown sync interval or time zone.")
     saved = await provider.settings.get_settings(OWNER_USER_ID)
@@ -144,7 +141,6 @@ async def save_sync(
                 "sync_enabled": bool(enabled),
                 "sync_interval_hours": interval,
                 "sync_timezone": timezone,
-                "auto_transfers": bool(auto_transfers),
             }
         )
     )
