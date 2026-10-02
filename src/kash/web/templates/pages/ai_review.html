@@ -28,39 +28,44 @@
   </div>
   {% endif %}
 
-  <!-- Rule proposals: nothing changes until approved -->
+  <!-- Rule proposals (collapsed): nothing changes until approved -->
   {% if proposals %}
-  <div class="space-y-2.5">
-    <div class="px-1">
-      <h3 class="font-bold text-base text-slate-900">Suggested rule changes</h3>
-      <p class="text-[0.6875rem] text-slate-400">Learned from what AI categorized and your corrections. Approve one and future transactions from that merchant are categorized by your rules, without AI.</p>
-    </div>
-    {% for p in proposals %}
-    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 space-y-3">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="font-bold text-sm text-slate-900 truncate">{{ p.merchant }} → {{ p.category.name }}</div>
-          <div class="text-xs text-slate-600 mt-0.5">
-            {% if p.rule %}Add to your rule <span class="font-semibold text-slate-900">{{ p.rule.name }}</span>:{% else %}New rule <span class="font-semibold text-slate-900">{{ p.category.name }}</span> (after your own rules):{% endif %}
-            <span class="font-mono text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 whitespace-nowrap">{{ p.condition.field }} contains “{{ p.condition.value }}”</span>
+  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
+    <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3">
+      <span>
+        <span class="block font-bold text-base text-slate-900">Suggested rule changes</span>
+        <span class="block text-[0.6875rem] text-slate-400">{{ proposals | length }} waiting for your approval · future transactions from that merchant are categorized by your rules, without AI</span>
+      </span>
+      <span class="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-700 flex-shrink-0">{{ proposals | length }}</span>
+    </summary>
+    <div class="divide-y divide-slate-100 border-t border-slate-100">
+      {% for p in proposals %}
+      <div class="p-4 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-bold text-sm text-slate-900 break-words">{{ p.condition.value }} → {{ p.category.name }}</div>
+            <div class="text-xs text-slate-600 mt-0.5">
+              {% if p.rule %}Add to your rule <span class="font-semibold text-slate-900">{{ p.rule.name }}</span>:{% else %}New rule <span class="font-semibold text-slate-900">{{ p.category.name }}</span> (after your own rules):{% endif %}
+              <span class="font-mono text-[0.6875rem] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 whitespace-nowrap">{{ p.condition.field }} contains “{{ p.condition.value }}”</span>
+            </div>
           </div>
+          <span class="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-700 flex-shrink-0">{{ p.evidence | length }} match{{ "es" if p.evidence | length != 1 }}</span>
         </div>
-        <span class="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-700 flex-shrink-0">{{ p.evidence | length }} match{{ "es" if p.evidence | length != 1 }}</span>
+        <p class="text-[0.6875rem] text-slate-500">{{ p.reason }}{% if p.will_categorize %} It will also categorize {{ p.will_categorize }} uncategorized transaction{{ "s" if p.will_categorize != 1 }}.{% endif %}</p>
+        <ul class="text-[0.6875rem] text-slate-500 divide-y divide-slate-100">
+          {% for tx in p.evidence[:3] %}
+          <li class="py-1 flex justify-between gap-2"><span class="truncate">{{ tx.date | day }} · {{ tx.clean_description }}</span><span class="font-semibold text-slate-700 whitespace-nowrap">{{ tx.amount | money(sign=True) }}</span></li>
+          {% endfor %}
+          {% if p.evidence | length > 3 %}<li class="py-1 text-slate-400">+ {{ p.evidence | length - 3 }} more</li>{% endif %}
+        </ul>
+        <div class="flex flex-wrap items-center gap-2">
+          <form method="post" action="/ai/proposals/{{ p.key }}/apply"><button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Approve</button></form>
+          <form method="post" action="/ai/proposals/{{ p.key }}/dismiss"><button type="submit" class="px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 rounded-xl transition-colors">Dismiss</button></form>
+        </div>
       </div>
-      <p class="text-[0.6875rem] text-slate-500">{{ p.reason }}{% if p.will_categorize %} It will also categorize {{ p.will_categorize }} uncategorized transaction{{ "s" if p.will_categorize != 1 }}.{% endif %}</p>
-      <ul class="text-[0.6875rem] text-slate-500 divide-y divide-slate-100">
-        {% for tx in p.evidence[:3] %}
-        <li class="py-1 flex justify-between gap-2"><span class="truncate">{{ tx.date | day }} · {{ tx.clean_description }}</span><span class="font-semibold text-slate-700 whitespace-nowrap">{{ tx.amount | money(sign=True) }}</span></li>
-        {% endfor %}
-        {% if p.evidence | length > 3 %}<li class="py-1 text-slate-400">+ {{ p.evidence | length - 3 }} more</li>{% endif %}
-      </ul>
-      <div class="flex flex-wrap items-center gap-2">
-        <form method="post" action="/ai/proposals/{{ p.key }}/apply"><button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Approve</button></form>
-        <form method="post" action="/ai/proposals/{{ p.key }}/dismiss"><button type="submit" class="px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 rounded-xl transition-colors">Dismiss</button></form>
-      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
-  </div>
+  </details>
   {% endif %}
 
   <!-- Recent AI categorization (collapsed) -->
