@@ -18,6 +18,7 @@ from kash.domain.models import AISuggestion, Category, SuggestionStatus, Transac
 from kash.services.ai import categorize, rule_proposals
 from kash.services.ai import options as ai_options
 from kash.services.ai.categorize import (
+    accept_guesses,
     ask_again,
     connection_for,
     find_candidates,
@@ -225,6 +226,7 @@ HISTORY_STATUSES = (
     SuggestionStatus.CHANGED,
     SuggestionStatus.REJECTED,
     SuggestionStatus.UNKNOWN,  # the AI looked and had no answer
+    SuggestionStatus.PENDING,  # the AI had a guess, below the confidence threshold
 )
 
 
@@ -354,6 +356,20 @@ async def ai_ask_again(
     return redirect_to(
         "/ai/review", notice=f"Asking the AI again about {count} {noun}. Refresh in a moment."
     )
+
+
+@router.post("/ai/accept")
+async def ai_accept_guess(provider: Provider, ids: Annotated[str, Form()]) -> RedirectResponse:
+    """Use the AI's guess for these transactions (it was below the confidence threshold)."""
+    try:
+        suggestion_ids = [UUID(part) for part in ids.split(",") if part]
+    except ValueError:
+        return redirect_to("/ai/review", error="Unknown suggestion.")
+    used = await accept_guesses(provider, OWNER_USER_ID, suggestion_ids)
+    if not used:
+        return redirect_to("/ai/review", notice="Nothing to apply; it was already categorized.")
+    noun = "transaction" if used == 1 else "transactions"
+    return redirect_to("/ai/review", notice=f"Categorized {used} {noun} with the AI's guess.")
 
 
 @router.post("/ai/undo")

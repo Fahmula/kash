@@ -401,11 +401,49 @@ def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> 
     assert "Categorizing+2+merchants" in resp.headers["location"]
     page = client.get("/ai/review").text
     assert "Recent AI categorization" in page and "97% sure" in page and "Undo" in page
-    assert "MYSTERY" not in page  # below the threshold: just uncategorized, no inbox
-    assert "Accept" not in page and "To review" not in page
+    # Below the threshold: nothing is applied, but the guess is listed to use or ignore.
+    assert "MYSTERY" in page and "Guess" in page and "40% sure" in page and "To review" not in page
     uncategorized = client.get("/transactions?category_id=none").text
     assert "MYSTERY LLC" in uncategorized and "BURGER KING" not in uncategorized
     assert "AI activity" in client.get("/more").text
+
+
+def test_use_guess_applies_the_category_and_counts_as_accepted(client, run, provider) -> None:
+    cats = _categories(run, provider)
+    acc = _account(run, provider)
+    guess_tx = _tx(run, provider, acc, "MYSTERY LLC", "-5")
+    other_tx = _tx(run, provider, acc, "UNSURE CO", "-6")
+    fake = FakeClient(
+        lambda p: [
+            {"id": i["id"], "category": _code(p, "Dining & Takeout"), "confidence": 0.4}
+            for i in p["items"]
+        ]
+    )
+    run(categorize.run, provider, OWNER_USER_ID, fake)
+    guesses = {s.transaction_id: s for s in _pending(run, provider)}
+    assert set(guesses) == {guess_tx.id, other_tx.id}  # both kept as guesses, nothing applied
+
+    # The user categorizes one by hand; "use guess" then leaves it alone.
+    other_tx.category_id = cats["Groceries"].id
+    run(provider.transactions.update_transaction, other_tx)
+    ids = f"{guesses[guess_tx.id].id},{guesses[other_tx.id].id}"
+    resp = client.post("/ai/accept", data={"ids": ids}, follow_redirects=False)
+    assert "Categorized+1+transaction" in resp.headers["location"]
+
+    assert run(provider.transactions.get_transaction, guess_tx.id).category_id == (
+        cats["Dining & Takeout"].id
+    )
+    assert run(provider.transactions.get_transaction, other_tx.id).category_id == (
+        cats["Groceries"].id
+    )
+    [row] = run(provider.ai.suggestions_for_transactions, [guess_tx.id])
+    assert row.status.value == "accepted"
+    assert (
+        "error="
+        in client.post("/ai/accept", data={"ids": "nope"}, follow_redirects=False).headers[
+            "location"
+        ]
+    )
 
 
 def test_history_shows_ten_then_all(client, run, provider) -> None:

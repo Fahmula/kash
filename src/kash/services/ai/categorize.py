@@ -353,6 +353,27 @@ async def ask_again(
     return await run(provider, user_id, client, only={s.transaction_id for s in rows})
 
 
+async def accept_guesses(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]) -> int:
+    """Use the AI's below-threshold guesses (``pending``): the transactions get the guessed
+    category and the guess counts as accepted (so rule proposals can learn from it).
+    Ones that were categorized since are left alone."""
+    used = 0
+    changed: list[AISuggestion] = []
+    for s in await provider.ai.get_suggestions(suggestion_ids):
+        if s.user_id != user_id or s.status != SuggestionStatus.PENDING or s.category_id is None:
+            continue
+        tx = await provider.transactions.get_transaction(s.transaction_id)
+        if tx is None or tx.category_id is not None:
+            continue
+        tx.category_id = s.category_id
+        await provider.transactions.update_transaction(tx)
+        s.status, s.resolved_at = SuggestionStatus.ACCEPTED, datetime.now(UTC)
+        changed.append(s)
+        used += 1
+    await provider.ai.save_suggestions(changed)
+    return used
+
+
 async def undo(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]) -> int:
     """Take back automatically applied categories: the transactions become
     uncategorized again (and are not sent again). Ones the user re-categorized

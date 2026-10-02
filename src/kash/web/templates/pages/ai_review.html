@@ -68,7 +68,7 @@
     <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3">
       <span>
         <span class="block font-bold text-base text-slate-900">Recent AI categorization</span>
-        <span class="block text-[0.6875rem] text-slate-400">{% if history_total %}{{ history_total }} transaction{{ "s" if history_total != 1 }} · undo any the AI got wrong, or see what it passed on{% else %}Nothing yet{% endif %}</span>
+        <span class="block text-[0.6875rem] text-slate-400">{% if history_total %}{{ history_total }} transaction{{ "s" if history_total != 1 }} · undo any the AI got wrong, use its guesses, or see what it passed on{% else %}Nothing yet{% endif %}</span>
       </span>
       <span class="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-700">AI</span>
     </summary>
@@ -87,12 +87,12 @@
       <li class="p-3.5 flex items-center justify-between gap-3">
         <div class="min-w-0">
           <div class="text-sm font-semibold text-slate-900 truncate">{{ tx.merchant_name or tx.clean_description }}</div>
-          <div class="text-[0.6875rem] text-slate-400 truncate">
+          <div class="text-[0.6875rem] text-slate-400">
             {{ tx.date | day }} · {{ tx.amount | money(sign=True) }} ·
             {% if row.suggestion.status.value == "unknown" %}
             <span class="text-slate-600 font-medium">No answer</span>{% if row.suggestion.reason %} · {{ row.suggestion.reason }}{% endif %}
             {% else %}
-            <span class="text-slate-600 font-medium">{{ row.category.name if row.category else "?" }}</span> · {{ row.percent }}% sure
+            {% if row.suggestion.status.value == "pending" %}<span class="text-amber-600 font-semibold">Guess</span> · {% endif %}<span class="text-slate-600 font-medium">{{ row.category.name if row.category else "?" }}</span> · {{ row.percent }}% sure
             {% endif %}
           </div>
         </div>
@@ -101,6 +101,15 @@
           <input type="hidden" name="ids" value="{{ row.suggestion.id }}" />
           <button type="submit" class="px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-lg transition-colors">Undo</button>
         </form>
+        {% elif row.suggestion.status.value == "pending" %}
+        {% if row.current %}
+        <span class="text-[0.6875rem] text-slate-400 text-right flex-shrink-0">You chose<br>{{ row.current.name }}</span>
+        {% else %}
+        <form method="post" action="/ai/accept" class="flex-shrink-0">
+          <input type="hidden" name="ids" value="{{ row.suggestion.id }}" />
+          <button type="submit" class="px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-lg transition-colors">Use guess</button>
+        </form>
+        {% endif %}
         {% elif row.suggestion.status.value == "unknown" %}
         {% if row.current %}
         <span class="text-[0.6875rem] text-slate-400 text-right flex-shrink-0">You chose<br>{{ row.current.name }}</span>
