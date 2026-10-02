@@ -61,6 +61,7 @@ class SqlAccountRepository:
                 external_id=account.external_id,
                 last_reconciled_at=account.last_reconciled_at,
                 last_reconciled_balance=account.last_reconciled_balance,
+                balance_as_of=account.balance_as_of,
             )
             session.add(model)
             await session.commit()
@@ -85,6 +86,7 @@ class SqlAccountRepository:
             model.cash_flow = account.cash_flow.value
             model.last_reconciled_at = account.last_reconciled_at
             model.last_reconciled_balance = account.last_reconciled_balance
+            model.balance_as_of = account.balance_as_of
 
             await session.commit()
             await session.refresh(model)

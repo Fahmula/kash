@@ -66,6 +66,7 @@ class Account(BaseDomainModel):
     external_id: str | None = None
     last_reconciled_at: datetime | None = None
     last_reconciled_balance: Decimal | None = None
+    balance_as_of: datetime | None = None  # SimpleFIN "balance-date": when the bank reported it
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -117,6 +118,7 @@ class ExternalAccount(BaseDomainModel):
     available_balance: Decimal | None = None
     mask: str | None = None
     institution_name: str | None = None
+    balance_as_of: datetime | None = None  # when the bank last reported this balance
 
 
 class ExternalTransaction(BaseDomainModel):
