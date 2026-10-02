@@ -27,6 +27,7 @@ from kash.domain.models import (
 from kash.domain.protocols import DataProvider
 from kash.services.bills.detection import AMOUNT_BAND, DetectedBill, detect_recurring
 from kash.services.bills.merchant import (
+    description_words,
     merchant_tokens,
     normalize_merchant,
     same_merchant,
@@ -317,8 +318,14 @@ async def match_settings(provider: DataProvider, user_id: UUID) -> MatchSettings
 
 
 def _pays_bill(tx: Transaction, bill: Bill, key: list[str], settings: MatchSettings) -> bool:
+    if not key:
+        return False
+    # The bill's words lead the payee (the usual case), or all appear anywhere in the
+    # payee or bank text in any order ("ZELLE MARTIN" pays "MARTIN CARTER ... - ZELLE").
     tokens = merchant_tokens(transaction_merchant(tx))
-    if not key or tokens[: len(key)] != key:
+    if tokens[: len(key)] != key and not set(key) <= description_words(
+        tx.merchant_name, tx.clean_description, tx.original_description
+    ):
         return False
     if settings.same_account and bill.account_id and tx.account_id != bill.account_id:
         return False

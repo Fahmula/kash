@@ -102,6 +102,25 @@ def _bill(
     )
 
 
+def test_bill_words_match_anywhere_in_the_bank_text(client, run, provider) -> None:
+    """ "ZELLE MARTIN" pays a Zelle whose text puts MARTIN first and ZELLE last, even
+    though the bank's payee is just "Zelle Transfer"."""
+    acc = _account(run, provider)
+    due = TODAY - timedelta(days=1)
+    bill = _bill(run, provider, due, amount="1000", merchant="ZELLE MARTIN")
+    text = "External Withdrawal MARTIN / CARTER ONLNE TRNSFR88881358 - ZELLE"
+    # Same amount and date but another person: not this bill.
+    _tx(run, provider, acc, "NOW Withdrawal Zelle JANE / DOE", "-1000", when=due,
+        merchant_name="Zelle Transfer")  # fmt: skip
+    payment = _tx(run, provider, acc, text, "-1000", when=due + timedelta(days=1),
+                  merchant_name="Zelle Transfer")  # fmt: skip
+
+    result = run(refresh_bills, provider, OWNER_USER_ID)
+    assert result.paid == 1
+    paid = run(provider.bills.list_occurrences, bill.id)[0]
+    assert paid.status == BillOccurrenceStatus.PAID and paid.matched_transaction_id == payment.id
+
+
 def test_payment_marks_paid_and_rolls_forward(client, run, provider) -> None:
     acc = _account(run, provider)
     due = TODAY - timedelta(days=2)
