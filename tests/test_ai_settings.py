@@ -239,6 +239,11 @@ def test_a_stored_copy_of_an_old_default_prompt_follows_the_current_default() ->
         stored = {"system_prompt": old.replace("\n", "\r\n")}  # as a browser saved it
         assert from_stored(stored).system_prompt is None
     assert from_stored({"system_prompt": "Only food."}).system_prompt == "Only food."
+    # The version that shipped before bank-generated charges were mentioned counts too.
+    assert any(
+        "Point Of Sale Withdrawal" in old and "Charges the bank itself" not in old
+        for old in PREVIOUS_DEFAULTS
+    )
 
 
 def test_old_never_setting_now_means_the_default_threshold() -> None:

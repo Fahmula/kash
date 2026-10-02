@@ -108,6 +108,14 @@ class SqlAIRepository:
                 model.resolved_at = s.resolved_at
             await session.commit()
 
+    async def delete_suggestions(self, suggestion_ids: list[UUID]) -> None:
+        async with self._session_factory() as session:
+            for suggestion_id in suggestion_ids:
+                model = await session.get(AISuggestionModel, suggestion_id)
+                if model is not None:
+                    await session.delete(model)
+            await session.commit()
+
     async def save_run(self, run: AIRun) -> AIRun:
         async with self._session_factory() as session:
             model = await session.get(AIRunModel, run.id)

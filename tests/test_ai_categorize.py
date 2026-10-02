@@ -272,6 +272,81 @@ def test_payments_to_people_are_sent_and_left_to_the_prompt(client, run, provide
     assert "Zelle" in fake.calls[0]["system"]  # the prompt, not code, says how to treat it
 
 
+# --- Ask again ------------------------------------------------------------------------
+
+
+def test_ask_again_re_asks_only_the_no_answer_transactions(client, run, provider) -> None:
+    cats = _categories(run, provider)
+    acc = _account(run, provider)
+    unknown_tx = _tx(run, provider, acc, "INTEREST CHARGE ON PURCHASES", "-33.68")
+    chosen_tx = _tx(run, provider, acc, "MYSTERY LLC", "-5")
+    _tx(run, provider, acc, "PANDA EXPRESS #3657", "-14.53")
+
+    first = FakeClient()  # no answers at all: everything becomes "unknown"
+    run(categorize.run, provider, OWNER_USER_ID, first)
+    assert len(first.items) == 3
+
+    # The user categorizes one by hand; another is asked again with a better answer.
+    chosen_tx.category_id = cats["Groceries"].id
+    run(provider.transactions.update_transaction, chosen_tx)
+
+    retry = run(categorize.retryable, provider, OWNER_USER_ID)
+    assert {s.transaction_id for s in retry} == {
+        unknown_tx.id,
+        next(t.id for t in run(provider.transactions.list_transactions, OWNER_USER_ID)
+             if t.original_description.startswith("PANDA")),
+    }  # fmt: skip
+
+    only_interest = [s.id for s in retry if s.transaction_id == unknown_tx.id]
+    second = FakeClient(
+        lambda p: [
+            {"id": i["id"], "category": _code(p, "Taxes & Fees"), "confidence": 0.95}
+            for i in p["items"]
+        ]
+    )
+    summary = run(categorize.ask_again, provider, OWNER_USER_ID, second, only_interest)
+    assert [i["description"] for i in second.items] == ["INTEREST CHARGE ON PURCHASES"]
+    assert summary.applied == 1
+    after = run(provider.transactions.get_transaction, unknown_tx.id)
+    assert after.category_id == cats["Taxes & Fees"].id
+    # Its old "unknown" row was replaced, not duplicated.
+    rows = run(provider.ai.suggestions_for_transactions, [unknown_tx.id])
+    assert [r.status.value for r in rows] == ["auto_applied"]
+
+
+def test_ask_again_button_and_route(client, run, provider, monkeypatch) -> None:
+    from kash.web.routes import ai as ai_routes
+
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "TFT STRATFORD #506", "-13.77")
+    _enable_ai(run, provider)
+    first = FakeClient()
+    run(categorize.run, provider, OWNER_USER_ID, first)
+
+    page = client.get("/ai/review").text
+    assert page.count("Ask again") >= 2 and "Ask again for all" in page
+
+    second = FakeClient(
+        lambda p: [
+            {"id": i["id"], "category": _code(p, "Shopping"), "confidence": 0.95}
+            for i in p["items"]
+        ]  # fmt: skip
+    )
+    monkeypatch.setattr(ai_routes, "AIClient", lambda conn: second)
+    resp = client.post("/ai/ask-again", data={"ids": ""}, follow_redirects=False)
+    assert "Asking+the+AI+again+about+1+transaction" in resp.headers["location"]
+    assert [i["description"] for i in second.items] == ["TFT STRATFORD #506"]
+
+    again = client.post("/ai/ask-again", data={"ids": ""}, follow_redirects=False)
+    assert "Nothing+to+ask+again" in again.headers["location"]
+    assert (
+        "error="
+        in client.post("/ai/ask-again", data={"ids": "not-a-uuid"}, follow_redirects=False).headers[
+            "location"
+        ]
+    )
+
+
 # --- Pages ----------------------------------------------------------------------------
 
 

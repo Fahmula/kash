@@ -126,10 +126,13 @@ def _examples(
 
 
 async def find_candidates(
-    provider: DataProvider, user_id: UUID, since: date | None = None
+    provider: DataProvider,
+    user_id: UUID,
+    since: date | None = None,
+    only: set[UUID] | None = None,
 ) -> Candidates:
     """Everything the AI could be asked about right now (nothing is sent here).
-    With ``since``, only transactions on or after that date."""
+    With ``since``, only transactions on or after that date; with ``only``, only those."""
     accounts = await provider.accounts.list_accounts(user_id)
     groups_list = await provider.categories.list_groups(user_id)
     all_categories = await provider.categories.list_categories(user_id, include_hidden=True)
@@ -142,6 +145,8 @@ async def find_candidates(
     by_key: dict[str, list[Transaction]] = {}
     for tx in txs:
         if not eligible(tx, active, transfer_ids, sent) or (since and tx.date < since):
+            continue
+        if only is not None and tx.id not in only:
             continue
         by_key.setdefault(group_key(tx), []).append(tx)
 
@@ -210,23 +215,29 @@ async def run(
     client: AIClient,
     trigger: str = "manual",
     since: date | None = None,
+    only: set[UUID] | None = None,
 ) -> RunSummary:
-    """Ask the AI about every eligible merchant group, apply the confident answers
-    and leave the rest uncategorized."""
+    """Ask the AI about every eligible merchant group (``only``: just those
+    transactions), apply the confident answers and leave the rest uncategorized."""
     if _running.locked():
         return RunSummary(busy=True)
     async with _running:
-        return await _run(provider, user_id, client, trigger, since)
+        return await _run(provider, user_id, client, trigger, since, only)
 
 
 async def _run(
-    provider: DataProvider, user_id: UUID, client: AIClient, trigger: str, since: date | None
+    provider: DataProvider,
+    user_id: UUID,
+    client: AIClient,
+    trigger: str,
+    since: date | None,
+    only: set[UUID] | None = None,
 ) -> RunSummary:
     saved = await provider.settings.get_settings(user_id)
     opts = ai_options.from_stored(saved.ai_options)
     threshold = ai_options.threshold(saved.ai_auto_apply_threshold)
     summary = RunSummary()
-    candidates = await find_candidates(provider, user_id, since)
+    candidates = await find_candidates(provider, user_id, since, only)
     groups = candidates.groups
     if not groups:
         return summary
@@ -304,6 +315,42 @@ async def run_after_sync(provider: DataProvider, user_id: UUID) -> RunSummary | 
     except Exception:
         logger.exception("AI categorization after sync failed")
         return None
+
+
+async def retryable(
+    provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID] | None = None
+) -> list[AISuggestion]:
+    """ "No answer" suggestions whose transaction is still uncategorized (``suggestion_ids``:
+    only among those; None: all), i.e. the ones asking the AI again could still help."""
+    if suggestion_ids is None:
+        rows = await provider.ai.list_suggestions(user_id, SuggestionStatus.UNKNOWN.value)
+    else:
+        rows = await provider.ai.get_suggestions(suggestion_ids)
+    found = []
+    for s in rows:
+        if s.user_id != user_id or s.status != SuggestionStatus.UNKNOWN:
+            continue
+        tx = await provider.transactions.get_transaction(s.transaction_id)
+        if tx is not None and tx.category_id is None:
+            found.append(s)
+    return found
+
+
+async def ask_again(
+    provider: DataProvider,
+    user_id: UUID,
+    client: AIClient,
+    suggestion_ids: list[UUID] | None = None,
+) -> RunSummary:
+    """Forget the "No answer" results (all, or ``suggestion_ids``) and ask the AI about
+    those transactions again, using the current prompt and settings."""
+    if _running.locked():
+        return RunSummary(busy=True)
+    rows = await retryable(provider, user_id, suggestion_ids)
+    if not rows:
+        return RunSummary()
+    await provider.ai.delete_suggestions([s.id for s in rows])
+    return await run(provider, user_id, client, only={s.transaction_id for s in rows})
 
 
 async def undo(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]) -> int:
