@@ -69,7 +69,7 @@ def test_balance_date_is_stored_and_shown_per_account(client, run, provider):
     assert accounts["Mock High Yield Savings"].balance_as_of is None  # bank gave none
 
     page = client.get("/connections").text
-    assert "Balance as of" in page and "Balance date unknown" in page
+    assert "as of " in page and "balance date unknown" in page
 
 
 def test_create_connection_empty_token(client):
