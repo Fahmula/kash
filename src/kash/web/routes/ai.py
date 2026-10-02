@@ -24,6 +24,7 @@ from kash.services.ai.prompt import (
     DEFAULT_INSTRUCTIONS,
     OUTPUT_FORMAT,
     build_request,
+    is_default,
     system_prompt,
 )
 from kash.services.ai.providers import (
@@ -81,8 +82,8 @@ def settings_context(saved: UserSettings) -> dict[str, Any]:
 
 def _advanced(form: dict[str, str], current: ai_options.AIOptions) -> ai_options.AIOptions | str:
     """Advanced options from the form, or an error message."""
-    prompt = form.get("system_prompt", "").strip()
-    if prompt == DEFAULT_INSTRUCTIONS.strip():
+    prompt = form.get("system_prompt", "").replace("\r\n", "\n").strip()
+    if is_default(prompt):
         prompt = ""  # unchanged: keep following the built-in prompt
     if len(prompt) > ai_options.MAX_PROMPT_CHARS:
         return f"The prompt is too long (at most {ai_options.MAX_PROMPT_CHARS:,} characters)."
