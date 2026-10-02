@@ -101,7 +101,6 @@ class SqlRuleRepository:
                 .where(
                     RuleModel.user_id == user_id,
                     RuleModel.is_active.is_(True),
-                    RuleModel.rule_type != "ai_exclusion",  # never categorize
                 )
                 .order_by(RuleModel.priority.asc(), RuleModel.id.asc())
             )

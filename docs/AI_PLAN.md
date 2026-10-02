@@ -11,7 +11,7 @@ Out of scope for this phase: chat, financial advice, broad insights (TASK-P9-03)
 | # | Question | Default |
 |---|---|---|
 | 1 | Include up to 30 "merchant → category" examples from the user's history in prompts | Yes, listed in "What Kash sends" |
-| 2 | Ambiguous payments (Zelle, Venmo, …) | Never sent; go to "Needs your review" |
+| 2 | Ambiguous payments (Zelle, Venmo, …) | Sent like the rest; the prompt tells the model to answer unknown (changed 2026-10-01, was a hardcoded never-send list) |
 | 3 | Auto-apply | Always on: at or above the threshold (default 90%, Settings 60–95%) the category is applied; below it the transaction stays uncategorized (2026-09-30) |
 | 4 | Limits | None in the app (removed 2026-09-30); provider errors and rate limits stop a run, the rest is tried next time |
 | 5 | Gemini | Its OpenAI-compatible endpoint; native adapter only if needed |
@@ -23,7 +23,6 @@ import / manual entry
   → transfer linking (unchanged; own-account transfers are never sent)
   → eligibility filter (no category, posted, not ignored, not a transfer, amount ≠ 0,
                         active account, not already sent)
-  → ambiguity list ("ai_exclusion" rules)   → never sent, "Needs your review"
   → group by merchant key + direction, batch (~25 groups/request)
   → validate reply (category code from the list, or unknown)
   → ≥ threshold: apply (AI badge, Undo) | below / unknown: left uncategorized (normal list)
@@ -39,8 +38,6 @@ AI-added rule conditions and the request log.
   Ollama, generic OpenAI-compatible) and one `httpx` client: `chat_json()`, `list_models()`.
 - `services/ai/prompt.py`: payload builder (digit masking, month instead of date, no names,
   notes, balances or account numbers), reply parser/validator.
-- `services/ai/exclusions.py`: ambiguity list = rules with `rule_type="ai_exclusion"`
-  (reuses the rules engine; seeded defaults; editable tab on the Rules page).
 - `services/ai/categorize.py`: the pipeline above.
 - `services/ai/rule_suggest.py`: rule proposals from AI results and from user corrections;
   match text from the merchant normalizer (≥ 4 chars, not generic, not ambiguous); rule
@@ -54,7 +51,7 @@ AI-added rule conditions and the request log.
 - Phase B: `ai_suggestions` (transaction, category or NULL = unknown, confidence, reason,
   rule_pattern, status pending/auto_applied/accepted/changed/rejected/unknown/excluded,
   provider, model, timestamps) and `ai_runs` (activity log + monthly counter).
-- Rules: none (`config.origin`, `rule_type="ai_exclusion"`).
+- Rules: none (`config.origin`).
 
 ## Security
 API key encrypted with the existing AES-GCM helper (`DATA_ENCRYPTION_KEY`), never sent
@@ -67,6 +64,7 @@ cannot create rules or take actions.
 - [x] **A. Foundation** (2026-09-29): migration 0005, Settings card, encrypted key, presets + client, Test connection. No transaction data is sent yet.
 - [x] **B. Suggestions only** (2026-09-29): eligibility, masking, seeded exclusions, backlog button + preview, review page (`/ai/review`, More → AI suggestions). Migration 0006.
 - [x] **C. Automatic** (2026-09-29): auto-apply threshold in Settings (percent), after-sync run (last 30 days, toggle, migration 0007, never fails a sync), AI badge in Transactions, "Categorized automatically" list with Undo (back to To review), manual re-categorizing recorded as accepted/changed.
-- [ ] **D. Exclusions editor**: "AI exclusions" tab on the Rules page.
+- [x] **D. Exclusions editor** (dropped 2026-10-01): no exclusion list at all; migration 0013 deletes the seeded `ai_exclusion` rules. What the AI leaves alone (Zelle, Venmo, deposits, own-account transfers) is in the prompt (Settings → AI → Advanced), so it is fully editable.
 - [x] **Automatic by default** (2026-09-30): threshold always applies (no "never"), no quotas, AI page = history + proposals, Settings split into basic + Advanced (prompt override, temperature, output tokens, batch size, examples; migration 0008 `ai_options`), one built-in prompt with a fixed output format.
 - [x] **E. Rules** (2026-09-30): `services/ai/rule_proposals.py`. Evidence = AI-categorized transactions still in the AI's category, and user choices after an AI answer; ≥ 3 per merchant + category. Condition = `merchant contains <words every store shares>` (description only without a merchant); rejected if it matches a transaction in another category, a rule already covers it, or it's only generic words. Prefers adding a condition to the user's rule for that category (`add_condition`), else `create_rule` placed after all rules. Applied only on Approve; AI-added conditions are listed in `rule.config["ai_conditions"]` and only those can be removed (AI page); dismissals stored in `ai_options`.
+- [x] **Raw description only** (2026-10-01): the payload sends the bank's original description (digits masked) and no longer `merchant` or `bank_text`; the bank feed's payee was often a mangled fragment ("US MOBILE" → "Mobile") that hid what the text said. Grouping and examples still use the merchant normalizer.

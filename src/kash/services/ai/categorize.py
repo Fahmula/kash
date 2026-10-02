@@ -3,9 +3,9 @@
 1. Eligible: no category, posted, not ignored, not a transfer (paired or flagged),
    amount ≠ 0, active account, never sent before. Rules and transfer linking have
    already run, so anything they could categorize never gets here.
-2. Ambiguous payments (the "ai_exclusion" list) are never sent; they stay
-   uncategorized like any other transaction.
-3. The rest is grouped by merchant + money in/out; one representative per group
+2. What the AI should skip or leave alone is up to the prompt (Settings → AI →
+   Advanced); nothing is filtered by hardcoded patterns.
+3. Everything eligible is grouped by merchant + money in/out; one representative per group
    is sent, in batches (Settings → AI → Advanced → batch size).
 4. Every transaction gets a suggestion row. At or above the confidence threshold
    the category is applied ("auto_applied", can be undone). Below it nothing
@@ -27,14 +27,12 @@ from kash.domain.models import (
     AIRun,
     AISuggestion,
     Category,
-    Rule,
     SuggestionStatus,
     Transaction,
     UserSettings,
 )
 from kash.domain.protocols import DataProvider
 from kash.services.ai import options as ai_options
-from kash.services.ai.exclusions import load_exclusions, matching_exclusion
 from kash.services.ai.prompt import Group, build_request, parse_reply, system_prompt
 from kash.services.ai.providers import AIClient, AIProviderError, Connection
 from kash.services.bills.merchant import normalize_merchant, transaction_merchant
@@ -100,7 +98,6 @@ def group_key(tx: Transaction) -> str:
 @dataclass
 class Candidates:
     groups: list[Group]
-    excluded: list[tuple[Transaction, Rule]]
     categories: list[Category]  # what the AI may choose from
     income_ids: set[UUID]
     account_types: dict[UUID, str]
@@ -140,26 +137,18 @@ async def find_candidates(
     allowed = [c for c in all_categories if not c.is_hidden and not c.is_transfer]
     txs = await provider.transactions.list_transactions(user_id, limit=SCAN_LIMIT)
     sent = await provider.ai.sent_transaction_ids(user_id)
-    exclusions = await load_exclusions(provider, user_id)
     active = {a.id for a in accounts if a.is_active}
 
     by_key: dict[str, list[Transaction]] = {}
-    excluded: list[tuple[Transaction, Rule]] = []
     for tx in txs:
         if not eligible(tx, active, transfer_ids, sent) or (since and tx.date < since):
             continue
-        rule = matching_exclusion(tx, exclusions)
-        if rule is not None:
-            excluded.append((tx, rule))
-        else:
-            by_key.setdefault(group_key(tx), []).append(tx)
+        by_key.setdefault(group_key(tx), []).append(tx)
 
     groups = [Group(key, members) for key, members in by_key.items()]
     groups.sort(key=lambda g: (-len(g.transactions), -g.sample.date.toordinal()))
-    excluded.sort(key=lambda pair: pair[0].date, reverse=True)
     return Candidates(
         groups=groups,
-        excluded=excluded,
         categories=allowed,
         income_ids=income_category_ids(groups_list, all_categories),
         account_types={a.id: a.account_type.value for a in accounts},

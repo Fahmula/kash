@@ -4,12 +4,9 @@ import json
 from datetime import date, timedelta
 from typing import Any
 
-import pytest
-
 from kash.domain.models import SuggestionStatus
 from kash.owner import OWNER_USER_ID
 from kash.services.ai import categorize
-from kash.services.ai.exclusions import EXCLUSION, ensure_default_exclusions
 from kash.services.ai.providers import AIProviderError, ChatResult, Connection
 from kash.services.security import encrypt_credentials
 from tests.test_ui import _account, _tx
@@ -77,7 +74,7 @@ def _enable_ai(run, provider, **extra) -> None:
 # --- What is sent -------------------------------------------------------------------
 
 
-def test_only_uncategorized_non_ambiguous_transactions_are_sent(client, run, provider) -> None:
+def test_only_eligible_transactions_are_sent(client, run, provider) -> None:
     cats = _categories(run, provider)
     acc = _account(run, provider)
     closed = _account(run, provider, "Old card", is_active=False)
@@ -88,16 +85,11 @@ def test_only_uncategorized_non_ambiguous_transactions_are_sent(client, run, pro
     _tx(run, provider, acc, "To savings", "-100", is_transfer=True)
     _tx(run, provider, acc, "Zero hold", "0")
     _tx(run, provider, closed, "Closed account buy", "-9")
-    _tx(run, provider, acc, "Zelle from JOHN DOE", "500")  # ambiguous: never sent
 
     fake = FakeClient()
     summary = run(categorize.run, provider, OWNER_USER_ID, fake)
     sent = [i["description"] for i in fake.items]
     assert sent == ["PANDA EXPRESS ##"] and summary.groups_sent == 1  # store number masked
-
-    candidates = run(categorize.find_candidates, provider, OWNER_USER_ID)
-    assert [tx.clean_description for tx, _ in candidates.excluded] == ["Zelle from JOHN DOE"]
-    assert "JOHN DOE" not in json.dumps(fake.requests)
 
 
 def test_payload_is_minimal_and_masked(client, run, provider) -> None:
@@ -128,7 +120,7 @@ def test_payload_is_minimal_and_masked(client, run, provider) -> None:
     [payload] = fake.requests
     [item] = payload["items"]
     assert item["description"] == "POS SHELL OIL # CARD #"
-    assert item["merchant"] == "Shell Oil #"
+    assert "merchant" not in item and "bank_text" not in item
     assert (item["direction"], item["amount"], item["month"], item["account"]) == (
         "out",
         42,
@@ -268,57 +260,38 @@ def _pending(run, provider):
     return run(provider.ai.list_suggestions, OWNER_USER_ID, "pending")
 
 
-# --- Exclusion list -------------------------------------------------------------------
+# --- Nothing is filtered by merchant patterns --------------------------------------------
 
 
-def test_default_exclusions_are_seeded_once_and_survive_a_rules_reset(
-    client, run, provider
-) -> None:
-    exclusions = run(provider.rules.list_rules, OWNER_USER_ID, EXCLUSION)
-    assert {r.name for r in exclusions} == {
-        "Person-to-person payments",
-        "Transfers, deposits and cash",
-    }
-    assert run(ensure_default_exclusions, provider, OWNER_USER_ID) == 0  # not twice
-
-    run(provider.rules.delete_rule, exclusions[0].id)
-    assert run(ensure_default_exclusions, provider, OWNER_USER_ID) == 0  # deleting sticks
-
-    client.post("/rules/reset-defaults")
-    assert len(run(provider.rules.list_rules, OWNER_USER_ID, EXCLUSION)) == 1
-
-
-def test_exclusion_rules_never_categorize(client, run, provider) -> None:
+def test_payments_to_people_are_sent_and_left_to_the_prompt(client, run, provider) -> None:
     acc = _account(run, provider)
-    tx = _tx(run, provider, acc, "Zelle from JOHN DOE", "500")
-    run(provider.rules.apply_all_rules, OWNER_USER_ID)
-    assert run(provider.transactions.get_transaction, tx.id).category_id is None
-
-
-@pytest.mark.parametrize(
-    ("description", "excluded"),
-    [
-        ("Zelle Transfer from JOHN DOE", True),
-        ("VENMO PAYMENT 1023", True),
-        ("CASH APP*JANE", True),
-        ("PayPal Instant Transfer", True),
-        ("Transfer from Savings", True),
-        ("Mobile Deposit", True),
-        ("Descriptive Deposit Cash Back / Reward", False),
-        ("Point Of Sale Withdrawal PANDA / EXPRESS", False),
-        ("External Withdrawal SOUTHERN / CONNECT", False),
-    ],
-)
-def test_default_exclusion_patterns(client, run, provider, description, excluded) -> None:
-    from kash.services.ai.exclusions import load_exclusions, matching_exclusion
-
-    acc = _account(run, provider)
-    tx = _tx(run, provider, acc, description, "-10")
-    rules = run(load_exclusions, provider, OWNER_USER_ID)
-    assert (matching_exclusion(tx, rules) is not None) is excluded
+    _tx(run, provider, acc, "Zelle from JOHN DOE", "500")
+    fake = FakeClient()
+    run(categorize.run, provider, OWNER_USER_ID, fake)
+    assert [i["description"] for i in fake.items] == ["Zelle from JOHN DOE"]
+    assert "Zelle" in fake.calls[0]["system"]  # the prompt, not code, says how to treat it
 
 
 # --- Pages ----------------------------------------------------------------------------
+
+
+def test_ai_page_lists_what_the_ai_passed_on(client, run, provider, monkeypatch) -> None:
+    from kash.web.routes import ai as ai_routes
+
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "TFT STRATFORD #506", "-13.77")
+    _enable_ai(run, provider)
+    fake = FakeClient(
+        lambda p: [
+            {"id": i["id"], "category": "unknown", "confidence": 0, "reason": "no merchant"}
+            for i in p["items"]
+        ]
+    )
+    monkeypatch.setattr(ai_routes, "AIClient", lambda conn: fake)
+    client.post("/ai/run", follow_redirects=False)
+    page = client.get("/ai/review").text
+    assert "TFT STRATFORD" in page and "No answer" in page and "no merchant" in page
+    assert "uncategorized" in page.lower()
 
 
 def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> None:
@@ -327,7 +300,6 @@ def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> 
     acc = _account(run, provider)
     _tx(run, provider, acc, "BURGER KING #32070", "-10.59")
     _tx(run, provider, acc, "MYSTERY LLC", "-5")
-    _tx(run, provider, acc, "Zelle from JOHN DOE", "500")
 
     # Off: the page explains, and running is refused without contacting anyone.
     assert "AI categorization is off" in client.get("/ai/review").text
@@ -347,7 +319,7 @@ def test_ai_page_run_preview_and_history(client, run, provider, monkeypatch) -> 
     monkeypatch.setattr(ai_routes, "AIClient", lambda conn: fake)
 
     preview = client.get("/ai/run/preview").text
-    assert "BURGER KING #" in preview and "JOHN DOE" not in preview and fake.requests == []
+    assert "BURGER KING #" in preview and fake.requests == []
     assert "Be conservative" in preview  # the prompt is shown too
 
     resp = client.post("/ai/run", follow_redirects=False)  # runs in the background

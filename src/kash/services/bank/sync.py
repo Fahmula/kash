@@ -237,8 +237,7 @@ class BankSyncService:
 
             # 5. Load active categorization rules
             all_rules = await self.data_provider.rules.list_rules(user_id)
-            # AI exclusion rules only mark what the AI may not see; they never categorize.
-            active_rules = [r for r in all_rules if r.is_active and r.rule_type != "ai_exclusion"]
+            active_rules = [r for r in all_rules if r.is_active]
 
             imported_txs: list[Transaction] = []
 
