@@ -69,9 +69,21 @@ def safe_local_path(url: str | None, default: str) -> str:
     return candidate
 
 
+def _without_flash(path: str, params: dict[str, str]) -> str:
+    """``path`` without an old notice/error that the new ones replace (a page that links
+    back to itself would otherwise pile them up)."""
+    base, sep, query = path.partition("?")
+    if not sep:
+        return path
+    drop = {key for key in ("notice", "error") if key in params}
+    kept = [pair for pair in query.split("&") if pair and pair.split("=", 1)[0] not in drop]
+    return f"{base}?{'&'.join(kept)}" if kept else base
+
+
 def redirect_to(path: str, **params: str) -> RedirectResponse:
     """303 redirect to ``path`` with properly URL-encoded query parameters."""
     if params:
+        path = _without_flash(path, params)
         sep = "&" if "?" in path else "?"
         path = f"{path}{sep}{urlencode(params)}"
     return RedirectResponse(url=path, status_code=303)

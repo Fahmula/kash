@@ -204,7 +204,9 @@ def test_threshold_and_advanced_settings(client, run, provider) -> None:
 
     html = client.get("/settings").text
     assert '<option value="90" selected>90% (recommended)</option>' in html  # default
-    assert "Advanced" in html and "Be conservative" in html  # built-in prompt shown
+    assert (
+        "Advanced" in html and "You categorize bank transactions" in html
+    )  # built-in prompt shown
 
     _save(client, threshold="95", temperature="0.2", max_tokens="1500", batch_size="10",
           system_prompt="  Only food.  ", send_examples="1")  # fmt: skip
@@ -239,6 +241,8 @@ def test_a_stored_copy_of_an_old_default_prompt_follows_the_current_default() ->
         stored = {"system_prompt": old.replace("\n", "\r\n")}  # as a browser saved it
         assert from_stored(stored).system_prompt is None
     assert from_stored({"system_prompt": "Only food."}).system_prompt == "Only food."
+    # The version that said "be conservative" (no guesses) counts too.
+    assert any("Be conservative" in old for old in PREVIOUS_DEFAULTS)
     # The version that shipped before bank-generated charges were mentioned counts too.
     assert any(
         "Point Of Sale Withdrawal" in old and "Charges the bank itself" not in old

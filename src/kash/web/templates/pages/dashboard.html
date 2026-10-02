@@ -43,7 +43,7 @@
 <a href="/transactions?category_id=none&{{ range_query }}" class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 transition-colors">
   <span class="flex items-center gap-2.5 text-xs font-semibold">
     <span class="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0"></span>
-    {{ uncategorized_count }} transaction{{ "s" if uncategorized_count != 1 }} {{ period_phrase }} need{{ "s" if uncategorized_count == 1 }} a category
+    {{ uncategorized_count }} transaction{{ "s" if uncategorized_count != 1 }} {{ period_phrase }} need{{ "s" if uncategorized_count == 1 }} a category{% if ai_guess_count %} · {{ ai_guess_count }} with an AI suggestion{% endif %}
   </span>
   <span class="text-xs font-bold whitespace-nowrap">Review ›</span>
 </a>

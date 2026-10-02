@@ -21,7 +21,8 @@ from kash.domain.models import (
 )
 from kash.domain.protocols import DataProvider
 from kash.services import formatting
-from kash.services.ai.categorize import ai_applied_ids, record_user_category
+from kash.services.ai.categorize import ai_applied_ids, guesses_for, record_user_category
+from kash.services.ai.rule_proposals import added_notice, auto_apply
 from kash.services.ledger import (
     CashFlowKind,
     as_counted,
@@ -200,6 +201,10 @@ async def transactions(
         "accounts": all_accounts,
         "categories": all_categories,
         "ai_applied": await ai_applied_ids(provider, user_id),
+        # On the needs-a-category list, the AI's suggestions can be accepted right there.
+        "ai_guesses": await guesses_for(provider, user_id, [tx.id for tx in tx_list])
+        if uncategorized
+        else {},
     }
     if request.headers.get("hx-request") and request.headers.get("hx-target") != "body":
         return templates.TemplateResponse(
@@ -255,6 +260,10 @@ async def update_transaction_category(
         await unlink_transfer(provider, tx)  # also saves the category change
     else:
         await provider.transactions.update_transaction(tx)
+    if tx.category_id is not None and not wants_transfer:
+        added = await auto_apply(provider, OWNER_USER_ID, {tx.id})
+        if added:
+            return redirect_to(target, notice=added_notice(added))
     return redirect_to(target)
 
 
