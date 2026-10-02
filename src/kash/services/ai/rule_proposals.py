@@ -37,7 +37,6 @@ from kash.domain.models import (
 )
 from kash.domain.protocols import DataProvider
 from kash.services.ai import options as ai_options
-from kash.services.ai.exclusions import load_exclusions, matching_exclusion
 from kash.services.bills.merchant import common_prefix, normalize_merchant, transaction_merchant
 from kash.services.rules.engine import (
     add_alternative_condition,
@@ -154,7 +153,6 @@ async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal
         for r in await provider.rules.list_rules(user_id, rule_type="categorization")
         if r.is_active
     ]
-    exclusions = await load_exclusions(provider, user_id)
 
     # Evidence: transactions the AI categorized (still as it set them) or that the
     # user categorized after an AI answer. The current category is the truth.
@@ -166,7 +164,7 @@ async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal
         tx = by_id.get(s.transaction_id)
         if s.status not in EVIDENCE or tx is None or tx.category_id not in categories:
             continue
-        if tx.is_transfer or tx.is_ignored or matching_exclusion(tx, exclusions):
+        if tx.is_transfer or tx.is_ignored:
             continue
         words = normalize_merchant(transaction_merchant(tx)).split()
         if words:

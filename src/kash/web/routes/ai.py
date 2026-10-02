@@ -217,19 +217,18 @@ HISTORY_STATUSES = (
     SuggestionStatus.ACCEPTED,  # the user took the AI's category (e.g. from an older version)
     SuggestionStatus.CHANGED,
     SuggestionStatus.REJECTED,
+    SuggestionStatus.UNKNOWN,  # the AI looked and had no answer
 )
 
 
 async def _history(provider: Provider, limit: int) -> tuple[list[HistoryRow], int]:
-    """What the AI categorized, newest first: (rows, total)."""
+    """What the AI categorized or passed on, newest first: (rows, total)."""
     categories = {
         c.id: c
         for c in await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
     }
     rows = [
-        s
-        for s in await provider.ai.list_suggestions(OWNER_USER_ID)
-        if s.status in HISTORY_STATUSES and s.category_id is not None
+        s for s in await provider.ai.list_suggestions(OWNER_USER_ID) if s.status in HISTORY_STATUSES
     ]
     rows.sort(key=lambda s: s.resolved_at or s.created_at, reverse=True)
     history = []

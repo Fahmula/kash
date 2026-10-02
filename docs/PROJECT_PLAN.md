@@ -108,6 +108,6 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 
 ### Phase 9: Optional AI & Backlog
 - [x] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it. Plan: `docs/AI_PLAN.md`. Settings → AI categorization (OpenAI, Gemini, OpenRouter, Ollama, OpenAI-compatible), encrypted key, Test connection. Merged 2026-09-29 (PR #7).
-- [~] `TASK-P9-02`: AI-assisted category and rule suggestions. AI plan phases B–C merged; 2026-09-30: automatic by default (threshold, no quotas), AI page as history + rule proposals, Advanced settings, rule proposals (phase E). Open: D (exclusions editor).
+- [~] `TASK-P9-02`: AI-assisted category and rule suggestions. AI plan phases B–C merged; 2026-09-30: automatic by default (threshold, no quotas), AI page as history + rule proposals, Advanced settings, rule proposals (phase E). D (exclusions editor) dropped: the prompt decides what the AI leaves alone.
 - [ ] `TASK-P9-03`: Price-increase and unusual-spending alerts.
 - Backlog: multi-currency with FX rates; receipt attachments; OFX/QIF import; CSV import with column mapping; passkeys; PWA/offline.
