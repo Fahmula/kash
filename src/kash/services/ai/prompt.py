@@ -37,7 +37,7 @@ For every item, pick the category code from "categories" that fits it, or "unkno
   Do not invent details beyond what the merchant name tells you.
 - Bank prefixes such as "Point Of Sale Withdrawal", "POS", "Debit Card" or "External
   Withdrawal" only say how it was paid: read the merchant name that follows. Use general
-  knowledge of well-known merchants and brands (ANTHROPIC or CLAUDE is an AI subscription).
+  knowledge of well-known merchants and brands.
 - Answer "unknown" when the text does not clearly say what was bought or received,
   for example a bare person's name, a generic "payment", "deposit" or reference number.
 - Charges the bank itself makes with no merchant (interest, overdraft, annual or late fees)
