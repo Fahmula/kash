@@ -127,8 +127,7 @@ async def update_account(
         if cash_flow in {mode.value for mode in AccountCashFlow}:
             acc.cash_flow = AccountCashFlow(cash_flow)
         await provider.accounts.update_account(acc)
-        auto = (await provider.settings.get_settings(OWNER_USER_ID)).auto_transfers
-        if became_debt and auto:  # its payments were counted as income until now
+        if became_debt:  # its payments were counted as income until now
             marked = await mark_debt_payments(provider, OWNER_USER_ID, acc.id)
             if marked:
                 noun = "payment" if marked == 1 else "payments"

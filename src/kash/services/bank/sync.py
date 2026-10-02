@@ -324,10 +324,7 @@ class BankSyncService:
             )
 
             # 7. Pair transfer legs (e.g. checking -> savings) so they are not income/spending
-            # (Settings → Bank sync → "Pair transfers between my accounts")
-            settings = await self.data_provider.settings.get_settings(user_id)
-            auto_transfers = settings.auto_transfers
-            if imported_txs and auto_transfers:
+            if imported_txs:
                 earliest = min(t.date for t in imported_txs)
                 await link_transfers(
                     self.data_provider, user_id, since=earliest - timedelta(days=7)

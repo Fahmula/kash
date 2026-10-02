@@ -760,16 +760,14 @@ async def test_pending_posting_with_same_id_takes_the_posted_amount(db_provider)
     assert tab.amount == Decimal("-48.00") and not tab.is_pending
 
 
-async def test_sync_leaves_pairing_to_rules_when_auto_transfers_is_off(db_provider):
-    """Settings → Bank sync → "Pair transfers…" off: card payments aren't auto-marked."""
+async def test_sync_always_marks_payments_into_cards_as_transfers(db_provider):
+    """No setting: money into a credit card or loan is a payment, not income."""
     provider, user_id = db_provider
-    settings = await provider.settings.get_settings(user_id)
-    await provider.settings.save_settings(settings.model_copy(update={"auto_transfers": False}))
 
     state = {"txs": [_ext("other", "-1.00"), _ext("card_payment", "250.00")]}
     conn, service = await _pending_sync_setup(provider, user_id, state)
     assert not (await service.sync_connection(conn.id, user_id)).errors
-    assert (await _by_id(provider, user_id))["card_payment"].is_transfer is False
+    assert (await _by_id(provider, user_id))["card_payment"].is_transfer is True
 
 
 async def test_sync_does_not_mark_investment_transactions_as_transfers(db_provider):
