@@ -221,9 +221,24 @@ def test_threshold_and_advanced_settings(client, run, provider) -> None:
     saved = run(provider.settings.get_settings, OWNER_USER_ID)
     assert saved.ai_options == {"send_examples": False}  # everything else default
 
+    # A browser sends "\r\n"; that must not turn the default into a custom prompt either.
+    _save(client, system_prompt=DEFAULT_INSTRUCTIONS.replace("\n", "\r\n"))
+    saved = run(provider.settings.get_settings, OWNER_USER_ID)
+    assert saved.ai_options == {"send_examples": False}
+
     for bad in ({"temperature": "3"}, {"max_tokens": "5"}, {"batch_size": "7"},
                 {"temperature": "hot"}):  # fmt: skip
         assert "error=" in _save(client, **bad).headers["location"]
+
+
+def test_a_stored_copy_of_an_old_default_prompt_follows_the_current_default() -> None:
+    from kash.services.ai.options import from_stored
+    from kash.services.ai.prompt import PREVIOUS_DEFAULTS
+
+    for old in PREVIOUS_DEFAULTS:
+        stored = {"system_prompt": old.replace("\n", "\r\n")}  # as a browser saved it
+        assert from_stored(stored).system_prompt is None
+    assert from_stored({"system_prompt": "Only food."}).system_prompt == "Only food."
 
 
 def test_old_never_setting_now_means_the_default_threshold() -> None:
