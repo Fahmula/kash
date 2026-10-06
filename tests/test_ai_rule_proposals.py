@@ -108,16 +108,16 @@ def test_creates_a_rule_when_the_category_has_none_and_it_goes_last(client, run,
 
 def test_no_proposal_without_enough_consistent_evidence(client, run, provider) -> None:
     acc = _account(run, provider)
-    _zippy(run, provider, acc, n=2)  # only two
+    first = _zippy(run, provider, acc, n=1)[0]  # only one
     run(categorize.run, provider, OWNER_USER_ID, FakeClient(_answer_all("Transport")))
     assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []
 
-    third = _zippy(run, provider, acc, n=1)[0]
+    _zippy(run, provider, acc, n=2)  # now three from the same chain
     run(categorize.run, provider, OWNER_USER_ID, FakeClient(_answer_all("Transport")))
     assert len(run(rule_proposals.find_proposals, provider, OWNER_USER_ID)) == 1
     # The user files one of them elsewhere: the evidence disagrees, no proposal.
     client.post(
-        f"/transactions/{third.id}/category",
+        f"/transactions/{first.id}/category",
         data={"category_id": str(_categories(run, provider)["Shopping"].id)},
     )
     assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []
@@ -136,7 +136,7 @@ def test_no_proposal_that_would_match_differently_categorized_history(
     assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []
 
 
-def test_user_corrections_are_evidence_and_below_threshold_guesses_are_not(
+def test_manual_categories_add_a_rule_right_away_and_guesses_are_not_evidence(
     client, run, provider
 ) -> None:
     acc = _account(run, provider)
@@ -144,12 +144,44 @@ def test_user_corrections_are_evidence_and_below_threshold_guesses_are_not(
     txs = _zippy(run, provider, acc)
     run(categorize.run, provider, OWNER_USER_ID, FakeClient(_answer_all("Shopping", 0.5)))
     assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []  # just guesses
-    for tx in txs:  # the user files them under Transport from the Uncategorized list
-        client.post(
-            f"/transactions/{tx.id}/category", data={"category_id": str(cats["Transport"].id)}
+
+    def file_under_transport(tx):
+        return client.post(
+            f"/transactions/{tx.id}/category",
+            data={"category_id": str(cats["Transport"].id)},
+            follow_redirects=False,
         )
-    [p] = run(rule_proposals.find_proposals, provider, OWNER_USER_ID)
-    assert p.category.name == "Transport"
+
+    first = file_under_transport(txs[0])
+    assert "notice=" not in first.headers["location"]  # one transaction is not enough
+    second = file_under_transport(txs[1])  # the second matching one: a rule is added now
+    assert "Added+rule" in second.headers["location"] and "ZIPPY+FUEL" in second.headers["location"]
+    rule = _transport_rule(run, provider)
+    assert "ZIPPY FUEL" in [str(c["value"]).upper() for c in rule.conditions_data]
+    # ...and it already covered the third, still uncategorized, one.
+    assert run(provider.transactions.get_transaction, txs[2].id).category_id == cats["Transport"].id
+    assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []
+
+
+def test_the_ais_own_answers_alone_never_add_a_rule_automatically(client, run, provider) -> None:
+    acc = _account(run, provider)
+    txs = _zippy(run, provider, acc, n=2)
+    run(categorize.run, provider, OWNER_USER_ID, FakeClient(_answer_all("Transport")))
+    [proposal] = run(rule_proposals.find_proposals, provider, OWNER_USER_ID)
+    assert not proposal.user_confirmed  # waits for approval on the AI page
+    assert run(rule_proposals.auto_apply, provider, OWNER_USER_ID, {txs[0].id}) == []
+
+
+def test_payments_to_people_never_make_a_rule_by_themselves(client, run, provider) -> None:
+    acc = _account(run, provider)
+    cats = _categories(run, provider)
+    for amount in ("-500", "-750"):
+        tx = _tx(run, provider, acc, "NOW Withdrawal Zelle SOMEONE / ELSE", amount,
+                 merchant_name="Zelle Transfer")  # fmt: skip
+        client.post(
+            f"/transactions/{tx.id}/category", data={"category_id": str(cats["Shopping"].id)}
+        )
+    assert run(rule_proposals.find_proposals, provider, OWNER_USER_ID) == []
 
 
 def test_description_is_used_only_without_a_merchant(client, run, provider) -> None:

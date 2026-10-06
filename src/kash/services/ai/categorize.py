@@ -353,6 +353,64 @@ async def ask_again(
     return await run(provider, user_id, client, only={s.transaction_id for s in rows})
 
 
+@dataclass
+class Guess:
+    """The AI's below-threshold guess for one still-uncategorized transaction."""
+
+    suggestion: AISuggestion
+    category: Category
+
+    @property
+    def percent(self) -> int:
+        return round(self.suggestion.confidence * 100)
+
+
+async def guesses_for(
+    provider: DataProvider, user_id: UUID, transaction_ids: list[UUID]
+) -> dict[UUID, Guess]:
+    """Usable guesses (kept as ``pending``, category still available) for these transactions."""
+    categories = {
+        c.id: c
+        for c in await provider.categories.list_categories(user_id)
+        if not c.is_hidden and not c.is_transfer
+    }
+    found: dict[UUID, Guess] = {}
+    for start in range(0, len(transaction_ids), 400):  # stay under SQL variable limits
+        for s in await provider.ai.suggestions_for_transactions(
+            transaction_ids[start : start + 400]
+        ):
+            if (
+                s.user_id == user_id
+                and s.status == SuggestionStatus.PENDING
+                and s.category_id in categories
+            ):
+                found[s.transaction_id] = Guess(s, categories[s.category_id])  # type: ignore[index]
+    return found
+
+
+async def accept_guesses(
+    provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]
+) -> list[UUID]:
+    """Use the AI's below-threshold guesses (``pending``): the transactions get the guessed
+    category and the guess counts as accepted (so rule proposals can learn from it).
+    Ones that were categorized since are left alone. Returns the transactions categorized."""
+    used: list[UUID] = []
+    changed: list[AISuggestion] = []
+    for s in await provider.ai.get_suggestions(suggestion_ids):
+        if s.user_id != user_id or s.status != SuggestionStatus.PENDING or s.category_id is None:
+            continue
+        tx = await provider.transactions.get_transaction(s.transaction_id)
+        if tx is None or tx.category_id is not None:
+            continue
+        tx.category_id = s.category_id
+        await provider.transactions.update_transaction(tx)
+        s.status, s.resolved_at = SuggestionStatus.ACCEPTED, datetime.now(UTC)
+        changed.append(s)
+        used.append(tx.id)
+    await provider.ai.save_suggestions(changed)
+    return used
+
+
 async def undo(provider: DataProvider, user_id: UUID, suggestion_ids: list[UUID]) -> int:
     """Take back automatically applied categories: the transactions become
     uncategorized again (and are not sent again). Ones the user re-categorized
