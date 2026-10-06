@@ -289,10 +289,13 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
   </div>
 
   <div class="flex items-center justify-between text-xs pt-3">
-    <span class="text-slate-400 font-medium">Net Surplus</span>
-    <span class="font-bold {% if summary.monthly_surplus >= 0 %}text-emerald-600{% else %}text-rose-500{% endif %}">
-      {{ summary.monthly_surplus | money(sign=True) }}
-    </span>
+    {% if summary.monthly_surplus >= 0 %}
+    <span class="text-slate-400 font-medium">Net surplus</span>
+    <span class="font-bold text-emerald-600">{{ summary.monthly_surplus | money(sign=True) }}</span>
+    {% else %}
+    <span class="text-slate-400 font-medium">Net deficit</span>
+    <span class="font-bold text-rose-500">{{ summary.monthly_surplus | abs | money }}</span>
+    {% endif %}
   </div>
 </div>
 {%- endmacro %}
@@ -348,14 +351,15 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     {{ refund_note() }}
   </a>
 
-  <!-- Monthly Surplus Card (Filterable) -->
-  <a href="/transactions?{{ range_query }}" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-blue-300 hover:shadow-md transition-all cursor-pointer block group">
+  <!-- Surplus / Deficit Card (Filterable) -->
+  {% set surplus = summary.monthly_surplus >= 0 %}
+  <a href="/transactions?{{ range_query }}" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl {% if surplus %}hover:border-blue-300{% else %}hover:border-rose-300{% endif %} hover:shadow-md transition-all cursor-pointer block group">
     <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-500 group-hover:text-blue-700 transition-colors">Surplus</span>
-      <span class="text-[0.625rem] text-slate-400 group-hover:text-blue-600 font-semibold transition-colors">Filter ›</span>
+      <span class="text-xs font-medium text-slate-500 {% if surplus %}group-hover:text-blue-700{% else %}group-hover:text-rose-700{% endif %} transition-colors">{{ "Surplus" if surplus else "Deficit" }}</span>
+      <span class="text-[0.625rem] text-slate-400 {% if surplus %}group-hover:text-blue-600{% else %}group-hover:text-rose-600{% endif %} font-semibold transition-colors">Filter ›</span>
     </div>
-    <div class="text-2xl font-extrabold tracking-tight {% if summary.monthly_surplus >= 0 %}text-blue-600{% else %}text-rose-600{% endif %} mt-1.5 mb-1">
-      {{ summary.monthly_surplus | money(sign=True) }}
+    <div class="text-2xl font-extrabold tracking-tight {% if surplus %}text-blue-600{% else %}text-rose-600{% endif %} mt-1.5 mb-1">
+      {% if surplus %}{{ summary.monthly_surplus | money(sign=True) }}{% else %}{{ summary.monthly_surplus | abs | money }}{% endif %}
     </div>
     <div class="text-xs font-medium text-slate-400">
       Cash available: {{ summary.available_funds | money }}
@@ -456,7 +460,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif id == "net_flow" %}
 <div class="flex items-center justify-center -mt-1 pb-0.5">
   <a href="/transactions?{{ range_query }}" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold hover:scale-105 transition-all cursor-pointer {% if summary.monthly_surplus >= 0 %}bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100{% else %}bg-rose-50 text-rose-700 border border-rose-100 hover:bg-rose-100{% endif %}" title="View all transactions in this period">
-    <span>{% if summary.monthly_surplus >= 0 %}↑ {{ summary.monthly_surplus | money(sign=True) }} Surplus {{ period_phrase }}{% else %}↓ {{ (0 - summary.monthly_surplus | abs) | money }} Deficit {{ period_phrase }}{% endif %}</span>
+    <span>{% if summary.monthly_surplus >= 0 %}↑ {{ summary.monthly_surplus | money(sign=True) }} Surplus {{ period_phrase }}{% else %}↓ {{ summary.monthly_surplus | abs | money }} Deficit {{ period_phrase }}{% endif %}</span>
     <span class="text-[0.625rem] opacity-70">›</span>
   </a>
 </div>

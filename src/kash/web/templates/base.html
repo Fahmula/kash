@@ -105,6 +105,18 @@
         {{ icon("settings", "w-4 h-4") }}
         <span>Settings</span>
       </a>
+
+      <div class="pt-4 pb-1 px-3 text-[0.625rem] font-semibold uppercase tracking-wider text-slate-500">Connections</div>
+
+      <a href="/connections" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'connections' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
+        {{ icon("bank", "w-4 h-4") }}
+        <span>Bank connections</span>
+      </a>
+
+      <a href="/settings#data" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white hover:bg-white/5">
+        {{ icon("database", "w-4 h-4") }}
+        <span>Data &amp; backup</span>
+      </a>
     </nav>
 
     <!-- Bottom Sidebar Footer & Theme Toggle -->
@@ -158,12 +170,8 @@
         <a href="/settings" class="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors">
           {{ icon("settings", "w-4 h-4") }}
         </a>
-        <button class="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors relative" aria-label="Notifications">
-          {{ icon("bell", "w-4 h-4") }}
-          <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500"></span>
-        </button>
-        <div class="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-          A
+        <div class="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs" title="{{ (request.state.user_name | default("")) or "Kash" }}">
+          {{ ((request.state.user_name | default("")) or "K")[:1] | upper }}
         </div>
       </div>
     </header>

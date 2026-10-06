@@ -106,7 +106,7 @@ class TransactionRepository(Protocol):
 The layout system adapts dynamically based on viewport size while preserving visual parity with the UI concept image:
 
 ### 1. Mobile-First Layout (< 768px viewport)
-- **Top App Bar**: Contextual page title ("Dashboard", "Bills", "Budget", "Accounts", "More"), notification bell, and user avatar.
+- **Top App Bar**: Contextual page title ("Dashboard", "Bills", "Budget", "Accounts", "More") and user avatar.
 - **Main Viewport**: Scrollable content container with pull-to-refresh / HTMX polling support.
 - **Fixed Bottom Navigation Bar**:
   - 5 primary tab destinations:
@@ -124,7 +124,7 @@ The layout system adapts dynamically based on viewport size while preserving vis
   - Direct navigation links:
     - Primary: Dashboard, Bills, Budget, Accounts.
     - Secondary: Transactions, Categories, Rules, Reports, Goals, Settings.
-- **Header Bar**: Date range selector, active notifications, and user account dropdown.
+- **Header Bar**: Date range selector and user account dropdown.
 - **Multi-Column Grid**: Responsive CSS grid (1 column on tablet, 2-3 columns on desktop, 4 stat cards across top).
 
 ---
