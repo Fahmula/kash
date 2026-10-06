@@ -396,3 +396,7 @@ body {
 [data-theme="dark"] .kc-bar i { background: #334155; }
 [data-theme="dark"] .kc-bar i.on { background: #10b981; }
 [data-theme="dark"] .kc-width button:hover { color: #f8fafc; }
+
+/* Sideways chip rows (Settings sections on phones): scroll without a scrollbar */
+.kash-chip-row { scrollbar-width: none; }
+.kash-chip-row::-webkit-scrollbar { display: none; }
