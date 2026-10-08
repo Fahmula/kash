@@ -1,7 +1,8 @@
 # Deploying Kash with Docker
 
-One Kash instance = one household: one login, one PostgreSQL database. Each person
-who wants their own data runs their own instance.
+One Kash instance = one household: one PostgreSQL database, and one login per person
+in it (the owner invites the others from Settings → People). Each household that wants
+its own data runs its own instance.
 
 The image `ghcr.io/fahmula/kash:latest` is rebuilt for every commit on `main` that
 passes the tests. Two ways to run it:

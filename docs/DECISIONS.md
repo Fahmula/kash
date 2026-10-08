@@ -197,3 +197,18 @@ This document records the foundational architectural and design decisions made f
 - **Context**: AI should help with transactions the rules engine can't categorize, with a choice of cloud or local providers, while Kash keeps working exactly the same without it.
 - **Decision**: AI is off by default and runs only after rules and transfer linking, only for still-uncategorized, non-ambiguous transactions. Providers are presets (OpenAI, Gemini via its OpenAI-compatible endpoint, Ollama, generic OpenAI-compatible) on one `httpx` client, with no vendor SDKs. The API key is encrypted with the existing AES-GCM helper and never sent back to the browser. The model can only choose from the supplied categories (or "unknown"); it can't create rules or act.
 - **Consequences**: Small surface: one client, strict JSON validation. A provider that isn't OpenAI-compatible needs its own adapter behind the same interface.
+
+
+---
+
+## ADR-019: Several Logins per Household, One Set of Data
+- **Status**: Accepted (2026-10-05); partly supersedes ADR-016 ("one login per instance")
+- **Context**: Partners in one household want their own logins to the same budget. Separate data per person in one instance (`TASK-P8-05`) is a bigger change and not needed yet.
+- **Decision**:
+  1. All data stays on `OWNER_USER_ID` (the household). Other people are extra `users` rows that log in to it; `request.state.user_id` is who is logged in, never whose data is shown.
+  2. The owner (the person who ran first-run setup) is the only one who adds or removes people. Others change only their own name, password, theme and text size; everything else in Settings is shared.
+  3. Joining is by a one-time link `/join/<token>`, valid 7 days, that the owner sends however they like (Kash sends no email). Only the token's SHA-256 is stored; a short-lived cookie shows the link once on Settings. A new link replaces the old one. The same link lets someone who forgot their password set a new one.
+  4. Sessions keep ADR-016's format: the cookie's user id picks the login, and its password hash signs it, so removing a person or changing their password logs them out. Login looks the email up (case-insensitive).
+  5. Theme and text size live on `users` (empty = the household's value in `user_settings`, which login pages use).
+- **Consequences**: Small change to auth; data access untouched. Up to 20 people. `python -m kash.reset_password --login EMAIL` resets someone else's password from the console. Separate data per person remains `TASK-P8-05`.
+

@@ -23,6 +23,7 @@
   ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule and connections"),
   ("ai", "sparkles", "bg-emerald-50 text-emerald-600", "AI categorization", "Optional, off by default"),
   ("account", "user", "bg-teal-50 text-teal-600", "Account", "Name and password"),
+  ("people", "users", "bg-purple-50 text-purple-600", "People", "Who can log in"),
   ("data", "database", "bg-slate-100 text-slate-600", "Data & backup", "Export your data"),
 ] %}
 
@@ -30,7 +31,7 @@
 
   <div>
     <h2 class="text-2xl font-extrabold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">App preferences, bank sync, your account and your data.</p>
+    <p class="text-sm text-base-content/60">App preferences, bank sync, your account, people and your data.</p>
   </div>
 
   <!-- Section shortcuts (phone/tablet) -->
@@ -75,7 +76,7 @@
 
     <!-- Display -->
     <form id="display" method="post" action="/settings" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
-      {{ section_head("sun", "bg-amber-50 text-amber-600", "Display", "Used on every page. Kash shows one currency and does not convert between currencies.") }}
+      {{ section_head("sun", "bg-amber-50 text-amber-600", "Display", "Currency and format are for everyone in the household; Kash shows one currency and does not convert. Theme and text size are just for you.") }}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">Currency</span>
@@ -94,18 +95,18 @@
           </select>
         </label>
         <label class="block">
-          <span class="block text-xs font-semibold text-base-content/70 mb-1">Theme</span>
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Theme <span class="font-normal text-base-content/50">(just you)</span></span>
           <select name="theme" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
-            <option value="light" {% if current.theme == "light" %}selected{% endif %}>Light</option>
-            <option value="dark" {% if current.theme == "dark" %}selected{% endif %}>Dark</option>
-            <option value="system" {% if current.theme == "system" %}selected{% endif %}>Follow system</option>
+            <option value="light" {% if my_theme == "light" %}selected{% endif %}>Light</option>
+            <option value="dark" {% if my_theme == "dark" %}selected{% endif %}>Dark</option>
+            <option value="system" {% if my_theme == "system" %}selected{% endif %}>Follow system</option>
           </select>
         </label>
         <label class="block">
-          <span class="block text-xs font-semibold text-base-content/70 mb-1">Text size</span>
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Text size <span class="font-normal text-base-content/50">(just you)</span></span>
           <select name="font_scale" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
             {% for value, label in font_scales.items() %}
-            <option value="{{ value }}" {% if value == current.font_scale %}selected{% endif %}>{{ label }}{% if value != 100 %} ({{ value }}%){% endif %}</option>
+            <option value="{{ value }}" {% if value == my_font_scale %}selected{% endif %}>{{ label }}{% if value != 100 %} ({{ value }}%){% endif %}</option>
             {% endfor %}
           </select>
         </label>
@@ -334,6 +335,85 @@
         </div>
       </form>
     </div>
+
+    <!-- People: everyone who can log in to this household -->
+    <div id="people" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+      {% call section_head("users", "bg-purple-50 text-purple-600", "People") %}Everyone here sees and edits the same accounts, budgets and settings, each with their own login.{% if not request.state.is_owner %} Only {{ owner_name }} can add or remove people.{% endif %}{% endcall %}
+
+      {% if new_link %}
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+        <p class="text-sm font-semibold text-emerald-800">{% if new_link.joined %}Password link for {{ new_link.person.display_name or new_link.person.email }}{% else %}Invite link for {{ new_link.person.display_name or new_link.person.email }}{% endif %}</p>
+        <div class="flex gap-2">
+          <input id="new-link" type="text" readonly value="{{ new_link.url }}" class="input input-sm input-bordered w-full rounded-xl bg-base-100 font-mono text-xs" onfocus="this.select()" />
+          <button type="button" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex-shrink-0" onclick="kashCopyLink(this)">Copy</button>
+        </div>
+        <p class="text-[0.6875rem] text-emerald-700">Send it to them by text or email. It works once and for {{ invite_days }} days; {% if new_link.joined %}they choose a new password with it.{% else %}they choose their own password with it.{% endif %} Kash shows it only now: if it gets lost, make a new one.</p>
+      </div>
+      {% endif %}
+
+      <div class="rounded-xl border border-base-300 divide-y divide-base-200">
+        {% for person in people %}
+        {% set joined = has_account(person.hashed_password) %}
+        <div class="px-3.5 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">{{ ((person.display_name or person.email)[:1]) | upper }}</div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold truncate">{{ person.display_name or person.email }}{% if person.id == request.state.user_id %} <span class="text-xs font-normal text-base-content/50">(you)</span>{% endif %}</div>
+              <div class="text-[0.6875rem] text-base-content/50 truncate">{{ person.email }}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            {% if person.id == owner_id %}
+            <span class="text-[0.6875rem] font-semibold text-purple-700 bg-purple-50 rounded-full px-2 py-0.5">Owner</span>
+            {% elif not joined and invite_expired(person.invite_expires_at) %}
+            <span class="text-[0.6875rem] font-semibold text-rose-700 bg-rose-50 rounded-full px-2 py-0.5">Invite expired</span>
+            {% elif not joined %}
+            <span class="text-[0.6875rem] font-semibold text-amber-700 bg-amber-50 rounded-full px-2 py-0.5">Invited · until {{ person.invite_expires_at | day }}</span>
+            {% endif %}
+            {% if request.state.is_owner and person.id != owner_id %}
+            <form method="post" action="/settings/people/{{ person.id }}/link">
+              <button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline" title="{% if joined %}A link to set a new password, if they forgot it{% else %}A new invite link; the old one stops working{% endif %}">{% if joined %}Password link{% else %}New link{% endif %}</button>
+            </form>
+            <form method="post" action="/settings/people/{{ person.id }}/remove" onsubmit="return confirm({{ ('Remove ' ~ (person.display_name or person.email) ~ '? They can no longer log in. The household’s data stays as it is.') | tojson | forceescape }})">
+              <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      {% if request.state.is_owner %}
+      {% if can_add_people %}
+      <form method="post" action="/settings/people" class="space-y-3">
+        <h4 class="text-sm font-bold">Invite someone</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 sm:items-end">
+          <label class="block">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">Name</span>
+            <input type="text" name="name" maxlength="100" autocomplete="off" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">Email (their login)</span>
+            <input type="email" name="email" required autocomplete="off" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Make invite link</button>
+        </div>
+        <p class="text-[0.6875rem] text-base-content/50">Kash doesn't send email: you get a link to send them yourself.</p>
+      </form>
+      {% else %}
+      <p class="text-xs text-base-content/60">This household has the most people Kash allows.</p>
+      {% endif %}
+      {% endif %}
+    </div>
+    <script>
+      function kashCopyLink(button) {
+        const input = document.getElementById("new-link");
+        input.select();
+        const done = () => { button.textContent = "Copied"; setTimeout(() => (button.textContent = "Copy"), 2000); };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(input.value).then(done, () => document.execCommand("copy") && done());
+        else if (document.execCommand("copy")) done();
+      }
+    </script>
 
     <!-- Data & backup -->
     <div id="data" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">

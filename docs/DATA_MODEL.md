@@ -40,13 +40,18 @@ erDiagram
 All monetary values are strictly typed as `NUMERIC(18, 4)` in PostgreSQL and represented as Python `Decimal`. All primary keys use UUID v4.
 
 ### 2.1 `users`
-Represents the self-hosted instance account owner.
+A login. The owner row (`OWNER_USER_ID`) holds the household's data; other rows are people the owner invited, who log in to the same data (ADR-019).
 ```sql
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) NOT NULL UNIQUE,
-    hashed_password VARCHAR(255) NOT NULL,
+    hashed_password VARCHAR(255) NOT NULL,      -- '!' until an invited person joins
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    display_name VARCHAR(100),
+    theme VARCHAR(10),                          -- per person; NULL = user_settings.theme
+    font_scale INTEGER,                         -- per person; NULL = user_settings.font_scale
+    invite_token_hash VARCHAR(64) UNIQUE,       -- SHA-256 of a pending join/password link
+    invite_expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

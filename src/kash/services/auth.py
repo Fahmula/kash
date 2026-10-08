@@ -1,23 +1,28 @@
-"""Passwords, session cookies and login throttling (one account per instance, ADR-016).
+"""Passwords, session cookies, invite links and login throttling (ADR-016, ADR-019).
 
 - Passwords are hashed with Argon2id (``argon2-cffi`` defaults).
 - The session cookie is ``<user id>.<expiry>.<signature>``, signed with HMAC-SHA256
   using ``SECRET_KEY`` and a fingerprint of the password hash, so changing the
   password (or the secret) logs every session out.
+- Invite links (join, or set a new password) carry a random token; only its
+  SHA-256 is stored, and it expires after ``INVITE_DAYS``.
 - Failed logins are limited per client address, in memory.
 """
 
 import hashlib
 import hmac
+import secrets
 import time
 from collections import defaultdict, deque
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 MIN_PASSWORD_LENGTH = 10
-UNSET_PASSWORD = "!"  # seeded owner row: no account created yet
+UNSET_PASSWORD = "!"  # seeded owner row, or an invited person who hasn't joined yet
+INVITE_DAYS = 7
 
 _hasher = PasswordHasher()
 
@@ -36,12 +41,31 @@ def verify_password(hashed: str, password: str) -> bool:
 
 
 def has_account(hashed: str | None) -> bool:
-    """Whether the owner has set a password (otherwise first-run setup is shown).
+    """Whether a password is set (the owner: else first-run setup; others: else not joined).
 
     Only a real Argon2 hash counts: older installs seeded placeholder values
     (e.g. "!") that can never be logged in with.
     """
     return hashed is not None and hashed.startswith("$argon2")
+
+
+def new_invite(now: datetime | None = None) -> tuple[str, str, datetime]:
+    """A fresh link token: (token for the URL, hash to store, expiry)."""
+    token = secrets.token_urlsafe(32)
+    expires = (now or datetime.now(UTC)) + timedelta(days=INVITE_DAYS)
+    return token, invite_hash(token), expires
+
+
+def invite_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def invite_expired(expires_at: datetime | None, now: datetime | None = None) -> bool:
+    if expires_at is None:
+        return True
+    if expires_at.tzinfo is None:  # SQLite returns naive datetimes; they are stored as UTC
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at <= (now or datetime.now(UTC))
 
 
 def _signature(secret: str, user_id: UUID, expires: int, password_hash: str) -> str:

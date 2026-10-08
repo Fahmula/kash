@@ -41,7 +41,7 @@ def test_text_size_setting_scales_every_page(client, run, provider) -> None:
         follow_redirects=False,
     )
     assert resp.status_code == 303
-    assert run(provider.settings.get_settings, OWNER_USER_ID).font_scale == 125
+    assert run(provider.users.get_user, OWNER_USER_ID).font_scale == 125  # per person
     assert 'style="font-size: 125%"' in client.get("/").text
     assert '<option value="125" selected>Larger (125%)</option>' in client.get("/settings").text
 
@@ -51,7 +51,7 @@ def test_text_size_setting_scales_every_page(client, run, provider) -> None:
         follow_redirects=False,
     )
     assert "error" in bad.headers["location"]
-    assert run(provider.settings.get_settings, OWNER_USER_ID).font_scale == 125
+    assert run(provider.users.get_user, OWNER_USER_ID).font_scale == 125
 
 
 def test_templates_use_scalable_text_sizes() -> None:

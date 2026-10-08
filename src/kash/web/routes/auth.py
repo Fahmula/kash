@@ -1,4 +1,4 @@
-"""First-run account setup, login and logout (one account per instance, ADR-016)."""
+"""First-run account setup, login and logout (ADR-016); several logins per household (ADR-019)."""
 
 import hmac
 from typing import Annotated
@@ -18,7 +18,7 @@ def _client(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _login_response(target: str, user_id: UUID, password_hash: str) -> RedirectResponse:
+def login_response(target: str, user_id: UUID, password_hash: str) -> RedirectResponse:
     settings = get_settings()
     response = RedirectResponse(url=target, status_code=303)
     response.set_cookie(
@@ -77,7 +77,7 @@ async def setup(
     hashed = auth.hash_password(password)
     await provider.users.save_credentials(OWNER_USER_ID, email, hashed)
     await provider.users.save_display_name(OWNER_USER_ID, name.strip()[:100])
-    return _login_response("/", OWNER_USER_ID, hashed)
+    return login_response("/", OWNER_USER_ID, hashed)
 
 
 @router.get("/login", response_class=HTMLResponse, response_model=None)
@@ -105,17 +105,16 @@ async def login(
     target = safe_local_path(next, "/")
     if auth.throttle.blocked(client):
         return redirect_to("/login", error="Too many attempts. Try again in 15 minutes.")
-    user = await provider.users.get_user(OWNER_USER_ID)
+    user = await provider.users.get_user_by_email(email)
     if (
         user is None
         or not user.is_active
-        or user.email.lower() != email.strip().lower()
         or not auth.verify_password(user.hashed_password, password)
     ):
         auth.throttle.failed(client)
         return redirect_to("/login", error="Wrong email or password.", next=target)
     auth.throttle.succeeded(client)
-    return _login_response(target, user.id, user.hashed_password)
+    return login_response(target, user.id, user.hashed_password)
 
 
 @router.post("/logout")
@@ -127,13 +126,14 @@ async def logout() -> RedirectResponse:
 
 @router.post("/settings/password")
 async def change_password(
+    request: Request,
     provider: Provider,
     current: Annotated[str, Form()],
     password: Annotated[str, Form()],
     confirm: Annotated[str, Form()],
 ) -> RedirectResponse:
-    """Change the password; other devices are logged out."""
-    user = await provider.users.get_user(OWNER_USER_ID)
+    """Change your own password; your other devices are logged out."""
+    user = await provider.users.get_user(request.state.user_id)
     if user is None or not auth.verify_password(user.hashed_password, current):
         return redirect_to("/settings", error="Your current password is wrong.")
     if len(password) < auth.MIN_PASSWORD_LENGTH:
@@ -143,12 +143,14 @@ async def change_password(
     if password != confirm:
         return redirect_to("/settings", error="The new passwords don't match.")
     hashed = auth.hash_password(password)
-    await provider.users.save_credentials(OWNER_USER_ID, user.email, hashed)
-    return _login_response("/settings?notice=Password+changed.", user.id, hashed)
+    await provider.users.save_credentials(user.id, user.email, hashed)
+    return login_response("/settings?notice=Password+changed.", user.id, hashed)
 
 
 @router.post("/settings/account")
-async def save_account(provider: Provider, name: Annotated[str, Form()] = "") -> RedirectResponse:
-    """Change the name shown in the greeting and sidebar."""
-    await provider.users.save_display_name(OWNER_USER_ID, name.strip()[:100])
+async def save_account(
+    request: Request, provider: Provider, name: Annotated[str, Form()] = ""
+) -> RedirectResponse:
+    """Change your name shown in the greeting and sidebar."""
+    await provider.users.save_display_name(request.state.user_id, name.strip()[:100])
     return redirect_to("/settings", notice="Name saved.")

@@ -35,7 +35,8 @@ from kash.db.base import Base, JsonType, TimestampMixin
 
 
 class UserModel(Base, TimestampMixin):
-    """Represents a self-hosted instance user/owner."""
+    """A login. The owner row (OWNER_USER_ID) holds the household's data; other rows are
+    people the owner invited, who log in to the same data (0016)."""
 
     __tablename__ = "users"
 
@@ -44,6 +45,16 @@ class UserModel(Base, TimestampMixin):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)  # 0004
+    # Per-person look (0016); empty = the household's setting in user_settings.
+    theme: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    font_scale: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # One-time join / password link (0016): SHA-256 of the token, never the token itself.
+    invite_token_hash: Mapped[str | None] = mapped_column(
+        String(64), unique=True, nullable=True, index=True
+    )
+    invite_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     settings: Mapped[UserSettingsModel | None] = relationship(
