@@ -427,13 +427,17 @@ class Goal(BaseDomainModel):
 
 
 class User(BaseDomainModel):
-    """The instance owner's login (one account per instance for now, ADR-016)."""
+    """A login. All logins share the household's data, which belongs to the owner (ADR-019)."""
 
-    id: UUID
+    id: UUID = Field(default_factory=uuid4)
     email: str
     hashed_password: str
     is_active: bool = True
     display_name: str = ""  # greeting and sidebar
+    theme: str | None = None  # None = the household setting
+    font_scale: int | None = None
+    invite_token_hash: str | None = None  # pending join / password link
+    invite_expires_at: datetime | None = None
 
 
 # --- Settings ---

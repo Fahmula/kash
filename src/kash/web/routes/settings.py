@@ -11,6 +11,7 @@ from kash.domain.models import UserSettings
 from kash.services import formatting, scheduler
 from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templates, redirect_to
 from kash.web.routes.ai import settings_context as ai_settings_context
+from kash.web.routes.people import LINK_COOKIE, people_context
 
 router = APIRouter()
 
@@ -53,14 +54,14 @@ async def load_display_settings() -> None:
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
     """Application preferences."""
-    user = await provider.users.get_user(OWNER_USER_ID)
+    user = await provider.users.get_user(request.state.user_id)
     saved = await provider.settings.get_settings(OWNER_USER_ID)
     schedule = scheduler.effective_schedule(saved, get_settings())
     connections = await provider.bank_connections.list_connections(OWNER_USER_ID)
     timezones = list(COMMON_TIMEZONES)
     if schedule.timezone not in timezones:
         timezones.insert(0, schedule.timezone)
-    return get_templates(request).TemplateResponse(
+    response = get_templates(request).TemplateResponse(
         request=request,
         name="pages/settings.html",
         context={
@@ -68,6 +69,8 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "account_email": user.email if user else "",
             "account_name": user.display_name if user else "",
             "current": formatting.current(),
+            "my_theme": request.state.theme,
+            "my_font_scale": request.state.font_scale,
             "currencies": formatting.CURRENCIES,
             "locales": formatting.LOCALES,
             "font_scales": formatting.FONT_SCALES,
@@ -78,12 +81,15 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "sync_next": scheduler.next_run_at if schedule.enabled else None,
             "connections": connections,
             **ai_settings_context(saved),
+            **await people_context(request, provider),
             "sample": {
                 "money": formatting.money(-1234.56),
                 "income": formatting.money(1234.5, sign=True),
             },
         },
     )
+    response.delete_cookie(LINK_COOKIE, path="/settings")  # a new link is shown only once
+    return response
 
 
 async def _save(provider: Provider, **changes: str | int) -> formatting.DisplaySettings:
@@ -97,13 +103,15 @@ async def _save(provider: Provider, **changes: str | int) -> formatting.DisplayS
 
 @router.post("/settings")
 async def save_settings(
+    request: Request,
     provider: Provider,
     currency: Annotated[str, Form()],
     locale: Annotated[str, Form()],
     theme: Annotated[str, Form()] = "light",
     font_scale: Annotated[int, Form()] = 100,
 ) -> RedirectResponse:
-    """Save display preferences; they apply to every page right away."""
+    """Save display preferences: currency and format for the household, theme and text
+    size for the person saving. They apply to every page right away."""
     if (
         currency not in formatting.CURRENCIES
         or locale not in formatting.LOCALES
@@ -111,16 +119,19 @@ async def save_settings(
         or font_scale not in formatting.FONT_SCALES
     ):
         return redirect_to("/settings", error="Unknown currency, format, theme, or text size.")
-    await _save(provider, currency_code=currency, locale=locale, theme=theme, font_scale=font_scale)
+    await _save(provider, currency_code=currency, locale=locale)
+    await provider.users.save_preferences(request.state.user_id, theme, font_scale)
     return redirect_to("/settings", notice="Settings saved.")
 
 
 @router.post("/settings/theme")
-async def save_theme(provider: Provider, theme: Annotated[str, Form()]) -> Response:
+async def save_theme(
+    request: Request, provider: Provider, theme: Annotated[str, Form()]
+) -> Response:
     """The sidebar light/dark switch (called in the background, no page reload)."""
     if theme not in formatting.THEMES:
         return Response(status_code=400)
-    await _save(provider, theme=theme)
+    await provider.users.save_preferences(request.state.user_id, theme, request.state.font_scale)
     return Response(status_code=204)
 
 

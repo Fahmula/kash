@@ -65,13 +65,9 @@ def test_save_settings_applies_everywhere(client, run, provider) -> None:
         follow_redirects=False,
     )
     assert "notice=Settings+saved" in resp.headers["location"]
-    saved = run(provider.settings.get_settings, OWNER_USER_ID)
-    assert (saved.currency_code, saved.currency_symbol, saved.locale, saved.theme) == (
-        "EUR",
-        "€",
-        "de_DE",
-        "dark",
-    )
+    saved = run(provider.settings.get_settings, OWNER_USER_ID)  # the household's
+    assert (saved.currency_code, saved.currency_symbol, saved.locale) == ("EUR", "€", "de_DE")
+    assert run(provider.users.get_user, OWNER_USER_ID).theme == "dark"  # the person's
 
     page = client.get("/bills").text
     assert 'data-theme="dark"' in page and "0,00 €" in page and '"de-DE"' in page
@@ -92,7 +88,7 @@ def test_theme_switch_and_follow_system(client, run, provider) -> None:
     client.post("/settings/theme", data={"theme": "system"})
     html = client.get("/").text
     assert 'data-theme-setting="system"' in html and "prefers-color-scheme" in html
-    assert run(provider.settings.get_settings, OWNER_USER_ID).theme == "system"
+    assert run(provider.users.get_user, OWNER_USER_ID).theme == "system"
 
 
 def test_saved_settings_load_at_startup(client, run, provider) -> None:

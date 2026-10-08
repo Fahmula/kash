@@ -1,7 +1,10 @@
 {% from "components/icons.html" import icon %}
 <!DOCTYPE html>
 {% set ui = display() %}
-<html lang="en" data-theme="{{ 'dark' if ui.theme == 'dark' else 'light' }}" data-theme-setting="{{ ui.theme }}"{% if ui.font_scale != 100 %} style="font-size: {{ ui.font_scale }}%"{% endif %}>
+{# Theme and text size are per person (middleware); login pages use the household's. #}
+{% set theme = request.state.theme | default(ui.theme) %}
+{% set font_scale = request.state.font_scale | default(ui.font_scale) %}
+<html lang="en" data-theme="{{ 'dark' if theme == 'dark' else 'light' }}" data-theme-setting="{{ theme }}"{% if font_scale != 100 %} style="font-size: {{ font_scale }}%"{% endif %}>
 <head>
   <script>
     // "Follow system": pick light or dark before the page paints, and follow changes.
