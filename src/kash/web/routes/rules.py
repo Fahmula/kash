@@ -4,13 +4,13 @@ import json
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.datastructures import FormData
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from kash.db.session import reset_rules_to_defaults
-from kash.domain.models import Rule, RuleAction, RuleCondition
-from kash.services.rules import preview_rule
+from kash.domain.models import Category, CategoryGroup, Rule, RuleAction, RuleCondition
+from kash.services.rules import portability, preview_rule
 from kash.services.transfers import link_transfers
 from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
@@ -345,12 +345,136 @@ async def reorder_rule(request: Request, rule_id: UUID, provider: Provider) -> R
 
 @router.get("/rules/export")
 async def export_rules(provider: Provider) -> Response:
-    """Download all rules as JSON."""
-    rules_list = await provider.rules.list_rules(OWNER_USER_ID)
+    """Download all rules as JSON (with category names, so they import anywhere)."""
+    data = portability.export_rules(
+        await provider.rules.list_rules(OWNER_USER_ID),
+        await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True),
+        await provider.categories.list_groups(OWNER_USER_ID),
+    )
     return Response(
-        content=json.dumps([r.model_dump(mode="json") for r in rules_list], indent=2),
+        content=json.dumps(data, indent=2),
         media_type="application/json",
         headers={"Content-Disposition": 'attachment; filename="kash_rules.json"'},
+    )
+
+
+async def _plan_import(provider: Provider, raw: list[dict[str, Any]]) -> portability.ImportPlan:
+    return portability.plan_import(
+        raw,
+        OWNER_USER_ID,
+        await provider.rules.list_rules(OWNER_USER_ID),
+        await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True),
+        await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True),
+    )
+
+
+@router.post("/rules/import/preview", response_class=HTMLResponse, response_model=None)
+async def import_preview(
+    request: Request,
+    provider: Provider,
+    file: UploadFile | None = File(None),
+    text: str = Form(""),
+) -> HTMLResponse | RedirectResponse:
+    """Read an exported rules file and show what importing it would do (nothing saved)."""
+    content: bytes | str = text
+    if file is not None and file.filename:
+        content = await file.read(portability.MAX_FILE_BYTES + 1)
+    try:
+        raw = portability.parse_file(content)
+    except portability.ImportFileError as exc:
+        return redirect_to("/rules", error=str(exc))
+    plan = await _plan_import(provider, raw)
+    if not plan.rules:
+        return redirect_to("/rules", error="None of the rules in that file could be read.")
+    existing = await provider.rules.list_rules(OWNER_USER_ID)
+    preview = portability.resolve(
+        plan, {u.key: u.suggestion for u in plan.unknown if u.suggestion}, existing
+    )
+    categories = await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="pages/rules_import.html",
+        context={
+            "active_page": "rules",
+            "plan": plan,
+            "preview": preview,
+            "payload": json.dumps(plan.raw),
+            "categories": sorted(categories, key=lambda c: c.name.lower()),
+            "choice_none": portability.NO_CATEGORY,
+            "choice_create": portability.CREATE,
+        },
+    )
+
+
+@router.post("/rules/import")
+async def import_rules(request: Request, provider: Provider) -> RedirectResponse:
+    """Import the previewed rules, with the user's choice for each unknown category."""
+    form = await request.form()
+    try:
+        raw = portability.parse_file(str(form.get("payload") or ""))
+    except portability.ImportFileError as exc:
+        return redirect_to("/rules", error=str(exc))
+    plan = await _plan_import(provider, raw)
+    categories = {
+        c.id: c
+        for c in await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+    }
+    choices: dict[str, UUID | None] = {}
+    created: list[str] = []
+    for ref in plan.unknown:
+        picked = str(form.get(f"map:{ref.key}") or "")
+        if picked == portability.NO_CATEGORY:
+            choices[ref.key] = None
+        elif picked == portability.CREATE and ref.name:
+            category = await _create_category(provider, ref.name, ref.group)
+            choices[ref.key] = category.id
+            created.append(category.name)
+        else:
+            try:
+                choices[ref.key] = UUID(picked)
+            except ValueError:
+                return redirect_to(
+                    "/rules", error="Choose a category for each one the file refers to."
+                )
+            if choices[ref.key] not in categories:
+                return redirect_to("/rules", error="That category no longer exists.")
+
+    existing = await provider.rules.list_rules(OWNER_USER_ID)
+    changes = portability.resolve(plan, choices, existing)
+    for rule in changes.add:
+        await provider.rules.create_rule(rule)
+    for rule in changes.update:
+        await provider.rules.update_rule(rule)
+
+    parts = [f"{len(changes.add)} added", f"{len(changes.update)} updated"]
+    if changes.unchanged:
+        parts.append(f"{changes.unchanged} already the same")
+    notice = "Rules imported: " + ", ".join(parts) + "."
+    if created:
+        notice += f" Categories created: {', '.join(created)}."
+    if changes.paused:
+        notice += f" Paused (no category): {', '.join(changes.paused)}."
+    if changes.add or changes.update:
+        notice += " Use “Reset and reapply” to run them on existing transactions."
+    return redirect_to("/rules", notice=notice)
+
+
+async def _create_category(provider: Provider, name: str, group_name: str | None) -> Category:
+    """A category from an imported file, in its group (made if missing) or "Imported"."""
+    wanted = (group_name or "Imported").strip()
+    groups = await provider.categories.list_groups(OWNER_USER_ID)
+    group = next((g for g in groups if g.name.strip().lower() == wanted.lower()), None)
+    if group is None:
+        group = await provider.categories.create_group(
+            CategoryGroup(
+                id=uuid4(),
+                user_id=OWNER_USER_ID,
+                name=wanted,
+                sort_order=max((g.sort_order for g in groups), default=0) + 1,
+            )
+        )
+    return await provider.categories.create_category(
+        Category(id=uuid4(), user_id=OWNER_USER_ID, group_id=group.id, name=name.strip())
     )
 
 
