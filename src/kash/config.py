@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     debug: bool = True
     app_host: str = "0.0.0.0"
     app_port: int = 8000
+    # Kash's own log lines (bank sync steps, scheduler) on stderr: DEBUG, INFO, WARNING, ...
+    log_level: str = "INFO"
     secret_key: str = Field(
         default="kash-dev-insecure-secret-key-change-in-production-min32chars",
         description="Secret key for signing sessions and tokens",

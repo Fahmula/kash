@@ -86,14 +86,23 @@ class SqlTransactionRepository:
             return transaction_to_domain(row) if row else None
 
     async def find_by_fingerprint(self, account_id: UUID, fingerprint: str) -> Transaction | None:
+        matches = await self.list_by_fingerprint(account_id, fingerprint)
+        return matches[0] if matches else None
+
+    async def list_by_fingerprint(self, account_id: UUID, fingerprint: str) -> list[Transaction]:
+        """Every transaction of the account with this fingerprint, oldest first (two
+        identical purchases on one day share one)."""
         async with self._session_factory() as session:
-            stmt = select(TransactionModel).where(
-                TransactionModel.account_id == account_id,
-                TransactionModel.fingerprint == fingerprint,
+            stmt = (
+                select(TransactionModel)
+                .where(
+                    TransactionModel.account_id == account_id,
+                    TransactionModel.fingerprint == fingerprint,
+                )
+                .order_by(TransactionModel.created_at, TransactionModel.id)
             )
             result = await session.execute(stmt)
-            row = result.scalar_one_or_none()
-            return transaction_to_domain(row) if row else None
+            return [transaction_to_domain(row) for row in result.scalars().all()]
 
     async def create_transaction(self, tx: Transaction) -> Transaction:
         async with self._session_factory() as session:
@@ -152,6 +161,9 @@ class SqlTransactionRepository:
             model.is_transfer = tx.is_transfer
             model.matched_transfer_id = tx.matched_transfer_id
             model.is_ignored = tx.is_ignored
+            # Sync re-keys a row when the bank re-sends it under a new id
+            model.external_id = tx.external_id
+            model.fingerprint = tx.fingerprint
 
             await session.commit()
             await session.refresh(model)

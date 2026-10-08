@@ -13,7 +13,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from kash.config import get_settings
-from kash.domain.models import AccountType, ExternalAccount, ExternalTransaction
+from kash.domain.models import (
+    AccountType,
+    ExternalAccount,
+    ExternalAccountSet,
+    ExternalTransaction,
+)
 from kash.services.bank.exceptions import (
     BankAuthenticationError,
     BankInvalidTokenError,
@@ -102,6 +107,23 @@ def _describe(exc: httpx.RequestError) -> str:
     if isinstance(exc, httpx.TimeoutException):
         return f"timed out waiting for SimpleFIN to answer (after {READ_TIMEOUT_SECONDS:.0f}s)"
     return str(exc) or type(exc).__name__
+
+
+def _error_messages(data: dict[str, Any]) -> list[str]:
+    """Problems reported in an Account Set: v1 ``errors`` (strings) and v2 ``errlist``
+    (``{code, msg, conn_id, account_id}``)."""
+    messages = [str(e) for e in data.get("errors") or [] if e]
+    for item in data.get("errlist") or []:
+        if isinstance(item, dict):
+            text = str(item.get("msg") or item.get("code") or "").strip()
+            code = str(item.get("code") or "").strip()
+            if code and code not in text:
+                text = f"{text} ({code})" if text else code
+        else:
+            text = str(item)
+        if text and text not in messages:
+            messages.append(text)
+    return messages
 
 
 class SimpleFINProvider:
@@ -231,10 +253,12 @@ class SimpleFINProvider:
         since: datetime | None = None,
         until: datetime | None = None,
         balances_only: bool = False,
+        account_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         """Make authenticated GET request to SimpleFIN Bridge accounts endpoint.
 
-        ``balances_only`` asks for accounts and balances without transactions."""
+        ``balances_only`` asks for accounts and balances without transactions;
+        ``account_ids`` limits the answer to those accounts."""
         settings = get_settings()
 
         # Rate limiting check
@@ -261,6 +285,8 @@ class SimpleFINProvider:
             params["start-date"] = str(int(query_since.timestamp()))
             if until is not None:
                 params["end-date"] = str(int(until.timestamp()))
+        if account_ids:
+            params["account"] = list(account_ids)
 
         # Extract basic auth credentials if embedded in access URL
         auth = None
@@ -317,11 +343,12 @@ class SimpleFINProvider:
                     provider_name=self.provider_name,
                 )
 
-            # Check for protocol-level errors in response body
-            errors = data.get("errors", [])
-            if errors:
-                error_str = ", ".join(errors)
-                if any("auth" in err.lower() for err in errors):
+            # Problems SimpleFIN reports in the body fail the request only when no
+            # account came back; otherwise they are warnings next to usable data.
+            messages = _error_messages(data)
+            if messages and not data.get("accounts"):
+                error_str = ", ".join(messages)
+                if any("auth" in msg.lower() for msg in messages):
                     raise BankAuthenticationError(
                         f"SimpleFIN authentication error: {error_str}",
                         provider_name=self.provider_name,
@@ -341,13 +368,16 @@ class SimpleFINProvider:
             if close_client:
                 await client.aclose()
 
-    async def fetch_accounts(self, credentials: str) -> list[ExternalAccount]:
-        """Fetch normalized accounts from SimpleFIN Bridge (balances only, no transactions)."""
-        data = await self._request_simplefin_accounts(credentials, balances_only=True)
-        accounts_data = data.get("accounts", [])
-
+    def _parse_accounts(self, data: dict[str, Any]) -> list[ExternalAccount]:
+        """Accounts and balances from an Account Set (protocol v1 or v2)."""
+        # v2 names the bank on a connection (accounts carry its conn_id); v1 had an "org"
+        connections = {
+            str(c.get("conn_id")): c
+            for c in data.get("connections") or []
+            if isinstance(c, dict) and c.get("conn_id")
+        }
         accounts: list[ExternalAccount] = []
-        for raw_acc in accounts_data:
+        for raw_acc in data.get("accounts", []):
             ext_id = str(raw_acc.get("id", ""))
             name = str(raw_acc.get("name", "Unknown Account"))
             currency = str(raw_acc.get("currency", "USD"))
@@ -374,9 +404,15 @@ class SimpleFINProvider:
                 except (OverflowError, OSError, ValueError):
                     balance_as_of = None
 
-            org_name = None
-            if isinstance(raw_acc.get("org"), dict):
-                org_name = raw_acc["org"].get("name")
+            org_name = institution_id = None
+            conn = connections.get(str(raw_acc.get("conn_id")))
+            if conn:
+                org_name = conn.get("name")
+                institution_id = conn.get("org_id") or conn.get("org_url")
+            elif isinstance(raw_acc.get("org"), dict):
+                org = raw_acc["org"]
+                org_name = org.get("name")
+                institution_id = org.get("id") or org.get("domain") or org.get("sfin-url")
 
             accounts.append(
                 ExternalAccount(
@@ -388,29 +424,33 @@ class SimpleFINProvider:
                     available_balance=available_balance,
                     mask=self._extract_mask(name),
                     institution_name=org_name or "SimpleFIN",
+                    institution_id=str(institution_id) if institution_id else None,
                     balance_as_of=balance_as_of,
                 )
             )
-
         return accounts
 
-    async def fetch_transactions(
-        self,
-        credentials: str,
-        since: datetime | None = None,
-        until: datetime | None = None,
-    ) -> list[ExternalTransaction]:
-        """Fetch normalized transactions from SimpleFIN Bridge across all linked accounts."""
-        data = await self._request_simplefin_accounts(credentials, since=since, until=until)
-        accounts_data = data.get("accounts", [])
-
+    def _parse_transactions(self, data: dict[str, Any]) -> tuple[list[ExternalTransaction], int]:
+        """Transactions of every account in an Account Set, and how many were unreadable
+        (no id or no valid amount) and left out rather than saved wrong."""
         transactions: list[ExternalTransaction] = []
-        for raw_acc in accounts_data:
+        rejected = 0
+        for raw_acc in data.get("accounts", []):
             acc_id = str(raw_acc.get("id", ""))
-            raw_txs = raw_acc.get("transactions", [])
+            raw_txs = raw_acc.get("transactions") or []
 
             for raw_tx in raw_txs:
-                tx_id = str(raw_tx.get("id", ""))
+                tx_id = str(raw_tx.get("id") or "").strip()
+                try:
+                    amount = Decimal(str(raw_tx["amount"]))
+                    if not amount.is_finite():
+                        raise ValueError("not a number")
+                except Exception:
+                    amount = None
+                if not tx_id or amount is None:
+                    rejected += 1
+                    continue
+
                 transacted_epoch = raw_tx.get("transacted_at")
                 transacted_at = None
                 if transacted_epoch:
@@ -431,12 +471,6 @@ class SimpleFINProvider:
                 if posted_at is None:
                     posted_at = transacted_at or datetime.now(UTC)
 
-                amount_str = str(raw_tx.get("amount", "0.0000"))
-                try:
-                    amount = Decimal(amount_str)
-                except Exception:
-                    amount = Decimal("0.0000")
-
                 description = str(raw_tx.get("description", "")).strip()
                 payee = str(raw_tx.get("payee", "")).strip() or None
                 memo = str(raw_tx.get("memo", "")).strip() or None
@@ -456,7 +490,42 @@ class SimpleFINProvider:
                     )
                 )
 
-        return transactions
+        return transactions, rejected
+
+    async def fetch_account_set(
+        self,
+        credentials: str,
+        since: datetime | None = None,
+        account_ids: list[str] | None = None,
+    ) -> ExternalAccountSet:
+        """Accounts, balances and transactions (posted on/after ``since``, plus pending)
+        in one request, so balances and transactions always come from the same answer
+        and a sync uses one request of SimpleFIN's daily allowance."""
+        data = await self._request_simplefin_accounts(
+            credentials, since=since, account_ids=account_ids
+        )
+        transactions, rejected = self._parse_transactions(data)
+        return ExternalAccountSet(
+            accounts=self._parse_accounts(data),
+            transactions=transactions,
+            warnings=_error_messages(data),
+            rejected_transactions=rejected,
+        )
+
+    async def fetch_accounts(self, credentials: str) -> list[ExternalAccount]:
+        """Fetch normalized accounts from SimpleFIN Bridge (balances only, no transactions)."""
+        data = await self._request_simplefin_accounts(credentials, balances_only=True)
+        return self._parse_accounts(data)
+
+    async def fetch_transactions(
+        self,
+        credentials: str,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[ExternalTransaction]:
+        """Fetch normalized transactions from SimpleFIN Bridge across all linked accounts."""
+        data = await self._request_simplefin_accounts(credentials, since=since, until=until)
+        return self._parse_transactions(data)[0]
 
     async def test_connection(self, credentials: str) -> bool:
         """Validate connection by fetching accounts."""

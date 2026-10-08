@@ -124,15 +124,17 @@
         <input type="checkbox" name="enabled" value="1" class="toggle toggle-sm toggle-success" {% if sync.enabled %}checked{% endif %} />
         Sync automatically
       </label>
+      {% set cron_mode = sync.mode == "cron" or cron_draft %}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">How often</span>
-          <select name="interval" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+          <select name="interval" onchange="document.getElementById('sync-cron').classList.toggle('hidden', this.value !== 'cron')" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
             {% for n in sync_intervals %}
-            <option value="{{ n }}" {% if n == (sync.interval or 4) %}selected{% endif %}>{% if n == 24 %}Once a day (midnight){% elif n == 1 %}Every hour{% else %}Every {{ n }} hours{% endif %}</option>
+            <option value="{{ n }}" {% if not cron_mode and n == (sync.interval or 4) %}selected{% endif %}>{% if n == 24 %}Once a day (midnight){% elif n == 1 %}Every hour{% else %}Every {{ n }} hours{% endif %}</option>
             {% endfor %}
+            <option value="cron" {% if cron_mode %}selected{% endif %}>Custom (cron)…</option>
           </select>
-          {% if not sync.interval %}<span class="block text-[0.6875rem] text-amber-600 mt-1">Now set by SYNC_SCHEDULE_HOURS ({{ sync.hours | join(", ") }}); saving replaces it.</span>{% endif %}
+          {% if not sync.interval and not cron_mode %}<span class="block text-[0.6875rem] text-amber-600 mt-1">Now set by SYNC_SCHEDULE_HOURS ({{ sync.hours | join(", ") }}); saving replaces it.</span>{% endif %}
         </label>
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">Time zone</span>
@@ -143,7 +145,18 @@
           </select>
         </label>
       </div>
-      <p class="text-xs text-base-content/60">Next sync: <span class="font-semibold text-base-content">{% if sync_next %}{{ sync_next | fulldate }} {{ sync_next | clock }}{% elif sync.enabled %}starting…{% else %}off{% endif %}</span></p>
+      <div id="sync-cron" class="space-y-2 {% if not cron_mode %}hidden{% endif %}">
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Cron expression</span>
+          <input type="text" name="cron" value="{{ cron_draft or sync.cron_text }}" placeholder="0 4-8 * * *" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"
+            hx-get="/settings/sync/preview" hx-trigger="input changed delay:400ms, change from:select[name=timezone]" hx-include="select[name=timezone]" hx-target="#sync-cron-preview"
+            class="input input-sm input-bordered w-full rounded-xl bg-base-100 font-mono">
+        </label>
+        <div id="sync-cron-preview">{% include "components/sync_cron_preview.html" %}</div>
+        <p class="text-[0.6875rem] text-base-content/50 leading-relaxed">Five fields: minute, hour, day of month, month, day of week, in the chosen time zone. <span class="font-mono">0 4-8 * * *</span> syncs at 4, 5, 6, 7 and 8 AM every day; <span class="font-mono">30 6 * * mon-fri</span> at 6:30 AM on weekdays. At most 24 times a day. When clocks spring forward, a skipped time runs an hour later; when they fall back, a repeated time runs once.</p>
+      </div>
+      {% if sync.error %}<p class="text-xs font-medium text-amber-600">{{ sync.error }} Automatic sync is paused until it's fixed.</p>{% endif %}
+      <p class="text-xs text-base-content/60">Next sync: <span class="font-semibold text-base-content">{% if sync_next %}{{ sync_next | fulldate }} {{ sync_next | clock }}{% elif sync.runs %}starting…{% elif sync.error %}paused{% else %}off{% endif %}</span></p>
       <div class="rounded-xl border border-base-300 divide-y divide-base-200">
         {% for conn in connections %}
         <div class="px-3.5 py-2.5 flex items-center justify-between gap-3">

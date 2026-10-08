@@ -21,6 +21,24 @@ settings = get_settings()
 logger = logging.getLogger("kash")
 
 
+def configure_logging(level: str) -> None:
+    """Print Kash's own log lines (``kash.*``) to stderr, next to uvicorn's.
+
+    Without a handler Python shows only warnings, so e.g. which scheduled sync ran
+    and what it imported was never visible in the container log.
+    """
+    if any(getattr(h, "_kash", False) for h in logger.handlers):
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    handler._kash = True  # type: ignore[attr-defined]
+    logger.addHandler(handler)
+    logger.setLevel(getattr(logging, level.upper(), logging.INFO))
+
+
+configure_logging(settings.log_level)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Create the schema and default categories/rules on startup; dispose the engine on exit."""
