@@ -11,7 +11,7 @@
     <div>
       <div class="flex items-center gap-2">
         <a href="/more" class="text-slate-400 hover:text-slate-600 md:hidden">
-          {{ icon("arrow_left", "w-5 h-5") }}
+          {{ icon("chevron-left", "w-5 h-5") }}
         </a>
         <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Bank Connections</h2>
       </div>
@@ -147,6 +147,48 @@
           </div>
 
         </div>
+
+        {% if conn.pending_accounts %}
+        <!-- New accounts waiting for an answer: new, or replacing one (e.g. a new card number)? -->
+        <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-3">
+          <div>
+            <div class="text-sm font-bold text-amber-900">New account{{ "s" if conn.pending_accounts | length > 1 }} from your bank</div>
+            <p class="text-xs text-amber-800 mt-0.5">Is it a new account, or does it replace one you have, like a card with a new number? A replaced account keeps its history and continues with the new one. Nothing is imported until you answer.</p>
+          </div>
+          {% for held in conn.pending_accounts %}
+          {% set ext = held.account %}
+          <div class="rounded-xl bg-white border border-amber-100 p-3 space-y-2.5">
+            <div class="flex items-start justify-between gap-3 text-xs">
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 truncate" title="{{ ext.name }}">{{ ext.name }}</div>
+                <div class="text-[0.6875rem] text-slate-400">{% if ext.mask %}•••• {{ ext.mask }} · {% endif %}{{ ext.institution_name or "SimpleFIN" }}</div>
+              </div>
+              <span class="font-mono font-bold flex-shrink-0 {{ 'text-rose-600' if ext.current_balance < 0 else 'text-slate-700' }}">{{ ext.current_balance | money }}</span>
+            </div>
+            <form method="POST" action="/connections/{{ conn.id }}/accounts/link" class="flex flex-col sm:flex-row gap-2">
+              <input type="hidden" name="external_id" value="{{ ext.external_id }}">
+              <select name="account_id" aria-label="The account it replaces" class="select select-sm select-bordered w-full sm:flex-1 min-w-0 rounded-xl bg-white text-xs">
+                <optgroup label="Most likely">
+                  {% for account_id in held.suggested_ids %}{% set a = accounts_by_id.get(account_id) %}{% if a %}
+                  <option value="{{ a.id }}">{{ a.name }}{% if a.mask %} ••{{ a.mask }}{% endif %}</option>
+                  {% endif %}{% endfor %}
+                </optgroup>
+                <optgroup label="Other accounts">
+                  {% for a in all_accounts if a.id not in held.suggested_ids and a.currency == ext.currency %}
+                  <option value="{{ a.id }}">{{ a.name }}{% if a.mask %} ••{{ a.mask }}{% endif %}</option>
+                  {% endfor %}
+                </optgroup>
+              </select>
+              <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl font-semibold text-xs">Replaces this account</button>
+            </form>
+            <form method="POST" action="/connections/{{ conn.id }}/accounts/add">
+              <input type="hidden" name="external_id" value="{{ ext.external_id }}">
+              <button type="submit" class="btn btn-sm w-full sm:w-auto btn-outline border-slate-200 text-slate-700 rounded-xl font-semibold text-xs">It's a new account</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
 
         <!-- Linked Accounts Sub-List -->
         {% set linked_accounts = [] %}

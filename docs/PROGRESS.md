@@ -166,6 +166,11 @@ Removed everything fake and fixed bugs found in a full code review.
 - Migration 0006 (`ai_suggestions`, `ai_runs`, `user_settings.ai_exclusions_seeded`). Autogenerate produced `sa.text('0')` a third time; a test now fails on that pattern in any migration.
 - Categorization requests get 90 s (Test connection keeps 20 s). 260 tests passing.
 
+## Household logins (2026-10-05)
+- Several people log in to the same household (ADR-019). Settings → People (owner only): "Invite someone" (name, email) makes a one-time link valid for 7 days, shown once with Copy; the person opens `/join/<token>`, sets their name and password and is logged in. Pending invites show "Invited · until …" / "Invite expired" with "New link"; people who joined have "Password link" (for a forgotten password) and Remove. Others see the list and "Only <owner> can add or remove people."
+- Per person: login, name, password, theme and text size (`users.theme`, `users.font_scale`; empty = the household's). Currency, format, bank sync, AI and all data are shared.
+- Migration 0016 (`users.theme`, `font_scale`, `invite_token_hash` (unique), `invite_expires_at`). `python -m kash.reset_password --login EMAIL`.
+
 ---
 
 ## Decision Log
@@ -185,6 +190,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | One login per instance (multi-user later); stateless signed session cookie; Origin check for CSRF. | ADR-016 |
 | 2026-09-29 | Alembic migrations run at startup; `create_all` databases stamped once. | ADR-017 |
 | 2026-09-29 | Optional AI: one OpenAI-style client + presets, encrypted key, never required. | ADR-018 |
+| 2026-10-05 | Several logins per household share one set of data; owner invites by one-time link. | ADR-019 |
 
 ---
 

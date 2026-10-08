@@ -1,5 +1,6 @@
 """Database Bank Connection repository."""
 
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, select
@@ -8,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from kash.db.models import BankConnectionModel
 from kash.db.repositories.mappers import bank_connection_to_domain
 from kash.domain.models import BankConnection
+
+
+def _pending_json(connection: BankConnection) -> list[dict[str, Any]] | None:
+    return [p.model_dump(mode="json") for p in connection.pending_accounts] or None
 
 
 class SqlBankConnectionRepository:
@@ -44,6 +49,8 @@ class SqlBankConnectionRepository:
                 status=connection.status.value,
                 last_synced_at=connection.last_synced_at,
                 last_error_message=connection.last_error_message,
+                pending_accounts=_pending_json(connection),
+                retired_account_ids=connection.retired_account_ids or None,
             )
             session.add(model)
             await session.commit()
@@ -61,6 +68,8 @@ class SqlBankConnectionRepository:
             model.status = connection.status.value
             model.last_synced_at = connection.last_synced_at
             model.last_error_message = connection.last_error_message
+            model.pending_accounts = _pending_json(connection)
+            model.retired_account_ids = connection.retired_account_ids or None
 
             await session.commit()
             await session.refresh(model)

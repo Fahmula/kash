@@ -67,6 +67,10 @@ class Account(BaseDomainModel):
     last_reconciled_at: datetime | None = None
     last_reconciled_balance: Decimal | None = None
     balance_as_of: datetime | None = None  # SimpleFIN "balance-date": when the bank reported it
+    # Who the bank says this is (0017), for recognizing it when the provider issues a new
+    # id (e.g. after a bank is removed and re-added in SimpleFIN). Set by sync only.
+    provider_account_name: str | None = None  # the provider's name, before any rename
+    institution_id: str | None = None  # SimpleFIN org id (or domain)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -105,6 +109,11 @@ class BankConnection(BaseDomainModel):
     status: BankConnectionStatus = BankConnectionStatus.ACTIVE
     last_synced_at: datetime | None = None
     last_error_message: str | None = None
+    # New accounts the user is asked about (new, or replacing one?); nothing is
+    # imported for them until answered (Bank Connections page)
+    pending_accounts: list["PendingAccount"] = Field(default_factory=list)
+    # Provider account ids to ignore: replaced cards the bank may still report
+    retired_account_ids: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -118,7 +127,18 @@ class ExternalAccount(BaseDomainModel):
     available_balance: Decimal | None = None
     mask: str | None = None
     institution_name: str | None = None
+    institution_id: str | None = None  # stable id of the bank (SimpleFIN org id or domain)
     balance_as_of: datetime | None = None  # when the bank last reported this balance
+
+
+class PendingAccount(BaseDomainModel):
+    """A new account the user is asked about: is it new, or replacing one they have?"""
+
+    account: ExternalAccount
+    suggested_ids: list[UUID]  # existing accounts it most likely replaces, best first
+
+
+BankConnection.model_rebuild()
 
 
 class ExternalTransaction(BaseDomainModel):
@@ -133,15 +153,39 @@ class ExternalTransaction(BaseDomainModel):
     is_pending: bool = False
 
 
+class ExternalAccountSet(BaseDomainModel):
+    """Accounts with their balances and transactions, from one provider response."""
+
+    accounts: list[ExternalAccount] = Field(default_factory=list)
+    transactions: list[ExternalTransaction] = Field(default_factory=list)
+    # Problems the provider reported alongside the data (e.g. one bank needs attention)
+    warnings: list[str] = Field(default_factory=list)
+    rejected_transactions: int = 0  # unreadable entries left out (no id, bad amount)
+
+
 class BankSyncResult(BaseDomainModel):
     connection_id: UUID
+    trigger: str = "manual"  # manual | scheduled | initial
     synced_accounts_count: int = 0
+    new_accounts_count: int = 0
+    relinked_accounts_count: int = 0  # existing accounts the provider gave a new id
+    received_transactions_count: int = 0
     new_transactions_count: int = 0
     updated_transactions_count: int = 0
     duplicate_transactions_count: int = 0
+    skipped_transactions_count: int = 0  # for accounts excluded from sync
+    rejected_transactions_count: int = 0
     removed_pending_count: int = 0  # pending ones the bank dropped or re-posted
     applied_rules_count: int = 0
     errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # saved what came, but not all is well
+
+    @property
+    def outcome(self) -> str:
+        """``ok``, ``partial`` (data saved, with warnings) or ``failed``."""
+        if self.errors:
+            return "failed"
+        return "partial" if self.warnings else "ok"
 
 
 # --- Categories ---
@@ -427,13 +471,17 @@ class Goal(BaseDomainModel):
 
 
 class User(BaseDomainModel):
-    """The instance owner's login (one account per instance for now, ADR-016)."""
+    """A login. All logins share the household's data, which belongs to the owner (ADR-019)."""
 
-    id: UUID
+    id: UUID = Field(default_factory=uuid4)
     email: str
     hashed_password: str
     is_active: bool = True
     display_name: str = ""  # greeting and sidebar
+    theme: str | None = None  # None = the household setting
+    font_scale: int | None = None
+    invite_token_hash: str | None = None  # pending join / password link
+    invite_expires_at: datetime | None = None
 
 
 # --- Settings ---
@@ -452,6 +500,8 @@ class UserSettings(BaseDomainModel):
     sync_enabled: bool | None = None
     sync_interval_hours: int | None = None
     sync_timezone: str | None = None
+    sync_mode: str | None = None  # "interval" (None) or "cron" (0018)
+    sync_cron: str | None = None  # five-field cron expression, used when sync_mode is "cron"
     # Optional AI categorization (docs/AI_PLAN.md); the key is stored encrypted.
     ai_enabled: bool = False
     ai_provider: str | None = None

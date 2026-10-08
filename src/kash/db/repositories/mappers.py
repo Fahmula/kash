@@ -33,6 +33,7 @@ from kash.domain.models import (
     Category,
     CategoryGroup,
     Goal,
+    PendingAccount,
     Rule,
     Transaction,
     TransactionSource,
@@ -60,6 +61,8 @@ def account_to_domain(m: AccountModel) -> Account:
         last_reconciled_at=m.last_reconciled_at,
         last_reconciled_balance=m.last_reconciled_balance,
         balance_as_of=m.balance_as_of,
+        provider_account_name=m.provider_account_name,
+        institution_id=m.institution_id,
         created_at=m.created_at,
         updated_at=m.updated_at,
     )
@@ -253,6 +256,8 @@ def bank_connection_to_domain(m: BankConnectionModel) -> BankConnection:
         status=BankConnectionStatus(m.status),
         last_synced_at=m.last_synced_at,
         last_error_message=m.last_error_message,
+        pending_accounts=[PendingAccount.model_validate(p) for p in m.pending_accounts or []],
+        retired_account_ids=[str(i) for i in m.retired_account_ids or []],
         created_at=m.created_at,
         updated_at=m.updated_at,
     )

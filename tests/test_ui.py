@@ -75,6 +75,7 @@ def test_dashboard_shows_real_data_only(client, run, provider) -> None:
 def test_name_from_signup_in_greeting_and_settings(client) -> None:
     html = client.get("/").text
     assert ">Sam</div>" in html  # entered on "Create your account" (conftest)
+    assert 'title="Sam">\n          S\n' in html  # header avatar shows the name's initial
     assert 'value="Sam"' in client.get("/settings").text
 
     resp = client.post("/settings/account", data={"name": "  Alex  "}, follow_redirects=False)
@@ -287,6 +288,19 @@ def test_mobile_income_expense_cards_expand_to_details(client, run, provider) ->
 
     past = client.get("/?period=2020-01").text.split("DESKTOP VIEW")[0]
     assert "December" in past  # a past month names the month it is compared with
+
+
+def test_negative_net_flow_is_called_a_deficit(client, run, provider) -> None:
+    acc = _account(run, provider)
+    _tx(run, provider, acc, "Payroll", "1200")
+    _tx(run, provider, acc, "Rent", "-1433.44")
+
+    mobile, desktop = client.get("/").text.split("DESKTOP VIEW")
+    assert "↓ $233.44 Deficit" in mobile
+    assert ">Deficit</span>" in desktop and "Net deficit" in desktop
+    assert ">Surplus</span>" not in desktop and "Net surplus" not in desktop
+    reports = client.get("/reports").text
+    assert "Net deficit" in reports and "Deficit: $233.44" in reports and "Surplus:" not in reports
 
 
 def test_balance_card_shows_change_since_last_month(client, run, provider) -> None:

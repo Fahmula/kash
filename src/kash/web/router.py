@@ -15,6 +15,7 @@ from kash.web.routes import (
     goals,
     merchant_icons,
     pages,
+    people,
     pwa,
     reports,
     rules,
@@ -27,6 +28,7 @@ __all__ = ["get_bank_providers", "get_data_provider", "router"]
 router = APIRouter()
 for module in (
     auth,
+    people,
     dashboard,
     accounts,
     transactions,

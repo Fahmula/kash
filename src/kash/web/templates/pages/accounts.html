@@ -76,6 +76,9 @@
                 Never synced
               {% endif %}
             </div>
+            {% if waiting_accounts %}
+            <a href="/connections" class="block text-xs font-semibold text-amber-700 hover:underline mt-0.5">{{ waiting_accounts }} new account{{ "" if waiting_accounts == 1 else "s" }} from your bank need{{ "s" if waiting_accounts == 1 else "" }} an answer ›</a>
+            {% endif %}
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-"""Login required for every page, and a same-origin check on form posts (ADR-016)."""
+"""Login required for every page, and a same-origin check on form posts (ADR-016, ADR-019)."""
 
 from urllib.parse import quote, urlsplit
 
@@ -7,12 +7,12 @@ from fastapi.responses import RedirectResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from kash.config import get_settings
-from kash.services import auth
+from kash.services import auth, formatting
 from kash.web.deps import OWNER_USER_ID, get_data_provider
 
 # The PWA manifest and service worker are fetched without the login cookie
 PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz", "/manifest.webmanifest", "/sw.js"}
-PUBLIC_PREFIXES = ("/static/",)
+PUBLIC_PREFIXES = ("/static/", "/join/")  # /join/<token>: invite links
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -46,20 +46,33 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
             return await call_next(request)
 
-        user = await get_data_provider().users.get_user(OWNER_USER_ID)
-        if user is None or not auth.has_account(user.hashed_password):
+        users = get_data_provider().users
+        owner = await users.get_user(OWNER_USER_ID)
+        if owner is None or not auth.has_account(owner.hashed_password):
             return _to(request, "/setup")
         settings = get_settings()
         token = request.cookies.get(settings.session_cookie_name)
+        parsed = auth.session_user(token)
+        user = owner if parsed and parsed[0] == OWNER_USER_ID else None
+        if parsed and user is None:
+            user = await users.get_user(parsed[0])
         if (
-            not user.is_active
+            user is None
+            or not user.is_active
             or auth.session_valid(settings.secret_key, token, user.hashed_password) is None
         ):
             target = path + (f"?{request.url.query}" if request.url.query else "")
             next_part = "" if target == "/" else f"?next={quote(target, safe='')}"
             return _to(request, f"/login{next_part}")
+        # Who is logged in. The data they see is the household's (OWNER_USER_ID, ADR-019).
         request.state.user_id = user.id
+        request.state.is_owner = user.id == OWNER_USER_ID
         request.state.user_name = user.display_name  # greeting and sidebar
-        saved = await get_data_provider().settings.get_settings(user.id)
+        saved = await get_data_provider().settings.get_settings(OWNER_USER_ID)
         request.state.ai_enabled = saved.ai_enabled  # sidebar link
+        # Their own look; empty = the household's (base.html)
+        request.state.theme = user.theme if user.theme in formatting.THEMES else saved.theme
+        request.state.font_scale = (
+            user.font_scale if user.font_scale in formatting.FONT_SCALES else saved.font_scale
+        )
         return await call_next(request)

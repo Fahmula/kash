@@ -1,12 +1,14 @@
 """Reset the login password from the server (there is no "forgot password" e-mail).
 
-    python -m kash.reset_password                  # asks for the new password twice
-    python -m kash.reset_password --email me@x.com  # also change the login email
+    python -m kash.reset_password                  # the owner; asks for the new password twice
+    python -m kash.reset_password --email me@x.com  # also change the owner's login email
+    python -m kash.reset_password --login sam@x.com # someone else in the household
     echo 'new-password' | python -m kash.reset_password --password-stdin
 
 Docker / Unraid: open the kash container's console (or ``docker exec -it kash sh``)
 and run the first command. It uses the container's own database settings. Every
-existing session is logged out, because sessions are tied to the password.
+session of that person is logged out, because sessions are tied to the password.
+(The owner can also make a "Password link" for others in Settings → People.)
 """
 
 import argparse
@@ -27,17 +29,26 @@ class ResetError(Exception):
     """Shown to the person running the command; exit code 1."""
 
 
-async def reset_password(provider: DataProvider, password: str, email: str | None = None) -> str:
-    """Set a new password (and optionally email). Returns the login email."""
-    user = await provider.users.get_user(OWNER_USER_ID)
-    if user is None or not auth.has_account(user.hashed_password):
+async def reset_password(
+    provider: DataProvider, password: str, email: str | None = None, login: str | None = None
+) -> str:
+    """Set a new password (and optionally email) for the owner, or for the person whose
+    login is ``login``. Returns the login email."""
+    owner = await provider.users.get_user(OWNER_USER_ID)
+    if owner is None or not auth.has_account(owner.hashed_password):
         raise ResetError("No account yet: open Kash in a browser to create one.")
+    user = await provider.users.get_user_by_email(login) if login else owner
+    if user is None:
+        raise ResetError(f"No one logs in as {login}.")
     if len(password) < auth.MIN_PASSWORD_LENGTH:
         raise ResetError(f"Use at least {auth.MIN_PASSWORD_LENGTH} characters.")
     new_email = (email or user.email).strip().lower()
     if "@" not in new_email:
         raise ResetError("That email address doesn't look right.")
-    await provider.users.save_credentials(OWNER_USER_ID, new_email, auth.hash_password(password))
+    other = await provider.users.get_user_by_email(new_email)
+    if other is not None and other.id != user.id:
+        raise ResetError(f"{new_email} is someone else's login.")
+    await provider.users.save_credentials(user.id, new_email, auth.hash_password(password))
     return new_email
 
 
@@ -50,11 +61,11 @@ def _read_password(from_stdin: bool, ask: Callable[[str], str] = getpass.getpass
     return first
 
 
-async def _run(password: str, email: str | None) -> str:
+async def _run(password: str, email: str | None, login: str | None) -> str:
     engine, factory = create_engine_and_factory(get_settings().database_url)
     try:
         await init_db(engine)  # same schema the app expects (no-op when current)
-        return await reset_password(DatabaseDataProvider(factory), password, email)
+        return await reset_password(DatabaseDataProvider(factory), password, email, login)
     finally:
         await engine.dispose()
 
@@ -62,23 +73,26 @@ async def _run(password: str, email: str | None) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m kash.reset_password",
-        description="Set a new Kash login password (logs out every session).",
+        description="Set a new Kash login password (logs out that person's sessions).",
     )
     parser.add_argument("--email", help="also change the login email to this address")
+    parser.add_argument(
+        "--login", metavar="EMAIL", help="whose password to reset (default: the owner)"
+    )
     parser.add_argument(
         "--password-stdin", action="store_true", help="read the new password from standard input"
     )
     args = parser.parse_args(argv)
     try:
         password = _read_password(args.password_stdin)
-        login = asyncio.run(_run(password, args.email))
+        login = asyncio.run(_run(password, args.email, args.login))
     except ResetError as exc:
         print(f"Not changed: {exc}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nNot changed.", file=sys.stderr)
         return 1
-    print(f"Password changed. Log in as {login}. All other sessions are logged out.")
+    print(f"Password changed. Log in as {login}. Their other sessions are logged out.")
     return 0
 
 
