@@ -1,7 +1,8 @@
 """Settings: display currency, number/date format, theme, and automatic bank sync."""
 
-from datetime import date
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from kash.config import get_settings
 from kash.domain.models import UserSettings
 from kash.services import formatting, scheduler
+from kash.services.cron import CronError, validate_for_sync
 from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templates, redirect_to
 from kash.web.routes.ai import settings_context as ai_settings_context
 from kash.web.routes.people import LINK_COOKIE, people_context
@@ -45,6 +47,32 @@ def _display(saved: UserSettings) -> formatting.DisplaySettings:
     )
 
 
+def _wall_time(value: datetime) -> str:
+    """``Thu Oct 9, 4:00 AM`` in the value's own time zone (the form's, maybe unsaved)."""
+    clock = (
+        f"{value:%H:%M}"
+        if formatting.current().fmt.clock24
+        else f"{value.hour % 12 or 12}:{value:%M} {'AM' if value.hour < 12 else 'PM'}"
+    )
+    return f"{value:%a} {formatting.day(value.date())}, {clock}"
+
+
+def cron_info(text: str, timezone: str) -> dict[str, Any] | None:
+    """What a custom schedule means: a description and the next runs, or the problem."""
+    if not text.strip():
+        return None
+    try:
+        expr = validate_for_sync(text)
+    except CronError as exc:
+        return {"error": f"{str(exc)[0].upper()}{str(exc)[1:]}."}
+    zone = ZoneInfo(timezone if scheduler.valid_timezone(timezone) else "UTC")
+    runs = expr.upcoming(datetime.now(zone), 4)
+    return {
+        "description": expr.describe(clock24=formatting.current().fmt.clock24),
+        "runs": [_wall_time(r) for r in runs],
+    }
+
+
 async def load_display_settings() -> None:
     """Read the saved settings and use them for all formatting (at startup)."""
     provider = get_data_provider()
@@ -78,7 +106,11 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             "sync": schedule,
             "sync_intervals": scheduler.INTERVALS,
             "sync_timezones": timezones,
-            "sync_next": scheduler.next_run_at if schedule.enabled else None,
+            "sync_next": scheduler.next_run_at if schedule.runs else None,
+            "cron_draft": request.query_params.get("cron_draft"),
+            "cron_info": cron_info(
+                request.query_params.get("cron_draft") or schedule.cron_text, schedule.timezone
+            ),
             "connections": connections,
             **ai_settings_context(saved),
             **await people_context(request, provider),
@@ -138,23 +170,40 @@ async def save_theme(
 @router.post("/settings/sync")
 async def save_sync(
     provider: Provider,
-    interval: Annotated[int, Form()],
+    interval: Annotated[str, Form()],
     timezone: Annotated[str, Form()],
     enabled: Annotated[str, Form()] = "",
+    cron: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Automatic bank sync: on/off, every N hours from midnight, and time zone."""
-    if interval not in scheduler.INTERVALS or not scheduler.valid_timezone(timezone):
+    """Automatic bank sync: on/off, every N hours from midnight or a custom (cron)
+    schedule, and time zone. The interval and the expression are both kept, so
+    switching between them brings the other back."""
+    if not scheduler.valid_timezone(timezone):
         return redirect_to("/settings", error="Unknown sync interval or time zone.")
     saved = await provider.settings.get_settings(OWNER_USER_ID)
-    updated = await provider.settings.save_settings(
-        saved.model_copy(
-            update={
-                "sync_enabled": bool(enabled),
-                "sync_interval_hours": interval,
-                "sync_timezone": timezone,
-            }
-        )
-    )
+    changes: dict[str, object] = {"sync_enabled": bool(enabled), "sync_timezone": timezone}
+    if interval == "cron":
+        try:
+            expr = validate_for_sync(cron)
+        except CronError as exc:
+            return redirect_to("/settings", error=f"Custom schedule: {exc}.", cron_draft=cron)
+        changes.update(sync_mode="cron", sync_cron=expr.source)
+    else:
+        hours = int(interval) if interval.isdigit() else None
+        if hours not in scheduler.INTERVALS:
+            return redirect_to("/settings", error="Unknown sync interval or time zone.")
+        changes.update(sync_mode=None, sync_interval_hours=hours)
+    updated = await provider.settings.save_settings(saved.model_copy(update=changes))
     formatting.configure(_display(updated))  # times are shown in this zone too
     scheduler.notify_schedule_changed()
     return redirect_to("/settings", notice="Sync settings saved.")
+
+
+@router.get("/settings/sync/preview", response_class=HTMLResponse)
+async def sync_preview(request: Request, cron: str = "", timezone: str = "UTC") -> HTMLResponse:
+    """What a custom schedule means, while it's typed (htmx)."""
+    return get_templates(request).TemplateResponse(
+        request=request,
+        name="components/sync_cron_preview.html",
+        context={"cron_info": cron_info(cron, timezone)},
+    )

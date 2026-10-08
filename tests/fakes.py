@@ -3,7 +3,12 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from kash.domain.models import AccountType, ExternalAccount, ExternalTransaction
+from kash.domain.models import (
+    AccountType,
+    ExternalAccount,
+    ExternalAccountSet,
+    ExternalTransaction,
+)
 from kash.services.bank.exceptions import (
     BankAuthenticationError,
     BankInvalidTokenError,
@@ -239,7 +244,70 @@ class MockBankProvider:
 
         return results
 
+    async def fetch_account_set(
+        self,
+        credentials: str,
+        since: datetime | None = None,
+        account_ids: list[str] | None = None,
+    ) -> ExternalAccountSet:
+        """Accounts and transactions in one call, like SimpleFIN's /accounts."""
+        accounts = await self.fetch_accounts(credentials)
+        transactions = await self.fetch_transactions(credentials, since=since)
+        if account_ids:
+            accounts = [a for a in accounts if a.external_id in account_ids]
+            transactions = [t for t in transactions if t.account_external_id in account_ids]
+        return ExternalAccountSet(accounts=accounts, transactions=transactions)
+
     async def test_connection(self, credentials: str) -> bool:
         """Validate credentials without modifying state."""
         self._check_error_simulation(credentials)
+        return True
+
+
+class ScriptedBankProvider:
+    """A bank whose answer a test sets (and changes) directly.
+
+    ``answer`` is returned by every fetch (filtered by ``since``/``account_ids`` like
+    SimpleFIN); ``fail_with`` raises instead. ``calls`` records each fetch's arguments.
+    """
+
+    provider_name = "scripted"
+
+    def __init__(self, answer: ExternalAccountSet | None = None) -> None:
+        self.answer = answer or ExternalAccountSet()
+        self.fail_with: Exception | None = None
+        self.calls: list[dict[str, object]] = []
+
+    async def exchange_token(self, setup_token: str) -> tuple[str, str]:
+        return "Scripted Bank", f"scripted:{setup_token}"
+
+    async def fetch_account_set(
+        self,
+        credentials: str,
+        since: datetime | None = None,
+        account_ids: list[str] | None = None,
+    ) -> ExternalAccountSet:
+        self.calls.append({"since": since, "account_ids": account_ids})
+        if self.fail_with is not None:
+            raise self.fail_with
+        accounts = [
+            a for a in self.answer.accounts if not account_ids or a.external_id in account_ids
+        ]
+        transactions = [
+            t
+            for t in self.answer.transactions
+            if (not account_ids or t.account_external_id in account_ids)
+            and (since is None or t.is_pending or t.posted_at >= since)
+        ]
+        return self.answer.model_copy(update={"accounts": accounts, "transactions": transactions})
+
+    async def fetch_accounts(self, credentials: str) -> list[ExternalAccount]:
+        return (await self.fetch_account_set(credentials)).accounts
+
+    async def fetch_transactions(
+        self, credentials: str, since: datetime | None = None, until: datetime | None = None
+    ) -> list[ExternalTransaction]:
+        return (await self.fetch_account_set(credentials, since=since)).transactions
+
+    async def test_connection(self, credentials: str) -> bool:
         return True

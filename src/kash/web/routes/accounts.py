@@ -63,6 +63,7 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
             "total_investments": total_investments,
             "total_liabilities": total_liabilities,
             "connections": conns,
+            "waiting_accounts": sum(len(c.pending_accounts) for c in conns),
         },
     )
 

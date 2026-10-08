@@ -122,6 +122,9 @@ class UserSettingsModel(Base, TimestampMixin):
     sync_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     sync_interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sync_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Custom schedule (0018): mode "cron" uses sync_cron instead of the interval.
+    sync_mode: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    sync_cron: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Optional AI categorization (0005, docs/AI_PLAN.md). Off unless enabled.
     ai_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
@@ -175,6 +178,11 @@ class BankConnectionModel(Base, TimestampMixin):
     )  # 'active', 'reauth_required', 'error', 'paused'
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # New accounts waiting for the user: new, or replacing one? (0017;
+    # services/bank/identity.py). NULL = none.
+    pending_accounts: Mapped[list[Any] | None] = mapped_column(JsonType, nullable=True)
+    # Provider account ids to ignore: replaced cards the bank may still report (0017)
+    retired_account_ids: Mapped[list[Any] | None] = mapped_column(JsonType, nullable=True)
 
     # Relationships
     user: Mapped[UserModel] = relationship("UserModel", back_populates="bank_connections")
@@ -228,6 +236,9 @@ class AccountModel(Base, TimestampMixin):
     last_reconciled_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     # When the bank last reported this balance, per SimpleFIN's balance-date (0014)
     balance_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Bank identity, to recognize the account under a new provider id (0017)
+    provider_account_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    institution_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Relationships
     user: Mapped[UserModel] = relationship("UserModel", back_populates="accounts")

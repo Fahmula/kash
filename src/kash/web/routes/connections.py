@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, BackgroundTasks, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import BankConnection, BankConnectionStatus
+from kash.domain.models import BankConnection, BankConnectionStatus, BankSyncResult
 from kash.services.ai.categorize import run_after_sync
 from kash.services.bank import BankProviderError, BankSyncService
 from kash.services.bills.service import after_import_hook
@@ -32,6 +32,10 @@ DEFAULT_PROVIDER = "simplefin"
 @router.get("/connections", response_class=HTMLResponse)
 async def connections_page(request: Request, provider: Provider) -> HTMLResponse:
     """Linked institutions and their accounts."""
+    all_accounts = sorted(
+        await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True),
+        key=lambda a: a.name.lower(),
+    )
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/connections.html",
@@ -39,6 +43,9 @@ async def connections_page(request: Request, provider: Provider) -> HTMLResponse
             "active_page": "connections",
             "connections": await provider.bank_connections.list_connections(OWNER_USER_ID),
             "accounts": await provider.accounts.list_accounts(OWNER_USER_ID),
+            # for the "replacing which account?" choice (excluded ones too)
+            "all_accounts": all_accounts,
+            "accounts_by_id": {a.id: a for a in all_accounts},
         },
     )
 
@@ -83,7 +90,7 @@ async def create_connection(
     )
     result = await BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
-    ).sync_connection(saved.id, OWNER_USER_ID)
+    ).sync_connection(saved.id, OWNER_USER_ID, trigger="initial")
     await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
     background.add_task(run_after_sync, provider, OWNER_USER_ID)  # after the redirect
     if result.errors:
@@ -104,7 +111,7 @@ async def sync_connection(
     try:
         result = await BankSyncService(
             provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
-        ).sync_connection(connection_id, OWNER_USER_ID)
+        ).sync_connection(connection_id, OWNER_USER_ID, trigger="manual")
     except ValueError as exc:
         return redirect_to(target, error=str(exc))
     await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
@@ -112,6 +119,62 @@ async def sync_connection(
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
+
+
+@router.post("/connections/{connection_id}/accounts/link")
+async def link_held_account(
+    connection_id: UUID,
+    provider: Provider,
+    bank_providers: BankProviders,
+    background: BackgroundTasks,
+    external_id: Annotated[str, Form()],
+    account_id: Annotated[UUID, Form()],
+) -> RedirectResponse:
+    """A new account replaces one Kash already has (e.g. a new card number): that
+    account continues with it."""
+    service = BankSyncService(
+        provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
+    )
+    try:
+        result = await service.link_pending_account(
+            connection_id, OWNER_USER_ID, external_id, account_id
+        )
+    except ValueError as exc:
+        return redirect_to("/connections", error=str(exc))
+    return await _after_answer(provider, background, result)
+
+
+@router.post("/connections/{connection_id}/accounts/add")
+async def add_held_account(
+    connection_id: UUID,
+    provider: Provider,
+    bank_providers: BankProviders,
+    background: BackgroundTasks,
+    external_id: Annotated[str, Form()],
+) -> RedirectResponse:
+    """A held account is a new one: add it."""
+    service = BankSyncService(
+        provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
+    )
+    try:
+        result = await service.add_pending_account(connection_id, OWNER_USER_ID, external_id)
+    except ValueError as exc:
+        return redirect_to("/connections", error=str(exc))
+    return await _after_answer(provider, background, result)
+
+
+async def _after_answer(
+    provider: Provider, background: BackgroundTasks, result: BankSyncResult
+) -> RedirectResponse:
+    await record_snapshots(provider, OWNER_USER_ID)
+    background.add_task(run_after_sync, provider, OWNER_USER_ID)
+    if result.errors:
+        return redirect_to(
+            "/connections",
+            error="Saved, but the sync that fetches its history failed: "
+            + "; ".join(result.errors),
+        )
+    return redirect_to("/connections", synced="1")
 
 
 @router.post("/connections/{connection_id}/delete")

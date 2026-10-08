@@ -62,6 +62,8 @@ class SqlAccountRepository:
                 last_reconciled_at=account.last_reconciled_at,
                 last_reconciled_balance=account.last_reconciled_balance,
                 balance_as_of=account.balance_as_of,
+                provider_account_name=account.provider_account_name,
+                institution_id=account.institution_id,
             )
             session.add(model)
             await session.commit()
@@ -87,7 +89,24 @@ class SqlAccountRepository:
             model.last_reconciled_at = account.last_reconciled_at
             model.last_reconciled_balance = account.last_reconciled_balance
             model.balance_as_of = account.balance_as_of
+            model.provider_account_name = account.provider_account_name
+            model.institution_id = account.institution_id
 
+            await session.commit()
+            await session.refresh(model)
+            return account_to_domain(model)
+
+    async def relink_account(
+        self, account_id: UUID, connection_id: UUID, external_id: str
+    ) -> Account:
+        """Point an existing account at a new provider id (its history stays). The
+        ``uq_account_external`` constraint refuses an id another account already has."""
+        async with self._session_factory() as session:
+            model = await session.get(AccountModel, account_id)
+            if not model:
+                raise ValueError(f"Account {account_id} not found")
+            model.connection_id = connection_id
+            model.external_id = external_id
             await session.commit()
             await session.refresh(model)
             return account_to_domain(model)
