@@ -419,8 +419,8 @@
 
   function toggleAllGroups() {
     const contents = [...document.querySelectorAll('.group-content')];
-    const collapse = contents.some(c => !c.classList.contains('hidden'));
-    contents.forEach(c => c.classList.toggle('hidden', collapse));
+    const anyOpen = contents.some(c => !c.classList.contains('hidden'));
+    contents.forEach(c => c.classList.toggle('hidden', anyOpen));
   }
 
   function openAddCategoryForGroup(groupId) {
