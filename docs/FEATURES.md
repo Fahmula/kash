@@ -214,7 +214,7 @@ Comprehensive user and system configuration.
 - **Theme Selection**: Seamless switching between clean Light and Dark themes via DaisyUI.
 - **Currency & Locale**: One display currency (symbol and decimals from its code) and a number/date format (separators, symbol position, day/month order or ISO dates, 12/24h clock). No currency conversion.
 - **Dashboard Widget Configuration**: Toggle visibility and reorder dashboard widgets.
-- **Bank Connection Management**: Add, test, reconnect, or disconnect bank sync feeds.
+- **Bank Connection Management**: Add, sync, or disconnect bank sync feeds on the Accounts page.
 - **Data Backup & Restore**: One-click encrypted JSON backup export and database restore wizard.
 - **System Diagnostics**: Database connectivity status, sync worker health, and storage utilization.
 

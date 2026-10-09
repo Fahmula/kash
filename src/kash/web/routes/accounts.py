@@ -48,6 +48,8 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
     total_banking = total(banking)
     total_investments = total(investments)
     total_liabilities = total(liabilities, absolute=True)
+    # for the "replacing which account?" choice on a new bank account (excluded ones too)
+    by_name = sorted(account_list, key=lambda a: a.name.lower())
 
     return get_templates(request).TemplateResponse(
         request=request,
@@ -63,7 +65,8 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
             "total_investments": total_investments,
             "total_liabilities": total_liabilities,
             "connections": conns,
-            "waiting_accounts": sum(len(c.pending_accounts) for c in conns),
+            "all_accounts": by_name,
+            "accounts_by_id": {a.id: a for a in by_name},
         },
     )
 

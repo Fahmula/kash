@@ -109,13 +109,6 @@
         <span>Settings</span>
       </a>
 
-      <div class="pt-4 pb-1 px-3 text-[0.625rem] font-semibold uppercase tracking-wider text-slate-500">Connections</div>
-
-      <a href="/connections" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'connections' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("bank", "w-4 h-4") }}
-        <span>Bank connections</span>
-      </a>
-
       <a href="/settings#data" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white hover:bg-white/5">
         {{ icon("database", "w-4 h-4") }}
         <span>Data &amp; backup</span>
@@ -181,15 +174,13 @@
 
     <!-- Main content -->
     <main id="main-content" class="flex-1 px-4 py-3 md:px-8 md:py-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
-      {% if active_page != "connections" %}
-        {% set flash_error = request.query_params.get("error") %}
-        {% if flash_error %}
-        <div role="alert" class="mb-4 max-w-4xl mx-auto bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3">{{ flash_error }}</div>
-        {% elif request.query_params.get("synced") %}
-        <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">Bank sync finished.</div>
-        {% elif request.query_params.get("notice") %}
-        <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">{{ request.query_params.get("notice") }}</div>
-        {% endif %}
+      {% set flash_error = request.query_params.get("error") %}
+      {% if flash_error %}
+      <div role="alert" class="mb-4 max-w-4xl mx-auto bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3">{{ flash_error }}</div>
+      {% elif request.query_params.get("synced") %}
+      <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">Bank sync finished.</div>
+      {% elif request.query_params.get("notice") %}
+      <div role="status" class="mb-4 max-w-4xl mx-auto bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-2xl px-4 py-3">{{ request.query_params.get("notice") }}</div>
       {% endif %}
       {% block content %}{% endblock %}
     </main>

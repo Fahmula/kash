@@ -20,7 +20,7 @@
 
 {% set sections = [
   ("display", "sun", "bg-amber-50 text-amber-600", "Display", "Currency, format, theme"),
-  ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule and connections"),
+  ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule"),
   ("ai", "sparkles", "bg-emerald-50 text-emerald-600", "AI categorization", "Optional, off by default"),
   ("account", "user", "bg-teal-50 text-teal-600", "Account", "Name and password"),
   ("people", "users", "bg-purple-50 text-purple-600", "People", "Who can log in"),
@@ -39,7 +39,6 @@
     {% for id, ico, tint, title, _ in sections %}
     <a href="#{{ id }}" class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100 border border-base-300 text-xs font-semibold text-base-content/80 hover:border-emerald-500/50">{{ icon(ico, "w-3.5 h-3.5") }}{{ title }}</a>
     {% endfor %}
-    <a href="/connections" class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100 border border-base-300 text-xs font-semibold text-base-content/80 hover:border-emerald-500/50">{{ icon("bank", "w-3.5 h-3.5") }}Bank connections</a>
   </nav>
 
   <div class="lg:grid lg:grid-cols-[15rem_1fr] lg:gap-6 lg:items-start">
@@ -56,19 +55,6 @@
         </div>
       </a>
       {% endfor %}
-    </div>
-    <div>
-      <div class="text-xs font-semibold uppercase tracking-wider text-base-content/50 px-2 mb-2">Connections</div>
-      <a href="/connections" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
-        <div class="flex items-center gap-3 min-w-0">
-          {{ tile("bank", "bg-blue-50 text-blue-600") }}
-          <div class="min-w-0">
-            <div class="font-bold text-sm leading-snug">Bank connections</div>
-            <div class="text-xs text-base-content/50 truncate">{{ connections | length }} connected</div>
-          </div>
-        </div>
-        <span class="text-base-content/30 text-sm">›</span>
-      </a>
     </div>
   </nav>
 
@@ -178,7 +164,7 @@
         {% endfor %}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="/connections" class="text-xs font-semibold text-emerald-600 hover:underline">{% if connections %}Manage bank connections ›{% else %}Connect a bank ›{% endif %}</a>
+        <a href="/accounts" class="text-xs font-semibold text-emerald-600 hover:underline">{% if connections %}Manage bank connections on Accounts ›{% else %}Connect a bank on Accounts ›{% endif %}</a>
         <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
       </div>
     </form>

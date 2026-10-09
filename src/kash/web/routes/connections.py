@@ -1,11 +1,11 @@
-"""Bank connections (SimpleFIN) and sync."""
+"""Bank connections (SimpleFIN) and sync, managed on the Accounts page."""
 
 import logging
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, BackgroundTasks, Form
+from fastapi.responses import RedirectResponse
 
 from kash.domain.models import BankConnection, BankConnectionStatus, BankSyncResult
 from kash.services.ai.categorize import run_after_sync
@@ -17,7 +17,6 @@ from kash.web.deps import (
     OWNER_USER_ID,
     BankProviders,
     Provider,
-    get_templates,
     redirect_to,
     safe_local_path,
 )
@@ -27,27 +26,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 DEFAULT_PROVIDER = "simplefin"
+ACCOUNTS_PAGE = "/accounts"  # where connections are managed
 
 
-@router.get("/connections", response_class=HTMLResponse)
-async def connections_page(request: Request, provider: Provider) -> HTMLResponse:
-    """Linked institutions and their accounts."""
-    all_accounts = sorted(
-        await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True),
-        key=lambda a: a.name.lower(),
-    )
-    return get_templates(request).TemplateResponse(
-        request=request,
-        name="pages/connections.html",
-        context={
-            "active_page": "connections",
-            "connections": await provider.bank_connections.list_connections(OWNER_USER_ID),
-            "accounts": await provider.accounts.list_accounts(OWNER_USER_ID),
-            # for the "replacing which account?" choice (excluded ones too)
-            "all_accounts": all_accounts,
-            "accounts_by_id": {a.id: a for a in all_accounts},
-        },
-    )
+@router.get("/connections")
+async def connections_page() -> RedirectResponse:
+    """Bank connections are managed on Accounts; old links and bookmarks land there."""
+    return redirect_to(ACCOUNTS_PAGE)
 
 
 @router.post("/connections/create")
@@ -57,10 +42,10 @@ async def create_connection(
     background: BackgroundTasks,
     token: Annotated[str, Form()] = "",
     provider_type: Annotated[str, Form()] = DEFAULT_PROVIDER,
-    redirect_url: Annotated[str, Form()] = "/connections",
+    redirect_url: Annotated[str, Form()] = ACCOUNTS_PAGE,
 ) -> RedirectResponse:
     """Claim a setup token, store the encrypted credentials, and run the first sync."""
-    target = safe_local_path(redirect_url, "/connections")
+    target = safe_local_path(redirect_url, ACCOUNTS_PAGE)
     token = token.strip()
     if not token:
         return redirect_to(target, error="Setup token cannot be empty.")
@@ -104,10 +89,10 @@ async def sync_connection(
     provider: Provider,
     bank_providers: BankProviders,
     background: BackgroundTasks,
-    redirect_url: Annotated[str, Form()] = "/connections",
+    redirect_url: Annotated[str, Form()] = ACCOUNTS_PAGE,
 ) -> RedirectResponse:
     """Sync one connection now."""
-    target = safe_local_path(redirect_url, "/connections")
+    target = safe_local_path(redirect_url, ACCOUNTS_PAGE)
     try:
         result = await BankSyncService(
             provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
@@ -140,7 +125,7 @@ async def link_held_account(
             connection_id, OWNER_USER_ID, external_id, account_id
         )
     except ValueError as exc:
-        return redirect_to("/connections", error=str(exc))
+        return redirect_to(ACCOUNTS_PAGE, error=str(exc))
     return await _after_answer(provider, background, result)
 
 
@@ -159,7 +144,7 @@ async def add_held_account(
     try:
         result = await service.add_pending_account(connection_id, OWNER_USER_ID, external_id)
     except ValueError as exc:
-        return redirect_to("/connections", error=str(exc))
+        return redirect_to(ACCOUNTS_PAGE, error=str(exc))
     return await _after_answer(provider, background, result)
 
 
@@ -170,15 +155,15 @@ async def _after_answer(
     background.add_task(run_after_sync, provider, OWNER_USER_ID)
     if result.errors:
         return redirect_to(
-            "/connections",
+            ACCOUNTS_PAGE,
             error="Saved, but the sync that fetches its history failed: "
             + "; ".join(result.errors),
         )
-    return redirect_to("/connections", synced="1")
+    return redirect_to(ACCOUNTS_PAGE, synced="1")
 
 
 @router.post("/connections/{connection_id}/delete")
 async def delete_connection(connection_id: UUID, provider: Provider) -> RedirectResponse:
     """Remove a connection. Its accounts and transaction history are kept as manual accounts."""
     await provider.bank_connections.delete_connection(connection_id)
-    return redirect_to("/connections")
+    return redirect_to(ACCOUNTS_PAGE)
