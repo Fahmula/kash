@@ -6,20 +6,25 @@ from kash.owner import OWNER_USER_ID
 from tests.fakes import MOCK_BALANCE_AS_OF
 
 
-def test_connections_page_renders(client):
-    resp = client.get("/connections")
+def test_connections_are_managed_on_accounts(client):
+    resp = client.get("/accounts")
     assert resp.status_code == 200
-    assert "Bank Connections" in resp.text
-    assert "Connect Institution" in resp.text
+    assert "Connect SimpleFIN" in resp.text
     assert "add-connection-modal" in resp.text
+    assert "AES-256-GCM" in resp.text  # the encryption note
     assert "Mock" not in resp.text
     assert "Demo" not in resp.text
 
 
-def test_more_page_links_to_connections(client):
-    resp = client.get("/more")
-    assert resp.status_code == 200
-    assert 'href="/connections"' in resp.text
+def test_old_connections_page_goes_to_accounts(client):
+    resp = client.get("/connections", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/accounts"
+
+
+def test_nothing_links_to_the_old_connections_page(client):
+    for route in ("/more", "/settings", "/accounts"):
+        assert 'href="/connections"' not in client.get(route).text, route
 
 
 def test_settings_page_has_no_bank_sync_form(client):
@@ -38,7 +43,7 @@ def test_create_connection_and_sync(client, run, provider):
         follow_redirects=False,
     )
     assert resp.status_code == 303
-    assert resp.headers["location"] == "/connections?synced=1"
+    assert resp.headers["location"] == "/accounts?synced=1"
 
     conns = run(provider.bank_connections.list_connections, OWNER_USER_ID)
     assert len(conns) == 1
@@ -68,8 +73,29 @@ def test_balance_date_is_stored_and_shown_per_account(client, run, provider):
     )
     assert accounts["Mock High Yield Savings"].balance_as_of is None  # bank gave none
 
-    page = client.get("/connections").text
+    page = client.get("/accounts").text
     assert "as of " in page and "balance date unknown" in page
+
+
+def test_accounts_shows_every_connection_and_its_error(client, run, provider):
+    from kash.domain.models import BankConnectionStatus
+
+    for token in ("mock_token_chase", "mock_token_fidelity"):
+        client.post("/connections/create", data={"token": token, "provider_type": "mock"})
+    conns = run(provider.bank_connections.list_connections, OWNER_USER_ID)
+    assert len(conns) == 2
+    broken = conns[1].model_copy(
+        update={
+            "status": BankConnectionStatus.REAUTH_REQUIRED,
+            "last_error_message": "Access revoked at the bank",
+        }
+    )
+    run(provider.bank_connections.update_connection, broken)
+
+    page = client.get("/accounts").text
+    for conn in conns:
+        assert f'action="/connections/{conn.id}/delete"' in page
+    assert "Re-auth required" in page and "Access revoked at the bank" in page
 
 
 def test_create_connection_empty_token(client):
@@ -90,7 +116,7 @@ def test_error_messages_are_url_encoded(client):
     )
     assert resp.status_code == 303
     location = resp.headers["location"]
-    assert location.startswith("/connections?error=")
+    assert location.startswith("/accounts?error=")
     assert " " not in location
 
 
@@ -100,7 +126,7 @@ def test_redirect_url_must_be_local(client):
         data={"token": "", "redirect_url": "https://evil.example.com/"},
         follow_redirects=False,
     )
-    assert resp.headers["location"].startswith("/connections?")
+    assert resp.headers["location"].startswith("/accounts?")
 
 
 def test_sync_and_delete_connection(client, run, provider):
@@ -109,7 +135,7 @@ def test_sync_and_delete_connection(client, run, provider):
 
     sync_resp = client.post(f"/connections/{conn.id}/sync", follow_redirects=False)
     assert sync_resp.status_code == 303
-    assert sync_resp.headers["location"] == "/connections?synced=1"
+    assert sync_resp.headers["location"] == "/accounts?synced=1"
 
     del_resp = client.post(f"/connections/{conn.id}/delete", follow_redirects=False)
     assert del_resp.status_code == 303
@@ -155,7 +181,7 @@ def test_reconnected_bank_and_replaced_card_through_the_pages(client, run, provi
     (conn,) = run(provider.bank_connections.list_connections, OWNER_USER_ID)
     first = accounts()
     assert set(first) == {"ACT-c", "ACT-v"}
-    assert "New account from your bank" not in client.get("/connections").text
+    assert "New account from your bank" not in client.get("/accounts").text
 
     # Removed and re-added in SimpleFIN: new ids, recognized, nothing asked
     bank.answer = ExternalAccountSet(accounts=[checking("ACT-c2"), visa("ACT-v2", "1234")])
@@ -163,16 +189,15 @@ def test_reconnected_bank_and_replaced_card_through_the_pages(client, run, provi
     after = accounts()
     assert set(after) == {"ACT-c2", "ACT-v2"}
     assert after["ACT-v2"].id == first["ACT-v"].id
-    assert "New account from your bank" not in client.get("/connections").text
+    assert "New account from your bank" not in client.get("/accounts").text
 
     # The card is replaced: a new account with a new number. Asked, nothing created yet
     bank.answer = ExternalAccountSet(accounts=[checking("ACT-c2"), visa("ACT-v3", "5678")])
     client.post(f"/connections/{conn.id}/sync")
-    page = client.get("/connections").text
+    page = client.get("/accounts").text
     assert "New account from your bank" in page and "Visa 5678" in page
     options = re.findall(r'<option value="([0-9a-f-]+)"', page)
     assert options[0] == str(first["ACT-v"].id)  # the old Visa is preselected
-    assert "1 new account from your bank needs an answer" in client.get("/accounts").text
     assert set(accounts()) == {"ACT-c2", "ACT-v2"}
 
     resp = client.post(
@@ -180,11 +205,11 @@ def test_reconnected_bank_and_replaced_card_through_the_pages(client, run, provi
         data={"external_id": "ACT-v3", "account_id": options[0]},
         follow_redirects=False,
     )
-    assert resp.headers["location"] == "/connections?synced=1"
+    assert resp.headers["location"] == "/accounts?synced=1"
     final = accounts()
     assert set(final) == {"ACT-c2", "ACT-v3"}
     assert (final["ACT-v3"].id, final["ACT-v3"].name) == (first["ACT-v"].id, "Visa 5678")
-    assert "New account from your bank" not in client.get("/connections").text
+    assert "New account from your bank" not in client.get("/accounts").text
 
     stale = client.post(
         f"/connections/{conn.id}/accounts/add",

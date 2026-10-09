@@ -216,7 +216,7 @@ class BankSyncService:
                 )
                 result.warnings.append(
                     f"New account “{ext_acc.name}”: is it new, or replacing one you have? "
-                    "Answer on Bank Connections; nothing is imported for it until then."
+                    "Answer on the Accounts page; nothing is imported for it until then."
                 )
                 continue
             created = await accounts.create_account(_new_account(user_id, connection, ext_acc, now))

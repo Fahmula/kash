@@ -50,7 +50,6 @@ def test_all_pages_render_on_empty_database(client) -> None:
         "/rules",
         "/reports",
         "/settings",
-        "/connections",
         "/more",
     ):
         response = client.get(route)

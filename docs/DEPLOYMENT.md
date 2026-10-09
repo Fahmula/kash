@@ -112,7 +112,7 @@ docker compose logs -f app      # "Next bank sync at …" confirms the schedule
 Use `docker compose up -d --build` instead to build the image from your checkout.
 Open `http://<server>:8000`. The first visit shows **Create your account**
 (enter the `SETUP_TOKEN` if you set one). Then connect your bank under
-**Accounts → Bank connections**.
+**Accounts → Bank Sync**.
 
 The database is only reachable from the app container (no published port).
 Data lives in the `kash_pgdata` Docker volume, or in `KASH_DB_PATH` if set.
