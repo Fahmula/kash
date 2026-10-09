@@ -1160,25 +1160,34 @@
     <div class="flex items-center justify-between pb-2 border-b border-slate-100">
       <div>
         <h3 class="font-bold text-lg text-slate-900">Import Rules</h3>
-        <p class="text-xs text-slate-400">Paste your exported rules JSON below</p>
+        <p class="text-xs text-slate-400">Choose a file from Export, or paste its contents. You'll see what changes before anything is saved.</p>
       </div>
       <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <textarea
-      rows="6"
-      placeholder='[{"name": "Whole Foods", "pattern": "WHOLEFDS", ...}]'
-      class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-    ></textarea>
+    <form method="POST" action="/rules/import/preview" enctype="multipart/form-data" class="space-y-4">
+      <input
+        type="file"
+        name="file"
+        accept=".json,application/json"
+        class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold hover:file:bg-slate-200"
+      >
+      <textarea
+        name="text"
+        rows="5"
+        placeholder="…or paste the exported JSON here"
+        class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+      ></textarea>
 
-    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-      <button onclick="document.getElementById('import_rules_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
-        Cancel
-      </button>
-      <button onclick="alert('Rules imported successfully!'); document.getElementById('import_rules_modal').close()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
-        Import
-      </button>
-    </div>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="document.getElementById('import_rules_modal').close()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors">
+          Review import
+        </button>
+      </div>
+    </form>
   </div>
 </dialog>
 
