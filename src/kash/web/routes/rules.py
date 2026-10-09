@@ -90,6 +90,11 @@ async def rules(
     user_id = OWNER_USER_ID
     all_rules = await provider.rules.list_rules(user_id)
     all_cats = await provider.categories.list_categories(user_id)
+    # Names for the rule list, hidden categories too (pickers only offer visible ones)
+    category_names = {
+        str(c.id): c.name
+        for c in await provider.categories.list_categories(user_id, include_hidden=True)
+    }
     all_accounts = await provider.accounts.list_accounts(user_id)
 
     def by_type(rule_type: str) -> list[Rule]:
@@ -139,6 +144,7 @@ async def rules(
             "recurring_rules": by_type("recurring"),
             "rules": all_rules,
             "categories": all_cats,
+            "category_names": category_names,
             "accounts": all_accounts,
             "current_sort": sort,
             "current_status": status or "all",

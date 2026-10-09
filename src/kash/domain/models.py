@@ -302,6 +302,13 @@ class Rule(BaseDomainModel):
         return generate_rule_criteria_summary(self)
 
     @property
+    def condition_summary(self) -> list[Any]:
+        """Conditions as short lines for the Rules page (see describe_conditions)."""
+        from kash.services.rules.matching import describe_conditions
+
+        return describe_conditions(self)
+
+    @property
     def conditions_data(self) -> list[dict[str, Any]]:
         res = []
         for c in self.conditions:

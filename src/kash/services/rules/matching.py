@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 from difflib import SequenceMatcher
+from typing import Any
 from uuid import UUID
 
 from kash.domain.models import Account, Bill, Rule, Transaction
@@ -39,6 +40,113 @@ class RecurringMatchResult:
     bill: Bill
     reasons: list[str] = field(default_factory=list)
     confidence: float = 1.0
+
+
+FIELD_LABELS = {
+    "description": "Description",
+    "original_description": "Original description",
+    "merchant": "Merchant",
+    "amount": "Amount",
+    "account_id": "Account",
+    "date": "Date",
+    "type": "Type",
+}
+OP_LABELS = {
+    "contains": "contains",
+    "not_contains": "doesn't contain",
+    "starts_with": "starts with",
+    "ends_with": "ends with",
+    "equals": "is",
+    "not_equals": "isn't",
+    "regex": "matches",
+    "gt": "is over",
+    "gte": "is at least",
+    "lt": "is under",
+    "lte": "is at most",
+}
+
+
+@dataclass(frozen=True)
+class ConditionSummary:
+    """One line of a categorization rule's conditions on the Rules page."""
+
+    label: str  # "Description contains any of"
+    values: list[str]  # shown as chips
+    plain: bool = False  # sentences (a group of conditions), not patterns
+
+
+def regex_alternatives(pattern: str) -> list[str]:
+    """The top-level alternatives of a regex: ``a|b(c|d)`` -> ``["a", "b(c|d)"]``.
+
+    A ``|`` inside parentheses or a [...] class, or escaped, doesn't split.
+    """
+    parts: list[str] = []
+    current, depth, in_class, i = "", 0, False, 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\" and i + 1 < len(pattern):
+            current += pattern[i : i + 2]
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "|" and depth == 0:
+            parts.append(current)
+            current, i = "", i + 1
+            continue
+        current += ch
+        i += 1
+    parts.append(current)
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _condition_sentence(condition: dict[str, Any]) -> str:
+    if "conditions" in condition:
+        joiner = f" {condition.get('op', 'and')} "
+        return "(" + joiner.join(_condition_sentence(c) for c in condition["conditions"]) + ")"
+    field_name = FIELD_LABELS.get(condition.get("field", ""), condition.get("field", ""))
+    op = OP_LABELS.get(condition.get("op", ""), condition.get("op", ""))
+    return f"{field_name} {op} “{condition.get('value', '')}”"
+
+
+def describe_conditions(rule: Rule) -> list[ConditionSummary]:
+    """A categorization rule's conditions, short enough for a phone.
+
+    One line per field and test: in an "or" rule, tests of the same field and kind are
+    merged ("Description contains any of A, B"), and a regex is split into its
+    alternatives. A group of conditions (from "add to existing rule") is one line of
+    sentences. Lines are joined by the rule's and/or.
+    """
+    lines: list[tuple[str, str, list[str]]] = []  # (field, op, values) or ("", label, sentences)
+    for condition in rule.conditions_data:
+        if "conditions" in condition:
+            label = "All of" if condition.get("op", "and") == "and" else "Any of"
+            lines.append(("", label, [_condition_sentence(c) for c in condition["conditions"]]))
+            continue
+        field_name = str(condition.get("field") or "description")
+        op = str(condition.get("op") or "contains")
+        value = str(condition.get("value", ""))
+        values = (regex_alternatives(value) or [value]) if op == "regex" else [value]
+        same = [line for line in lines if line[0] == field_name and line[1] == op]
+        if rule.conditions_op == "or" and same:
+            same[0][2].extend(values)
+        else:
+            lines.append((field_name, op, values))
+
+    summaries = []
+    for field_name, op, values in lines:
+        if not field_name:
+            summaries.append(ConditionSummary(op, values, plain=True))
+            continue
+        label = f"{FIELD_LABELS.get(field_name, field_name)} {OP_LABELS.get(op, op)}"
+        summaries.append(ConditionSummary(label + (" any of" if len(values) > 1 else ""), values))
+    return summaries
 
 
 def generate_rule_criteria_summary(rule: Rule) -> list[str]:
