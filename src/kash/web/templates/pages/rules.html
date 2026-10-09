@@ -311,7 +311,7 @@
   <!-- ========================================== -->
   <div id="section-transfer" class="rule-section space-y-4 hidden">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-slate-900">Transfer rules</h3>
         <p class="text-xs text-slate-500">How we decide that two records are one transfer between your accounts. Click any rule to edit.</p>
@@ -320,7 +320,7 @@
       <button
         type="button"
         onclick="openMatchingModal('transfer')"
-        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Matching Rule</span>
@@ -335,13 +335,15 @@
       </div>
       {% else %}
       {% for rule in transfer_rules %}
+      {# Phones: a grid of order | icon | name | actions, with badges and criteria on full-width lines below.
+         md and up: the wrappers stop being display:contents and the row is one flex line, as before. #}
       <div
-        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        class="py-3.5 px-4 md:px-5 grid grid-cols-[auto_auto_1fr_auto] gap-x-3 gap-y-2.5 md:flex items-center justify-between md:gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
         onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
         title="Click to edit rule"
       >
         <!-- Reorder Chevrons, Icon & Details -->
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+        <div class="contents md:flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
           <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
@@ -367,40 +369,45 @@
           </div>
 
           <!-- Rule Details & Bullets -->
-          <div class="space-y-1 min-w-0 flex-1">
-            <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors truncate">{{ rule.name }}</h4>
+          <div class="contents md:block md:space-y-1 min-w-0 flex-1">
+            <div class="contents md:flex items-center flex-wrap gap-2">
+              <h4 class="min-w-0 font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors break-words line-clamp-3 md:line-clamp-none md:truncate">{{ rule.name }}</h4>
 
-              {% if rule.action_mode == 'links' %}
-                <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("link", "w-3 h-3") }} Links Automatically
-                </span>
-              {% else %}
-                <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("sparkles", "w-3 h-3") }} Suggests Match
-                </span>
-              {% endif %}
+              <div class="col-span-full flex flex-wrap items-center gap-2 md:contents">
+                {% if rule.action_mode == 'links' %}
+                  <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("link", "w-3 h-3") }} Links Automatically
+                  </span>
+                {% else %}
+                  <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("sparkles", "w-3 h-3") }} Suggests Match
+                  </span>
+                {% endif %}
 
-              {% if not rule.is_active %}
-                <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
-                  Paused
-                </span>
-              {% endif %}
+                {% if not rule.is_active %}
+                  <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
+                    Paused
+                  </span>
+                {% endif %}
+              </div>
             </div>
 
             <!-- Bullet criteria summary line -->
-            <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
-              {% for bullet in rule.criteria_bullets %}
+            {% set bullets = rule.criteria_bullets %}
+            {% if bullets %}
+            <div class="col-span-full text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+              {% for bullet in bullets %}
                 <span class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200/80 px-2 py-0.5 rounded-md text-[0.6875rem] font-medium text-slate-600">
                   • {{ bullet }}
                 </span>
               {% endfor %}
             </div>
+            {% endif %}
           </div>
         </div>
 
-        <!-- Right Side: Edit, Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+        <!-- Right Side: Edit, Power Toggle & Delete Action (on phones: top-right, on the name line) -->
+        <div class="col-start-4 row-start-1 flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
           <button
             type="button"
             onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
@@ -443,7 +450,7 @@
   <!-- ========================================== -->
   <div id="section-recurring" class="rule-section space-y-4 hidden">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-slate-900">Recurring rules</h3>
         <p class="text-xs text-slate-500">How we decide that a charge is the bill you were already expecting. Click any rule to edit.</p>
@@ -452,7 +459,7 @@
       <button
         type="button"
         onclick="openMatchingModal('recurring')"
-        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Matching Rule</span>
@@ -467,13 +474,14 @@
       </div>
       {% else %}
       {% for rule in recurring_rules %}
+      {# Same phone grid / desktop flex layout as the transfer rows above. #}
       <div
-        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        class="py-3.5 px-4 md:px-5 grid grid-cols-[auto_auto_1fr_auto] gap-x-3 gap-y-2.5 md:flex items-center justify-between md:gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
         onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
         title="Click to edit rule"
       >
         <!-- Reorder Chevrons, Icon & Details -->
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+        <div class="contents md:flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
           <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
@@ -499,39 +507,44 @@
           </div>
 
           <!-- Rule Details & Bullets -->
-          <div class="space-y-1 min-w-0 flex-1">
-            <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors truncate">{{ rule.name }}</h4>
+          <div class="contents md:block md:space-y-1 min-w-0 flex-1">
+            <div class="contents md:flex items-center flex-wrap gap-2">
+              <h4 class="min-w-0 font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors break-words line-clamp-3 md:line-clamp-none md:truncate">{{ rule.name }}</h4>
 
-              {% if rule.action_mode == 'links' %}
-                <span class="bg-purple-50 text-purple-700 border border-purple-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("link", "w-3 h-3") }} Links Automatically
-                </span>
-              {% else %}
-                <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("sparkles", "w-3 h-3") }} Suggests Match
-                </span>
-              {% endif %}
+              <div class="col-span-full flex flex-wrap items-center gap-2 md:contents">
+                {% if rule.action_mode == 'links' %}
+                  <span class="bg-purple-50 text-purple-700 border border-purple-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("link", "w-3 h-3") }} Links Automatically
+                  </span>
+                {% else %}
+                  <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("sparkles", "w-3 h-3") }} Suggests Match
+                  </span>
+                {% endif %}
 
-              {% if not rule.is_active %}
-                <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
-                  Paused
-                </span>
-              {% endif %}
+                {% if not rule.is_active %}
+                  <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
+                    Paused
+                  </span>
+                {% endif %}
+              </div>
             </div>
 
-            <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
-              {% for bullet in rule.criteria_bullets %}
+            {% set bullets = rule.criteria_bullets %}
+            {% if bullets %}
+            <div class="col-span-full text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+              {% for bullet in bullets %}
                 <span class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200/80 px-2 py-0.5 rounded-md text-[0.6875rem] font-medium text-slate-600">
                   • {{ bullet }}
                 </span>
               {% endfor %}
             </div>
+            {% endif %}
           </div>
         </div>
 
-        <!-- Right Side: Edit, Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+        <!-- Right Side: Edit, Power Toggle & Delete Action (on phones: top-right, on the name line) -->
+        <div class="col-start-4 row-start-1 flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
           <button
             type="button"
             onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
