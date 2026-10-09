@@ -60,7 +60,7 @@ flowchart TD
 | **Language** | Python | 3.12+ | High developer ergonomics, strong typing with Pydantic/mypy, mature financial ecosystem (`Decimal`). |
 | **Web Framework** | FastAPI | 0.111+ | High performance async ASGI framework with built-in dependency injection, Pydantic validation, and OpenAPI documentation. |
 | **Server-Side Rendering** | Jinja2 | 3.1+ | Clean, declarative HTML templating with zero client-side compilation overhead. |
-| **Hypermedia Interactivity** | HTMX | 2.0+ | Enables reactive, SPA-like experiences (inline edits, dynamic filters, modal dialogs) without the complexity and bloat of React/Node.js build chains. |
+| **Hypermedia Interactivity** | HTMX | 2.0+ | Enables reactive, SPA-like experiences (inline edits, dynamic filters, modal dialogs) without the complexity and bloat of React/Node.js build chains. Pages swap in place with `hx-boost`; `static/js/kash.js` keeps scroll and open sections after saves (ADR-020). |
 | **Styling & UI Components** | Tailwind CSS & DaisyUI | 3.4+ / 4.x | Utility-first CSS coupled with DaisyUI semantic component classes (cards, stats, modals, badges, toggles). |
 | **Icons** | Lucide Icons | Latest | Modern, clean, consistent SVG iconography matching the UI concept image. |
 | **ORM / Data Access** | SQLAlchemy (Async) | 2.0+ | Industry-standard async ORM with complete query type safety and asyncpg driver. |

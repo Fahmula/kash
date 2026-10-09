@@ -8,14 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from kash.config import check_production_secrets, get_settings
 from kash.db.session import close_db, init_db, seed_initial_defaults
 from kash.services import formatting, merchant_icons
-from kash.web.static_files import static_url
+from kash.web.static_files import VersionedStaticFiles, static_url
 
 settings = get_settings()
 logger = logging.getLogger("kash")
@@ -81,7 +81,7 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "web" / "static"
 TEMPLATES_DIR = BASE_DIR / "web" / "templates"
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", VersionedStaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["display"] = formatting.current  # {{ display().theme }}
@@ -103,6 +103,10 @@ app.state.templates = templates
 from kash.web.middleware import AuthMiddleware  # noqa: E402
 
 app.add_middleware(AuthMiddleware)
+# Outermost: compress pages and CSS/JS (the 500-row ledger, ~60 KB of CSS) for phones away
+# from home. Session cookies are SameSite=Lax, so another site can't make a logged-in
+# browser fetch pages with guessed text in them (what compression-size attacks need).
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 from kash.web.router import router as web_router  # noqa: E402
 

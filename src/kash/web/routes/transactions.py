@@ -107,7 +107,8 @@ async def transactions(
     start: str | None = None,
     end: str | None = None,
 ) -> HTMLResponse:
-    """Search and filter transactions. HTMX requests get only the table fragment.
+    """Search and filter transactions. The filter form's live updates (HTMX, aimed at
+    ``#tx-table-container``) get only the list; everything else gets the whole page.
 
     ``start``/``end`` (YYYY-MM-DD) take precedence over ``month``.
     """
@@ -200,13 +201,14 @@ async def transactions(
         "transactions": tx_list,
         "accounts": all_accounts,
         "categories": all_categories,
+        "filter_label": filter_label,
         "ai_applied": await ai_applied_ids(provider, user_id),
         # On the needs-a-category list, the AI's suggestions can be accepted right there.
         "ai_guesses": await guesses_for(provider, user_id, [tx.id for tx in tx_list])
         if uncategorized
         else {},
     }
-    if request.headers.get("hx-request") and request.headers.get("hx-target") != "body":
+    if request.headers.get("hx-target") == "tx-table-container":
         return templates.TemplateResponse(
             request=request, name="components/tx_table.html", context=context
         )
@@ -221,7 +223,6 @@ async def transactions(
             "search_query": search,
             "selected_account_id": account_id,
             "selected_category_id": category_id,
-            "filter_label": filter_label,
             "current_type": type,
             "current_month": month,
             "current_account_type": account_type,
@@ -407,7 +408,7 @@ async def create_transaction(
         )
     )
 
-    if request.headers.get("hx-request"):
+    if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return get_templates(request).TemplateResponse(
             request=request,
             name="components/tx_table.html",

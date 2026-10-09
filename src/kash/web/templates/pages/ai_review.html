@@ -30,7 +30,7 @@
 
   <!-- Rule proposals (collapsed): nothing changes until approved -->
   {% if proposals %}
-  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
+  <details id="ai-proposals" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden">
     <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3">
       <span>
         <span class="block font-bold text-base text-slate-900">Suggested rule changes</span>
@@ -69,7 +69,7 @@
   {% endif %}
 
   <!-- Recent AI categorization (collapsed) -->
-  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden" {% if show_all %}open{% endif %}>
+  <details id="ai-recent" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden" {% if show_all %}open{% endif %}>
     <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3">
       <span>
         <span class="block font-bold text-base text-slate-900">Recent AI categorization</span>
@@ -141,7 +141,7 @@
   </details>
 
   <!-- Run by hand -->
-  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
+  <details id="ai-run" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
     <summary class="cursor-pointer select-none flex items-center justify-between gap-3">
       <span>
         <span class="block font-bold text-base text-slate-900">Categorize now</span>
@@ -166,7 +166,7 @@
 
   <!-- Conditions the AI added to rules (after approval) -->
   {% if ai_conditions %}
-  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
+  <details id="ai-conditions" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
     <summary class="cursor-pointer select-none">
       <span class="font-bold text-base text-slate-900">Rule conditions added by AI</span>
       <span class="block text-[0.6875rem] text-slate-400">Only these can be removed here; conditions you wrote are never changed.</span>
@@ -192,7 +192,7 @@
 
   <!-- Activity log -->
   {% if runs %}
-  <details class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 text-xs">
+  <details id="ai-requests" class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 text-xs">
     <summary class="cursor-pointer font-semibold text-slate-700 select-none">Requests to the AI</summary>
     <ul class="mt-2 divide-y divide-slate-100 text-slate-500">
       {% for r in runs %}

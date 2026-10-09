@@ -18,7 +18,7 @@
   <a href="/?period={{ month.prev_period }}" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Previous month">
     {{ icon("chevron-left", "w-4 h-4") }}
   </a>
-  <select aria-label="Month" onchange="window.location.href='/?period=' + this.value"
+  <select aria-label="Month" onchange="kashGo('/?period=' + this.value)"
     class="py-1.5 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
     {% for value, label in available_periods %}
     <option value="{{ value }}" {% if value == month.period %}selected{% endif %}>{{ label }}</option>
@@ -31,7 +31,7 @@
 {%- endmacro %}
 {% macro deposits_nudge() -%}
 {% if uncategorized_deposits %}
-<div onclick="event.preventDefault(); event.stopPropagation(); window.location.href='/transactions?type=other_income&{{ range_query }}'"
+<div onclick="event.preventDefault(); event.stopPropagation(); kashGo('/transactions?type=other_income&{{ range_query }}')"
   class="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-amber-600 hover:text-amber-700 hover:underline mt-1"
   title="Money in without a category counts as income. File paybacks under the category they covered.">
   {{ uncategorized_deposits }} deposit{{ "s" if uncategorized_deposits != 1 }} need{{ "s" if uncategorized_deposits == 1 }} a category ›
@@ -405,7 +405,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
       </div>
     </a>
     <div class="px-4">{{ deposits_nudge() }}</div>
-    <details class="kash-card-details px-4 pb-2">
+    <details id="income-details" class="kash-card-details px-4 pb-2">
       <summary class="flex justify-center py-1 cursor-pointer text-slate-400 hover:text-slate-600" aria-label="Income details">
         {{ icon("chevron-down", "w-4 h-4 kash-chevron") }}
       </summary>
@@ -435,7 +435,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
         {{ summary.monthly_expenses | money }}
       </div>
     </a>
-    <details class="kash-card-details px-4 pb-2">
+    <details id="expense-details" class="kash-card-details px-4 pb-2">
       <summary class="flex justify-center py-1 cursor-pointer text-slate-400 hover:text-slate-600" aria-label="Expense details">
         {{ icon("chevron-down", "w-4 h-4 kash-chevron") }}
       </summary>

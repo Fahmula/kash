@@ -1,11 +1,12 @@
 #!/usr/bin/env sh
-# Build Kash's Tailwind CSS from the templates.
+# Build Kash's CSS from the templates: Tailwind, then the trimmed DaisyUI.
 #
 #   ./scripts/build_css.sh           one-off minified build
-#   ./scripts/build_css.sh --watch   rebuild on every template change
+#   ./scripts/build_css.sh --watch   rebuild Tailwind on every template change
 #
 # Uses the standalone Tailwind CLI (no Node/npm needed). It is downloaded once
-# into .cache/ and pinned to TAILWIND_VERSION.
+# into .cache/ and pinned to TAILWIND_VERSION; DaisyUI's full.css likewise
+# (scripts/trim_daisyui.py, pinned to DAISYUI_VERSION).
 set -eu
 
 TAILWIND_VERSION="v3.4.17"
@@ -45,3 +46,6 @@ fi
 "$BIN" -c tailwind.config.js -i src/kash/web/styles/tailwind.css \
   -o src/kash/web/static/css/tailwind.min.css --minify
 echo "Built src/kash/web/static/css/tailwind.min.css"
+
+# DaisyUI: only the components and themes the templates use (needs Python, no packages)
+python3 scripts/trim_daisyui.py

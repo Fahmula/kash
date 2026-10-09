@@ -111,7 +111,8 @@ self.addEventListener("fetch", (event) => {
 def _service_worker() -> str:
     # A new version (and so a fresh cache) whenever the app's CSS/JS changes
     assets = "".join(
-        static_url(p) for p in ("css/tailwind.min.css", "css/app.css", "js/htmx.min.js")
+        static_url(p)
+        for p in ("css/tailwind.min.css", "css/app.css", "js/htmx.min.js", "js/kash.js")
     )
     version = hashlib.sha256(assets.encode()).hexdigest()[:8]
     return SERVICE_WORKER.replace("__VERSION__", version).replace(

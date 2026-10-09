@@ -9,6 +9,11 @@ development).
 
 import hashlib
 from pathlib import Path
+from urllib.parse import parse_qs
+
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import Scope
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -25,3 +30,16 @@ def static_url(path: str) -> str:
         cached = (mtime, hashlib.sha256(file.read_bytes()).hexdigest()[:8])
         _cache[path] = cached
     return f"/static/{path}?v={cached[1]}"
+
+
+class VersionedStaticFiles(StaticFiles):
+    """/static/ files. One asked for with ``?v=<hash>`` (from ``static_url``) never changes
+    at that address, so browsers may keep it for a year without checking back; others are
+    checked each time (ETag)."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        versioned = "v" in parse_qs(scope.get("query_string", b"").decode("latin-1"))
+        if versioned and response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response

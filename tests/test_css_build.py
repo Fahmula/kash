@@ -67,3 +67,20 @@ def test_every_template_class_is_defined() -> None:
     assert not missing, (
         "Classes missing from tailwind.min.css; run ./scripts/build_css.sh: " + ", ".join(missing)
     )
+
+
+def test_every_daisyui_class_is_in_the_trimmed_daisyui() -> None:
+    """daisyui.min.css keeps only what the templates use (scripts/trim_daisyui.py)."""
+    daisy = (CSS / "daisyui.min.css").read_text()
+    if "trim_daisyui" not in daisy:  # the full, untrimmed file has everything
+        return
+    others = (CSS / "tailwind.min.css").read_text() + (CSS / "app.css").read_text()
+    missing = sorted(
+        c
+        for c in _template_classes()
+        if DAISYUI.match(c) and _escape(c) not in daisy and _escape(c) not in others
+    )
+    assert not missing, (
+        "DaisyUI classes missing from daisyui.min.css; run ./scripts/build_css.sh: "
+        + ", ".join(missing)
+    )
