@@ -162,9 +162,10 @@
 </dialog>
 
 <script>
+// Runs again whenever the page is swapped in (hx-boost), so top-level names use var.
 // Merchant icon section (see transaction_icon_info in services/merchant_icons.py)
-let txIconInfo = null;
-const txIconFallback = document.getElementById('tx_icon_preview').innerHTML;
+var txIconInfo = null;
+var txIconFallback = document.getElementById('tx_icon_preview').innerHTML;
 function txShowIcon(info, amount) {
   txIconInfo = info || null;
   const section = document.getElementById('tx_icon_section');

@@ -293,7 +293,10 @@ def test_investment_account_counts_by_its_income_and_spending_setting(
 
     set_mode(AccountCashFlow.INCOME)  # only money in with an Income category
     assert income_and_spending() == (Decimal("2205.85"), Decimal("0"))
-    income = client.get("/transactions?type=income", headers={"HX-Request": "true"}).text
+    income = client.get(
+        "/transactions?type=income",
+        headers={"HX-Request": "true", "HX-Target": "tx-table-container"},
+    ).text
     assert "DIVIDEND RECEIVED SPAXX" in income and "YOU SOLD VTI" not in income
     assert "PURCHASE INTO CORE" not in income
 

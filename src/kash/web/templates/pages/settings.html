@@ -61,7 +61,8 @@
   <div class="space-y-6 min-w-0">
 
     <!-- Display -->
-    <form id="display" method="post" action="/settings" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    {# A full reload: theme, text size and currency live outside the page body #}
+    <form id="display" method="post" action="/settings" hx-boost="false" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {{ section_head("sun", "bg-amber-50 text-amber-600", "Display", "Currency and format are for everyone in the household; Kash shows one currency and does not convert. Theme and text size are just for you.") }}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label class="block">
@@ -216,7 +217,7 @@
           <span class="block text-[0.6875rem] text-base-content/50">Off: only when you press "Categorize now" on the AI page.</span></span>
       </label>
 
-      <details class="rounded-xl border border-base-300 px-4 py-2" {% if ai_opts.system_prompt or ai_opts.max_tokens or ai_opts.temperature or ai_opts.batch_size != 25 or not ai_opts.send_examples %}open{% endif %}>
+      <details id="ai-advanced" class="rounded-xl border border-base-300 px-4 py-2" {% if ai_opts.system_prompt or ai_opts.max_tokens or ai_opts.temperature or ai_opts.batch_size != 25 or not ai_opts.send_examples %}open{% endif %}>
         <summary class="cursor-pointer text-sm font-semibold select-none py-1">Advanced</summary>
         <div class="space-y-4 pt-2 pb-2">
           <label class="block">
@@ -253,7 +254,7 @@
           </label>
         </div>
       </details>
-      <details class="text-xs text-base-content/60">
+      <details id="ai-what-is-sent" class="text-xs text-base-content/60">
         <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">What Kash sends to the provider</summary>
         <ul class="mt-2 ml-4 list-disc space-y-0.5">
           <li>Only transactions your rules left uncategorized (never transfers, pending or ignored ones).</li>
@@ -373,7 +374,7 @@
             <form method="post" action="/settings/people/{{ person.id }}/link">
               <button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline" title="{% if joined %}A link to set a new password, if they forgot it{% else %}A new invite link; the old one stops working{% endif %}">{% if joined %}Password link{% else %}New link{% endif %}</button>
             </form>
-            <form method="post" action="/settings/people/{{ person.id }}/remove" onsubmit="return confirm({{ ('Remove ' ~ (person.display_name or person.email) ~ '? They can no longer log in. The household’s data stays as it is.') | tojson | forceescape }})">
+            <form method="post" action="/settings/people/{{ person.id }}/remove" hx-confirm="{{ 'Remove ' ~ (person.display_name or person.email) ~ '? They can no longer log in. The household’s data stays as it is.' }}">
               <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
             </form>
             {% endif %}
@@ -418,7 +419,7 @@
     <div id="data" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {{ section_head("database", "bg-slate-100 text-slate-600", "Data & backup", "Download your data any time. Files are made on the spot from what's in Kash now.") }}
       <div class="rounded-xl border border-base-300 divide-y divide-base-200 overflow-hidden">
-        <a href="/transactions/export.csv" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
+        <a href="/transactions/export.csv" hx-boost="false" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
           <div class="flex items-center gap-3 min-w-0">
             {{ tile("receipt", "bg-emerald-50 text-emerald-600") }}
             <div class="min-w-0">
@@ -428,7 +429,7 @@
           </div>
           <span class="text-base-content/40 flex-shrink-0">{{ icon("download", "w-4 h-4") }}</span>
         </a>
-        <a href="/rules/export" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
+        <a href="/rules/export" hx-boost="false" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
           <div class="flex items-center gap-3 min-w-0">
             {{ tile("rules", "bg-purple-50 text-purple-600") }}
             <div class="min-w-0">
@@ -456,15 +457,20 @@
 
 </div>
 <script>
-  // Highlight the section you're looking at in the desktop menu.
+  // Highlight the section you're looking at in the desktop menu. Runs again whenever the page
+  // is swapped in (hx-boost): the previous copy's listeners are removed first.
   (function () {
+    if (window.kashSettingsSpy) window.kashSettingsSpy.abort();
     const links = [...document.querySelectorAll("[data-settings-link]")];
     const sections = links.map((a) => document.getElementById(a.dataset.settingsLink)).filter(Boolean);
     if (!sections.length) return;
+    const stop = new AbortController();
+    window.kashSettingsSpy = stop;
     let pinnedUntil = 0;  // a clicked section stays marked, even if the page can't scroll it to the top
     const mark = (id) => links.forEach((a) => a.classList.toggle("bg-base-200", a.dataset.settingsLink === id));
     links.forEach((a) => a.addEventListener("click", () => { pinnedUntil = Date.now() + 500; mark(a.dataset.settingsLink); }));
     function update() {
+      if (!document.body.contains(sections[0])) return stop.abort();  // left Settings
       if (Date.now() < pinnedUntil) return;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
       let current = sections[0];
@@ -472,8 +478,8 @@
       if (atBottom) current = sections[sections.length - 1];
       mark(current.id);
     }
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("hashchange", update);
+    window.addEventListener("scroll", update, { passive: true, signal: stop.signal });
+    window.addEventListener("hashchange", update, { signal: stop.signal });
     const linked = links.find((a) => "#" + a.dataset.settingsLink === location.hash);
     if (linked) { pinnedUntil = Date.now() + 500; mark(linked.dataset.settingsLink); } else update();
   })();

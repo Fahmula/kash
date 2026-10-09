@@ -259,7 +259,8 @@ window.kashCustomize = (function () {
       const changed = JSON.stringify(working[d]) !== JSON.stringify(data[d].layout);
       if (changed && !(await send({ device: d, cards: working[d] }))) return;
     }
-    location.reload();
+    close();
+    setTimeout(kashRefresh, 170);  // after the sheet has slid away
   });
 
   document.getElementById("kc-reset").addEventListener("click", () => {

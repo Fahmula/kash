@@ -98,7 +98,7 @@
             <span>Sync with Bank</span>
           </button>
         </form>
-        <form action="/connections/{{ conn.id }}/delete" method="POST" onsubmit="return confirm('Are you sure you want to remove this connection? Existing transactions will be preserved.');" class="inline">
+        <form action="/connections/{{ conn.id }}/delete" method="POST" hx-confirm="Are you sure you want to remove this connection? Existing transactions will be preserved." class="inline">
           <button type="submit" class="btn btn-sm btn-ghost hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl px-2" title="Remove connection" aria-label="Remove connection">
             {{ icon("trash", "w-4 h-4") }}
           </button>
@@ -495,8 +495,8 @@
 </dialog>
 
 <script>
-
-const BANKING_TYPES = ['checking', 'savings', 'cash'];
+// Runs again whenever the page is swapped in (hx-boost), so top-level names use var.
+var BANKING_TYPES = ['checking', 'savings', 'cash'];
 function syncBalanceOption() {
   // Only checking, savings and cash make up the dashboard's banking balance.
   const banking = BANKING_TYPES.includes(document.getElementById('edit-acc-type').value);

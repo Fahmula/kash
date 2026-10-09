@@ -1,6 +1,6 @@
 """Login required for every page, and a same-origin check on form posts (ADR-016, ADR-019)."""
 
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
@@ -14,6 +14,7 @@ from kash.web.deps import OWNER_USER_ID, get_data_provider
 PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz", "/manifest.webmanifest", "/sw.js"}
 PUBLIC_PREFIXES = ("/static/", "/join/")  # /join/<token>: invite links
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+FLASH_PARAMS = {"notice", "error", "synced"}  # one-time messages (base.html)
 
 
 def _same_origin(request: Request) -> bool:
@@ -29,6 +30,32 @@ def _same_origin(request: Request) -> bool:
         return True
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     return urlsplit(source).netloc.lower() == host.split(",")[0].strip().lower()
+
+
+def _stay_on_page(request: Request, response: Response) -> Response:
+    """A save sent from a page in the browser (HTMX, see static/js/kash.js) that redirects
+    back to that page returns to the exact address it was sent from, so its filters, month
+    and open tab survive (``/rules`` -> ``/rules?tab=transfer&q=gas``). Parameters in the
+    redirect win; an old notice or error is dropped. Plain form posts are unchanged."""
+    if request.method not in UNSAFE_METHODS or response.status_code not in (302, 303):
+        return response
+    current = request.headers.get("hx-current-url")
+    location = response.headers.get("location")
+    if not request.headers.get("hx-request") or not current or not location:
+        return response
+    here, there = urlsplit(current), urlsplit(location)
+    if there.scheme or there.netloc or here.path != there.path:
+        return response
+    redirect_params = parse_qsl(there.query, keep_blank_values=True)
+    replaced = FLASH_PARAMS | {key for key, _ in redirect_params}
+    kept = [
+        (key, value)
+        for key, value in parse_qsl(here.query, keep_blank_values=True)
+        if key not in replaced
+    ]
+    query = urlencode(kept + redirect_params)
+    response.headers["location"] = urlunsplit(("", "", there.path, query, there.fragment))
+    return response
 
 
 def _to(request: Request, path: str) -> Response:
@@ -75,4 +102,4 @@ class AuthMiddleware(BaseHTTPMiddleware):
         request.state.font_scale = (
             user.font_scale if user.font_scale in formatting.FONT_SCALES else saved.font_scale
         )
-        return await call_next(request)
+        return _stay_on_page(request, await call_next(request))

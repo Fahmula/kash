@@ -3,6 +3,12 @@
 {% block title %}Rules - Kash{% endblock %}
 
 {% block content %}
+{# The open tab is in the address (?tab=), so a save or Back keeps it #}
+{% set tab = request.query_params.get("tab") %}
+{% if tab not in ("transfer", "recurring", "all") %}{% set tab = "categorization" %}{% endif %}
+{% macro tab_class(name) -%}
+px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 {% if tab == name %}bg-emerald-600 text-white shadow-xs{% else %}bg-white text-slate-600 hover:text-slate-900 border border-slate-200{% endif %}
+{%- endmacro %}
 <div class="space-y-6 max-w-5xl mx-auto pb-12" id="rules-container">
 
   <!-- Category ID / Name Map for display -->
@@ -22,6 +28,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <a
         href="/rules/export"
+        hx-boost="false"
         class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
         title="Export rules to JSON"
       >
@@ -76,7 +83,7 @@
       type="button"
       id="tab-btn-cat"
       onclick="switchRuleTab('categorization')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-emerald-600 text-white shadow-xs"
+      class="{{ tab_class('categorization') }}"
     >
       <span>Categorization Rules</span>
       <span id="tab-badge-cat" class="px-2 py-0.5 rounded-full bg-emerald-700/60 text-emerald-100 text-[0.6875rem] font-bold">
@@ -88,7 +95,7 @@
       type="button"
       id="tab-btn-transfer"
       onclick="switchRuleTab('transfer')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('transfer') }}"
     >
       <span>Transfer Matching</span>
       <span id="tab-badge-transfer" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[0.6875rem] font-bold">
@@ -100,7 +107,7 @@
       type="button"
       id="tab-btn-recurring"
       onclick="switchRuleTab('recurring')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('recurring') }}"
     >
       <span>Recurring Matching</span>
       <span id="tab-badge-recurring" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[0.6875rem] font-bold">
@@ -112,7 +119,7 @@
       type="button"
       id="tab-btn-all"
       onclick="switchRuleTab('all')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('all') }}"
     >
       <span>View All</span>
     </button>
@@ -122,7 +129,7 @@
   <!-- ========================================== -->
   <!-- 1. CATEGORIZATION RULES SECTION             -->
   <!-- ========================================== -->
-  <div id="section-categorization" class="rule-section space-y-4">
+  <div id="section-categorization" class="rule-section space-y-4{% if tab not in ('categorization', 'all') %} hidden{% endif %}">
     
     <!-- Section Header Bar -->
     <div class="flex items-center justify-between">
@@ -142,26 +149,29 @@
 
     <!-- Filter and Search Bar Card (Matches Transactions Page) -->
     <div class="kash-card p-3.5 bg-white border border-slate-100 shadow-sm rounded-2xl">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-        <!-- Search Input -->
+      <form action="/rules" method="get" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+        <!-- Search Input (Enter searches) -->
         <div class="md:col-span-5 relative">
           <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             {{ icon("search", "w-4 h-4") }}
           </span>
           <input
-            type="text"
+            type="search"
             id="rules-search-input"
+            name="q"
             value="{{ current_q }}"
+            aria-label="Search rules"
             placeholder="Search rules by pattern or description..."
             class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            onkeydown="if(event.key === 'Enter') { window.location.href='/rules?q=' + encodeURIComponent(this.value) + '&sort={{ current_sort }}&status={{ current_status }}&cat_id={{ current_cat_id }}'; }"
           />
         </div>
 
         <!-- Category Dropdown -->
         <div class="md:col-span-3">
           <select
-            onchange="window.location.href='/rules?cat_id='+this.value+'&status={{ current_status }}&sort={{ current_sort }}&q={{ current_q }}'"
+            name="cat_id"
+            aria-label="Category"
+            onchange="this.form.requestSubmit()"
             class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="all" {% if current_cat_id == 'all' %}selected{% endif %}>All categories</option>
@@ -174,7 +184,9 @@
         <!-- Status Dropdown -->
         <div class="md:col-span-2">
           <select
-            onchange="window.location.href='/rules?status='+this.value+'&cat_id={{ current_cat_id }}&sort={{ current_sort }}&q={{ current_q }}'"
+            name="status"
+            aria-label="Status"
+            onchange="this.form.requestSubmit()"
             class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="all" {% if current_status == 'all' %}selected{% endif %}>All statuses</option>
@@ -186,7 +198,9 @@
         <!-- Sort Dropdown -->
         <div class="md:col-span-2">
           <select
-            onchange="window.location.href='/rules?sort='+this.value+'&status={{ current_status }}&cat_id={{ current_cat_id }}&q={{ current_q }}'"
+            name="sort"
+            aria-label="Sort"
+            onchange="this.form.requestSubmit()"
             class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="priority" {% if current_sort == 'priority' %}selected{% endif %}>Sort: Priority</option>
@@ -194,7 +208,7 @@
             <option value="category" {% if current_sort == 'category' %}selected{% endif %}>Sort: Category</option>
           </select>
         </div>
-      </div>
+      </form>
     </div>
 
     <!-- Rule Items Card List -->
@@ -309,7 +323,7 @@
   <!-- ========================================== -->
   <!-- 2. TRANSFER MATCHING RULES SECTION         -->
   <!-- ========================================== -->
-  <div id="section-transfer" class="rule-section space-y-4 hidden">
+  <div id="section-transfer" class="rule-section space-y-4{% if tab not in ('transfer', 'all') %} hidden{% endif %}">
     <!-- Header -->
     <div class="flex items-center justify-between">
       <div>
@@ -441,7 +455,7 @@
   <!-- ========================================== -->
   <!-- 3. RECURRING MATCHING RULES SECTION        -->
   <!-- ========================================== -->
-  <div id="section-recurring" class="rule-section space-y-4 hidden">
+  <div id="section-recurring" class="rule-section space-y-4{% if tab not in ('recurring', 'all') %} hidden{% endif %}">
     <!-- Header -->
     <div class="flex items-center justify-between">
       <div>
@@ -1165,7 +1179,8 @@
       <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <form method="POST" action="/rules/import/preview" enctype="multipart/form-data" class="space-y-4">
+    {# A normal page load: the preview page is the answer to this POST #}
+    <form method="POST" action="/rules/import/preview" enctype="multipart/form-data" hx-boost="false" class="space-y-4">
       <input
         type="file"
         name="file"
@@ -1194,9 +1209,10 @@
 
 <!-- Client JS for tabs, dynamic condition/action rows, and modals -->
 <script>
-  const allCategoriesData = [
+  // Runs again whenever the page is swapped in (hx-boost), so top-level names use var.
+  var allCategoriesData = [
     {% for c in categories %}
-    { id: "{{ c.id }}", name: "{{ c.name | escape }}" },
+    { id: "{{ c.id }}", name: {{ c.name | tojson }} },
     {% endfor %}
   ];
 
@@ -1224,6 +1240,12 @@
         btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200';
       }
     });
+
+    // Keep the tab in the address, so a save or Back comes back to it
+    const url = new URL(location.href);
+    if (tab === 'categorization') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    kashReplaceUrl(url.pathname + url.search + url.hash);
 
     // Show/hide sections
     if (tab === 'all') {
@@ -1346,23 +1368,24 @@
     const row = document.createElement('div');
     row.className = 'action-row grid grid-cols-12 gap-2 items-center';
     
-    let optionsHtml = '<option value="" disabled>Select category...</option>';
-    allCategoriesData.forEach(c => {
-      const sel = (String(c.id) === String(val)) ? 'selected' : '';
-      optionsHtml += `<option value="${c.id}" ${sel}>${c.name}</option>`;
-    });
-
     row.innerHTML = `
       <select name="action_op[]" class="col-span-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
         <option value="set_category" ${op === 'set_category' ? 'selected' : ''}>Set category</option>
         <option value="set_description" ${op === 'set_description' ? 'selected' : ''}>Clean description</option>
         <option value="set_merchant" ${op === 'set_merchant' ? 'selected' : ''}>Set merchant</option>
       </select>
-      <select name="action_val[]" required class="col-span-7 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
-        ${optionsHtml}
-      </select>
+      <select name="action_val[]" required class="col-span-7 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"></select>
       <button type="button" onclick="this.closest('.action-row').remove()" class="col-span-1 text-slate-400 hover:text-rose-600 transition-colors">✕</button>
     `;
+    // Options as elements, so category names are never read as HTML
+    const choices = row.querySelector('select[name="action_val[]"]');
+    const placeholder = new Option('Select category...', '');
+    placeholder.disabled = true;
+    choices.add(placeholder);
+    allCategoriesData.forEach(c => {
+      const sel = String(c.id) === String(val);
+      choices.add(new Option(c.name, c.id, sel, sel));
+    });
     container.appendChild(row);
   }
 

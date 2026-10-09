@@ -501,7 +501,7 @@ async def toggle_rule(rule_id: UUID, provider: Provider) -> RedirectResponse:
 async def delete_rule(request: Request, rule_id: UUID, provider: Provider) -> Response:
     """Delete a rule."""
     await provider.rules.delete_rule(rule_id)
-    if request.headers.get("hx-request"):
+    if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return Response(content="", status_code=200)
     return redirect_to("/rules")
 
@@ -511,7 +511,7 @@ async def run_all_rules(request: Request, provider: Provider) -> Response:
     """Re-run all active rules over existing transactions."""
     changed = await provider.rules.apply_all_rules(OWNER_USER_ID)
     linked = await link_transfers(provider, OWNER_USER_ID)
-    if request.headers.get("hx-request"):
+    if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return HTMLResponse(
             '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 text-xs py-2 px-3 '
             'border border-emerald-500/20 rounded-xl flex items-center justify-between">'
@@ -519,4 +519,7 @@ async def run_all_rules(request: Request, provider: Provider) -> Response:
             f"<strong>{linked}</strong> transfers paired.</span>"
             "</div>"
         )
-    return redirect_to("/rules")
+    return redirect_to(
+        "/rules",
+        notice=f"Rules applied: {changed} transactions updated, {linked} transfers paired.",
+    )
