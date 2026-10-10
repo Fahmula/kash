@@ -315,9 +315,9 @@ class BankSyncService:
         A transaction is the same as a saved one when it has its provider id, or else
         when date, amount and description match a saved one of the same account whose
         id the provider no longer sends (a pending charge posted under a new id, or a
-        bank re-added in SimpleFIN). That saved row is updated, not duplicated, and
-        each saved row matches at most one incoming transaction (``claimed``), so two
-        identical purchases on one day both stay.
+        bank re-added in SimpleFIN): ``_saved_under_old_id``. That saved row is
+        updated, not duplicated, and each saved row matches at most one incoming
+        transaction (``claimed``), so two identical purchases on one day both stay.
         """
         transactions = self.data_provider.transactions
         all_rules = await self.data_provider.rules.list_rules(user_id)
@@ -343,26 +343,22 @@ class BankSyncService:
 
             existing = await transactions.get_by_external_id(local_account_id, ext_tx.external_id)
             if existing is None:
-                existing = next(
-                    (
-                        t
-                        for t in await transactions.list_by_fingerprint(
-                            local_account_id, fingerprint
-                        )
-                        if t.id not in claimed and t.external_id not in sent[local_account_id]
-                    ),
-                    None,
+                existing = await self._saved_under_old_id(
+                    user_id, local_account_id, ext_tx, fingerprint, sent[local_account_id], claimed
                 )
 
             if existing is not None:
                 claimed.add(existing.id)
                 rekeyed = existing.external_id != ext_tx.external_id
                 changed = _apply_bank_update(existing, ext_tx, tx_date, tx_type)
-                if rekeyed or changed:
-                    existing.external_id = ext_tx.external_id  # follow the bank's current id
-                    existing.fingerprint = generate_transaction_fingerprint(
-                        local_account_id, existing.date, existing.amount, ext_tx.description
-                    )
+                # Follow the bank's current id and wording, so the next time its id
+                # changes (a re-added bank) this row is still recognized
+                current = generate_transaction_fingerprint(
+                    local_account_id, existing.date, existing.amount, ext_tx.description
+                )
+                if rekeyed or changed or existing.fingerprint != current:
+                    existing.external_id = ext_tx.external_id
+                    existing.fingerprint = current
                     await transactions.update_transaction(existing)
                 if changed:
                     result.updated_transactions_count += 1
@@ -398,6 +394,45 @@ class BankSyncService:
             imported.append(created_tx)
             result.new_transactions_count += 1
         return imported
+
+    async def _saved_under_old_id(
+        self,
+        user_id: UUID,
+        account_id: UUID,
+        ext_tx: ExternalTransaction,
+        fingerprint: str,
+        sent: set[str],
+        claimed: set[UUID],
+    ) -> Transaction | None:
+        """The saved transaction an incoming one is, though it came under another id:
+        same account, date, amount and description, and the provider no longer sends
+        the saved one's id. The description may differ in how a reference number is
+        masked (``identity.normalize_description``)."""
+        transactions = self.data_provider.transactions
+
+        def free(t: Transaction) -> bool:
+            return t.id not in claimed and t.external_id not in sent
+
+        exact = await transactions.list_by_fingerprint(account_id, fingerprint)
+        found = next((t for t in exact if free(t)), None)
+        if found is not None:
+            return found
+        tx_date = ext_tx.posted_at.date()
+        wanted = identity.normalize_description(ext_tx.description)
+        same_day = await transactions.list_transactions(
+            user_id, account_id=account_id, start_date=tx_date, end_date=tx_date, limit=100_000
+        )
+        return next(
+            (
+                t
+                for t in sorted(same_day, key=lambda t: t.created_at)
+                if t.source == TransactionSource.SYNC
+                and t.amount == ext_tx.amount
+                and free(t)
+                and identity.normalize_description(t.original_description) == wanted
+            ),
+            None,
+        )
 
     async def _remove_stale_pending(
         self,

@@ -266,6 +266,60 @@ async def test_reconnect_with_new_ids_reuses_accounts_and_history(env) -> None:
     assert len(await env.accounts()) == 2 and len(await env.transactions()) == 4
 
 
+async def test_reconnect_matches_reference_numbers_masked_differently(env) -> None:
+    """Regression: after a bank was re-added in SimpleFIN, two Zelle transfers were
+    imported twice: Kash had "...XXXX1358..." and the bank sent "...88881358..."."""
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-old")],
+        transactions=[
+            tx("TRN-a", "ACT-old", "-1000.00", "To M / C TRNSFRXXXX1358 - ZELLE", days_ago=8),
+            tx("TRN-b", "ACT-old", "50.00", "Deposit S / S POP XXXX0042 - ZELLE", days_ago=5),
+        ],
+    )
+    await env.sync()
+    saved = {t.external_id: t.id for t in await env.transactions()}
+
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-new")],
+        transactions=[
+            tx("TRN-a2", "ACT-new", "-1000.00", "To M / C TRNSFR88881358 - ZELLE", days_ago=8),
+            tx("TRN-b2", "ACT-new", "50.00", "Deposit S / S POP 88850042 - ZELLE", days_ago=5),
+            # Same day and amount, another reference number: another transfer
+            tx("TRN-c2", "ACT-new", "50.00", "Deposit S / S POP 88850077 - ZELLE", days_ago=5),
+        ],
+    )
+    result = await env.sync()
+
+    assert (result.relinked_accounts_count, result.new_transactions_count) == (1, 1)
+    after = {t.external_id: t.id for t in await env.transactions()}
+    assert after.keys() == {"TRN-a2", "TRN-b2", "TRN-c2"}
+    assert (after["TRN-a2"], after["TRN-b2"]) == (saved["TRN-a"], saved["TRN-b"])
+
+
+async def test_reconnect_after_the_bank_reworded_a_transaction(env) -> None:
+    """A transaction the bank renamed under the same id is still recognized when the
+    ids change later (bank re-added), though Kash keeps the description it first saw."""
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-old")],
+        transactions=[tx("TRN-a", "ACT-old", "-4.50", "PURCHASE AUTHORIZED COFFEE", days_ago=1)],
+    )
+    await env.sync()
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-old")],
+        transactions=[tx("TRN-a", "ACT-old", "-4.50", "COFFEE SHOP", days_ago=1)],
+    )
+    assert (await env.sync()).new_transactions_count == 0
+
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-new")],
+        transactions=[tx("TRN-a2", "ACT-new", "-4.50", "COFFEE SHOP", days_ago=1)],
+    )
+    result = await env.sync()
+    assert (result.relinked_accounts_count, result.new_transactions_count) == (1, 0)
+    (kept,) = await env.transactions()
+    assert (kept.external_id, kept.original_description) == ("TRN-a2", "PURCHASE AUTHORIZED COFFEE")
+
+
 async def test_repeated_syncs_are_idempotent(env) -> None:
     env.bank.answer = ExternalAccountSet(
         accounts=[account("ACT-1")],
@@ -524,6 +578,21 @@ async def test_account_without_digits(env) -> None:
     sure = await env.sync()
     assert (sure.relinked_accounts_count, sure.new_accounts_count) == (1, 0)
     assert (await _connection(env)).pending_accounts == []
+    assert len(await env.accounts()) == 1 and len(await env.transactions()) == 1
+
+
+async def test_shared_transactions_count_however_the_bank_masks_numbers(env) -> None:
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-1", name="Brokerage", mask=None)],
+        transactions=[tx("TRN-1", "ACT-1", "-42.00", "TRANSFER XXXX1358", days_ago=1)],
+    )
+    await env.sync()
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-2", name="Brokerage", mask=None)],
+        transactions=[tx("TRN-9", "ACT-2", "-42.00", "TRANSFER 88881358", days_ago=1)],
+    )
+    result = await env.sync()
+    assert (result.relinked_accounts_count, result.new_accounts_count) == (1, 0)
     assert len(await env.accounts()) == 1 and len(await env.transactions()) == 1
 
 

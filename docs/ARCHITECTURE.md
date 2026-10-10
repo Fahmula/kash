@@ -205,7 +205,7 @@ class BankProvider(Protocol):
   - SimpleFIN rate limits access to 24 requests/day.
   - Kash schedules automated background sync every 12 hours (2 requests/day).
   - Sync uses 45-day overlapping windows to catch retroactive posted transactions while staying within the 90-day SimpleFIN query boundary.
-- **Deduplication**: Transactions are assigned a deterministic fingerprint `hash(account_id, date, amount, external_id or clean_description)`. Re-synced charges are updated in-place without creating duplicates.
+- **Deduplication**: A transaction is matched by its provider id, else (the id changed: pending posted under a new id, bank re-added in SimpleFIN) to a saved one whose id the provider no longer sends, by `fingerprint = hash(account_id, date, amount, description)` (kept on the bank's latest wording) or by the same date and amount with a description equal apart from masked reference numbers. Matches are updated in place, never duplicated.
 
 ---
 

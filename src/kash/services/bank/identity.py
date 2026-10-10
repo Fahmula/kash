@@ -22,6 +22,7 @@ three outcomes:
   a savings account next to a checking account). A connection's first sync never asks.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -33,15 +34,26 @@ from kash.domain.models import Account, ExternalAccount, ExternalTransaction, Tr
 
 TxKey = tuple[date, Decimal, str]
 
+# A reference number, masked or not ("xxxx1358", "88881358", "****1358", "#0324")
+_REFERENCE = re.compile(r"[0-9x*#]{4,}")
+
 
 def normalize_name(name: str | None) -> str:
     """Case- and spacing-insensitive form of an account name."""
     return " ".join((name or "").lower().split())
 
 
+def normalize_description(description: str) -> str:
+    """Form of a transaction description that two records of one bank transaction
+    share: case- and spacing-insensitive, and reference numbers count by their last 4
+    characters only, because banks mask them differently over time (the same Zelle
+    transfer is "TRNSFR88881358" in one answer and "TRNSFRXXXX1358" in another)."""
+    return _REFERENCE.sub(lambda m: m.group()[-4:], normalize_name(description))[:60]
+
+
 def transaction_key(tx_date: date, amount: Decimal, description: str) -> TxKey:
     """What makes two records the same bank transaction, ignoring provider ids."""
-    return (tx_date, Decimal(amount).quantize(Decimal("0.01")), normalize_name(description)[:60])
+    return (tx_date, Decimal(amount).quantize(Decimal("0.01")), normalize_description(description))
 
 
 def history_keys(transactions: Iterable[Transaction]) -> Counter[TxKey]:
