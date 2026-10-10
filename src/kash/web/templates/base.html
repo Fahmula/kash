@@ -16,12 +16,6 @@
       apply();
       query.addEventListener("change", apply);
     })();
-    // Money in the browser, formatted like the server does (Settings → currency/format).
-    window.kashMoney = (function () {
-      const plain = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }} });
-      const signed = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }}, signDisplay: "exceptZero" });
-      return (value, sign) => (sign ? signed : plain).format(value);
-    })();
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -115,7 +109,7 @@
         <span>Settings</span>
       </a>
 
-      <a href="/settings#data" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white hover:bg-white/5">
+      <a href="/settings?section=data#data" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white hover:bg-white/5">
         {{ icon("database", "w-4 h-4") }}
         <span>Data &amp; backup</span>
       </a>
@@ -217,6 +211,13 @@
   </nav>
 
   <script>
+    // Money in the browser, formatted like the server does (Settings → currency/format). In the
+    // body, so it follows a change made without a full reload.
+    window.kashMoney = (function () {
+      const plain = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }} });
+      const signed = new Intl.NumberFormat({{ ui.fmt.intl | tojson }}, { style: "currency", currency: {{ ui.currency | tojson }}, signDisplay: "exceptZero" });
+      return (value, sign) => (sign ? signed : plain).format(value);
+    })();
     // Merchant logo that can't load: show the box's normal icon instead (components/merchant_icon.html).
     function kashLogoFailed(img) {
       const box = img.parentElement;
