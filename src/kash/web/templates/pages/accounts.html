@@ -7,7 +7,7 @@
 {% elif acc.cash_flow.value == "none" %}<span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[0.625rem]" title="Not counted in income, spending, budgets or reports; still in net worth">Not in income &amp; spending</span>{% endif %}
 {%- endmacro %}
 {% macro balance_date(acc) -%}
-{% if acc.connection_id %}<div class="text-[0.6875rem] text-slate-400 mt-0.5" title="When the bank last reported this balance to SimpleFIN">{% if acc.balance_as_of %}as of {{ acc.balance_as_of | day }}<span class="hidden sm:inline">, {{ acc.balance_as_of | clock }}</span>{% else %}balance date unknown{% endif %}</div>{% endif %}
+{% if acc.connection_id %}<div class="text-[0.6875rem] text-slate-400 mt-0.5" title="When the bank last reported this balance to SimpleFIN">{% if acc.balance_as_of %}as of <span class="whitespace-nowrap">{{ acc.balance_as_of | day }},</span> <span class="whitespace-nowrap">{{ acc.balance_as_of | clock }}</span>{% else %}balance date unknown{% endif %}</div>{% endif %}
 {%- endmacro %}
 {% block content %}
 <div class="space-y-5 max-w-4xl mx-auto pb-6">
@@ -193,9 +193,9 @@
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.capitalize() }}{% endif %}</span>
-              <span>•</span>
-              <span class="capitalize">{{ acc.account_type }}</span>
+              <span>{% if acc.mask %}••••&nbsp;{{ acc.mask }}{% else %}{{ acc.account_type.capitalize() }}{% endif %}</span>
+              <span class="hidden sm:inline">•</span>
+              <span class="hidden sm:inline capitalize">{{ acc.account_type }}</span>
             </div>
             {{ balance_date(acc) }}
           </div>
@@ -255,9 +255,9 @@
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}Brokerage / Portfolio{% endif %}</span>
-              <span>•</span>
-              <span>{% if acc.cash_flow.value == "income" %}Income only in income &amp; spending{% elif acc.cash_flow.value == "none" %}Not in income &amp; spending{% else %}In income &amp; spending{% endif %}</span>
+              <span>{% if acc.mask %}••••&nbsp;{{ acc.mask }}{% else %}Brokerage / Portfolio{% endif %}</span>
+              <span class="hidden sm:inline">•</span>
+              <span class="hidden sm:inline">{% if acc.cash_flow.value == "income" %}Income only in income &amp; spending{% elif acc.cash_flow.value == "none" %}Not in income &amp; spending{% else %}In income &amp; spending{% endif %}</span>
             </div>
             {{ balance_date(acc) }}
           </div>
@@ -315,9 +315,9 @@
               {% endif %}
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-              <span>{% if acc.mask %}•••• {{ acc.mask }}{% else %}{{ acc.account_type.replace('_', ' ').capitalize() }}{% endif %}</span>
-              <span>•</span>
-              <span class="capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
+              <span>{% if acc.mask %}••••&nbsp;{{ acc.mask }}{% else %}{{ acc.account_type.replace('_', ' ').capitalize() }}{% endif %}</span>
+              <span class="hidden sm:inline">•</span>
+              <span class="hidden sm:inline capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
             </div>
             {{ balance_date(acc) }}
           </div>
