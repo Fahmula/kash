@@ -1,5 +1,6 @@
 """Bank connection pages and routes (bank sync uses the in-test fake provider)."""
 
+import re
 from decimal import Decimal
 
 from kash.owner import OWNER_USER_ID
@@ -75,6 +76,9 @@ def test_balance_date_is_stored_and_shown_per_account(client, run, provider):
 
     page = client.get("/accounts").text
     assert "as of " in page and "balance date unknown" in page
+    as_of = re.search(r"as of (.*?)</div>", page).group(1)
+    assert re.search(r"\d{1,2}:\d{2}", as_of), as_of  # the time, not just the date
+    assert "hidden" not in as_of  # on phones too
 
 
 def test_accounts_shows_every_connection_and_its_error(client, run, provider):
