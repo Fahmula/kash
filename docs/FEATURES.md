@@ -59,7 +59,7 @@ The transaction ledger is the operational core of Kash, providing fast searching
 - **Pending vs. Posted Status**: Clear visual badges for pending charges synced from banks. Pending items update balances when converted to posted.
 - **Split Transactions**: A single transaction can be split across multiple categories and notes while ensuring the sum of splits strictly equals the parent transaction amount.
 - **Transfer Detection & Pairing**: Automatic detection of transfers between user accounts (e.g. a debit of $500 from Checking and a credit of $500 to Savings on the same day). Paired transfers are excluded from income and expense calculations to prevent double counting.
-- **Duplicate Prevention**: Multi-layered deduplication based on bank-provided external IDs, combined with fuzzy fallback matching on (date +/- 1 day, exact amount, normalized description).
+- **Duplicate Prevention**: Transactions are matched by the bank's id; when the id changes (a pending charge posting under a new id, a bank re-added in SimpleFIN) by same account, date and amount plus the description, ignoring how the bank masks reference numbers (`XXXX1358` / `88881358`).
 - **Bulk Editing**: Multi-select transactions to apply categories, re-run rules, mark as reviewed, or delete in bulk.
 
 ---
