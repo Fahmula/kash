@@ -124,6 +124,38 @@
     }
   });
 
+  // --- Theme and text size --------------------------------------------------------------
+
+  // They live on <html>, which a swap keeps: take them (and the status-bar colour) from each
+  // new page, so a Settings → Display save shows at once. "Follow system" follows it live.
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  function followSystem() {
+    const html = document.documentElement;
+    if (html.dataset.themeSetting === "system") {
+      html.setAttribute("data-theme", systemDark.matches ? "dark" : "light");
+    }
+  }
+  systemDark.addEventListener("change", followSystem);
+
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    const page = e.detail.serverResponse;
+    if (!e.detail.shouldSwap || e.detail.target !== document.body || typeof page !== "string") return;
+    const tag = /<html\b([^>]*)>/i.exec(page.slice(0, 2000));
+    if (!tag) return;
+    const attr = (name) => (new RegExp(`\\s${name}="([^"]*)"`).exec(tag[1]) || [])[1];
+    const html = document.documentElement;
+    html.dataset.themeSetting = attr("data-theme-setting") || html.dataset.themeSetting;
+    html.setAttribute("data-theme", attr("data-theme") || "light");
+    html.style.fontSize = (/font-size:\s*([\d.]+%)/.exec(attr("style") || "") || [])[1] || "";
+    followSystem();
+    const head = page.slice(0, page.search(/<\/head>/i));
+    const colors = [...head.matchAll(/<meta name="theme-color"[^>]*>/g)].map((m) => m[0]).join("");
+    if (colors) {
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+      document.head.insertAdjacentHTML("beforeend", colors);
+    }
+  });
+
   // --- Page transitions ----------------------------------------------------------------
 
   // Animate only moving to another page; updates in place and Back stay instant.

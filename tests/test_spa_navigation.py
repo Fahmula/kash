@@ -155,5 +155,34 @@ def test_downloads_and_full_reloads_opt_out_of_boosting(client) -> None:
     settings = client.get("/settings").text
     assert 'href="/transactions/export.csv" hx-boost="false"' in settings
     assert 'href="/rules/export" hx-boost="false"' in settings
-    assert 'id="display" method="post" action="/settings" hx-boost="false"' in settings
+    # Display saves in place too: kash.js takes theme and text size from the new page
+    assert 'id="display" method="post" action="/settings" hx-boost="false"' not in settings
     assert 'action="/logout" hx-boost="false"' in settings
+
+
+def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
+    menu = client.get("/settings").text
+    for section in ("display", "sync", "ai", "account", "people", "data"):
+        assert f'href="/settings?section={section}"' in menu
+    assert "USD · " in menu and "1 person" in menu  # live summaries
+    # Without a section, every card is hidden on phones (the menu shows instead)
+    assert menu.count("kash-settings-section max-lg:hidden") == 6
+
+    ai = client.get("/settings?section=ai").text
+    assert 'href="/settings" class="lg:hidden' in ai  # back to the menu
+    assert 'id="ai" method="post" action="/settings/ai" class="kash-settings-section scroll' in ai
+    assert ai.count("kash-settings-section max-lg:hidden") == 5
+    assert 'href="/settings?section=display"' not in ai  # no menu on a section's screen
+
+    unknown = client.get("/settings?section=nope").text
+    assert unknown.count("kash-settings-section max-lg:hidden") == 6
+
+
+def test_a_save_from_a_settings_screen_stays_on_it(client) -> None:
+    resp = client.post(
+        "/settings/sync",
+        data={"interval": "4", "timezone": "UTC"},
+        headers={**BOOSTED, "HX-Current-URL": "http://testserver/settings?section=sync"},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"] == "/settings?section=sync&notice=Sync+settings+saved."
