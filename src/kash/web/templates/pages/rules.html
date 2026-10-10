@@ -3,66 +3,57 @@
 {% block title %}Rules - Kash{% endblock %}
 
 {% block content %}
+{# The open tab is in the address (?tab=), so a save or Back keeps it #}
+{% set tab = request.query_params.get("tab") %}
+{% if tab not in ("transfer", "recurring", "all") %}{% set tab = "categorization" %}{% endif %}
+{% macro tab_class(name) -%}
+px-2.5 md:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 md:gap-2 shrink-0 whitespace-nowrap {% if tab == name %}bg-emerald-600 text-white shadow-xs{% else %}bg-white text-slate-600 hover:text-slate-900 border border-slate-200{% endif %}
+{%- endmacro %}
+{% macro badge_class(name) -%}
+px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emerald-700/60 text-emerald-100{% else %}bg-slate-100 text-slate-700{% endif %}
+{%- endmacro %}
 <div class="space-y-6 max-w-5xl mx-auto pb-12" id="rules-container">
 
-  <!-- Category ID / Name Map for display -->
-  {% set cat_map = {} %}
-  {% for c in categories %}
-    {% set _ = cat_map.update({(c.id|string): c.name}) %}
-  {% endfor %}
 
   <!-- Top Page Header matching Transactions/Accounts -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
-    <div>
+  <div class="flex items-start justify-between gap-3 md:flex-col md:items-stretch lg:flex-row lg:items-center pt-1 pb-1">
+    <div class="min-w-0">
       <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Rules</h2>
       <p class="text-xs text-slate-400 mt-0.5">Automate categorization, transfer matching, and recurring bill detection</p>
     </div>
 
-    <!-- Header Actions -->
-    <div class="flex flex-wrap items-center gap-2">
-      <a
-        href="/rules/export"
-        class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-        title="Export rules to JSON"
-      >
-        {{ icon("export", "w-3.5 h-3.5 text-slate-500") }}
-        <span>Export</span>
-      </a>
-
-      <button
-        type="button"
-        onclick="document.getElementById('import_rules_modal').showModal()"
-        class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-        title="Import rules from JSON"
-      >
-        {{ icon("import", "w-3.5 h-3.5 text-slate-500") }}
-        <span>Import</span>
-      </button>
-
-      <button
-        type="button"
-        onclick="document.getElementById('rule_packs_modal').showModal()"
-        class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-      >
-        {{ icon("package", "w-3.5 h-3.5 text-slate-500") }}
-        <span>Rule Packs</span>
-      </button>
-
-      <form action="/rules/apply-all" method="POST" class="inline">
-        <button
-          type="submit"
-          class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-          title="Reapply all rules across transaction ledger"
-        >
-          {{ icon("refresh-cw", "w-3.5 h-3.5 text-slate-500") }}
-          <span>Reset and reapply</span>
+    <!-- Header Actions: phones get ⋯ (the others, in a sheet) and +, like Transactions -->
+    <div class="flex items-center gap-2 shrink-0 md:flex-wrap lg:justify-end">
+      <div class="hidden md:flex flex-wrap items-center lg:justify-end gap-2">
+        <a href="/rules/export" hx-boost="false" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5" title="Export rules to JSON">
+          {{ icon("export", "w-3.5 h-3.5 text-slate-500") }}
+          <span>Export</span>
+        </a>
+        <button type="button" onclick="document.getElementById('import_rules_modal').showModal()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5" title="Import rules from JSON">
+          {{ icon("import", "w-3.5 h-3.5 text-slate-500") }}
+          <span>Import</span>
         </button>
-      </form>
-
+        <button type="button" onclick="document.getElementById('rule_packs_modal').showModal()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5">
+          {{ icon("package", "w-3.5 h-3.5 text-slate-500") }}
+          <span>Rule Packs</span>
+        </button>
+        <form action="/rules/apply-all" method="POST" class="inline">
+          <button type="submit" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5" title="Reapply all rules across transaction ledger">
+            {{ icon("refresh-cw", "w-3.5 h-3.5 text-slate-500") }}
+            <span>Reset and reapply</span>
+          </button>
+        </form>
+      </div>
+      <button type="button" onclick="document.getElementById('rule_actions_modal').showModal()" class="md:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="More" aria-label="Import, export and more">
+        {{ icon("more", "w-4 h-4") }}
+      </button>
+      <button type="button" onclick="document.getElementById('new_rule_modal').showModal()" class="md:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="New Rule" aria-label="New Rule">
+        {{ icon("plus", "w-4 h-4") }}
+      </button>
       <button
         type="button"
         onclick="document.getElementById('new_rule_modal').showModal()"
-        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+        class="hidden md:flex md:order-first lg:order-none px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors items-center gap-1.5"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Rule</span>
@@ -71,15 +62,15 @@
   </div>
 
   <!-- Tab Switcher (Segmented Control) -->
-  <div class="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto">
+  <div class="kash-chip-row flex items-center gap-1.5 md:gap-2 border-b border-slate-200 pb-3 overflow-x-auto">
     <button
       type="button"
       id="tab-btn-cat"
       onclick="switchRuleTab('categorization')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-emerald-600 text-white shadow-xs"
+      class="{{ tab_class('categorization') }}"
     >
-      <span>Categorization Rules</span>
-      <span id="tab-badge-cat" class="px-2 py-0.5 rounded-full bg-emerald-700/60 text-emerald-100 text-[0.6875rem] font-bold">
+      <span class="lg:hidden">Categorize</span><span class="hidden lg:inline">Categorization Rules</span>
+      <span id="tab-badge-cat" data-tab-count class="{{ badge_class('categorization') }}">
         {{ categorization_rules|length }}
       </span>
     </button>
@@ -88,10 +79,10 @@
       type="button"
       id="tab-btn-transfer"
       onclick="switchRuleTab('transfer')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('transfer') }}"
     >
-      <span>Transfer Matching</span>
-      <span id="tab-badge-transfer" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[0.6875rem] font-bold">
+      <span class="lg:hidden">Transfers</span><span class="hidden lg:inline">Transfer Matching</span>
+      <span id="tab-badge-transfer" data-tab-count class="{{ badge_class('transfer') }}">
         {{ transfer_rules|length }}
       </span>
     </button>
@@ -100,10 +91,10 @@
       type="button"
       id="tab-btn-recurring"
       onclick="switchRuleTab('recurring')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('recurring') }}"
     >
-      <span>Recurring Matching</span>
-      <span id="tab-badge-recurring" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[0.6875rem] font-bold">
+      <span class="lg:hidden">Recurring</span><span class="hidden lg:inline">Recurring Matching</span>
+      <span id="tab-badge-recurring" data-tab-count class="{{ badge_class('recurring') }}">
         {{ recurring_rules|length }}
       </span>
     </button>
@@ -112,9 +103,9 @@
       type="button"
       id="tab-btn-all"
       onclick="switchRuleTab('all')"
-      class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+      class="{{ tab_class('all') }} max-md:hidden"
     >
-      <span>View All</span>
+      <span class="lg:hidden">All</span><span class="hidden lg:inline">View All</span>
     </button>
   </div>
 
@@ -122,7 +113,7 @@
   <!-- ========================================== -->
   <!-- 1. CATEGORIZATION RULES SECTION             -->
   <!-- ========================================== -->
-  <div id="section-categorization" class="rule-section space-y-4">
+  <div id="section-categorization" class="rule-section space-y-4{% if tab not in ('categorization', 'all') %} hidden{% endif %}">
     
     <!-- Section Header Bar -->
     <div class="flex items-center justify-between">
@@ -133,7 +124,7 @@
       <button
         type="button"
         onclick="document.getElementById('new_rule_modal').showModal()"
-        class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5"
+        class="hidden md:flex px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition-colors items-center gap-1.5 shrink-0"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>Add Rule</span>
@@ -142,29 +133,32 @@
 
     <!-- Filter and Search Bar Card (Matches Transactions Page) -->
     <div class="kash-card p-3.5 bg-white border border-slate-100 shadow-sm rounded-2xl">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-        <!-- Search Input -->
-        <div class="md:col-span-5 relative">
+      <form action="/rules" method="get" class="grid grid-cols-3 lg:grid-cols-12 gap-2 lg:gap-3 items-center">
+        <!-- Search Input (Enter searches) -->
+        <div class="col-span-3 lg:col-span-5 relative">
           <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             {{ icon("search", "w-4 h-4") }}
           </span>
           <input
-            type="text"
+            type="search"
             id="rules-search-input"
+            name="q"
             value="{{ current_q }}"
+            aria-label="Search rules"
             placeholder="Search rules by pattern or description..."
             class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            onkeydown="if(event.key === 'Enter') { window.location.href='/rules?q=' + encodeURIComponent(this.value) + '&sort={{ current_sort }}&status={{ current_status }}&cat_id={{ current_cat_id }}'; }"
           />
         </div>
 
         <!-- Category Dropdown -->
-        <div class="md:col-span-3">
+        <div class="lg:col-span-3">
           <select
-            onchange="window.location.href='/rules?cat_id='+this.value+'&status={{ current_status }}&sort={{ current_sort }}&q={{ current_q }}'"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            name="cat_id"
+            aria-label="Category"
+            onchange="this.form.requestSubmit()"
+            class="w-full px-2.5 md:px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
-            <option value="all" {% if current_cat_id == 'all' %}selected{% endif %}>All categories</option>
+            <option value="all" {% if current_cat_id == 'all' %}selected{% endif %}>Category</option>
             {% for c in categories %}
             <option value="{{ c.id }}" {% if current_cat_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
             {% endfor %}
@@ -172,29 +166,36 @@
         </div>
 
         <!-- Status Dropdown -->
-        <div class="md:col-span-2">
+        <div class="lg:col-span-2">
           <select
-            onchange="window.location.href='/rules?status='+this.value+'&cat_id={{ current_cat_id }}&sort={{ current_sort }}&q={{ current_q }}'"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            name="status"
+            aria-label="Status"
+            onchange="this.form.requestSubmit()"
+            class="w-full px-2.5 md:px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
-            <option value="all" {% if current_status == 'all' %}selected{% endif %}>All statuses</option>
+            <option value="all" {% if current_status == 'all' %}selected{% endif %}>Status</option>
             <option value="active" {% if current_status == 'active' %}selected{% endif %}>Active</option>
-            <option value="inactive" {% if current_status == 'inactive' %}selected{% endif %}>Inactive</option>
+            <option value="inactive" {% if current_status == 'inactive' %}selected{% endif %}>Paused</option>
           </select>
         </div>
 
-        <!-- Sort Dropdown -->
-        <div class="md:col-span-2">
+        <!-- Sort Dropdown (the icon says it sorts) -->
+        <div class="lg:col-span-2 relative">
+          <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+            {{ icon("sort", "w-3.5 h-3.5") }}
+          </span>
           <select
-            onchange="window.location.href='/rules?sort='+this.value+'&status={{ current_status }}&cat_id={{ current_cat_id }}&q={{ current_q }}'"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            name="sort"
+            aria-label="Sort"
+            onchange="this.form.requestSubmit()"
+            class="w-full pl-7 pr-2.5 md:pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
-            <option value="priority" {% if current_sort == 'priority' %}selected{% endif %}>Sort: Priority</option>
-            <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Sort: Name</option>
-            <option value="category" {% if current_sort == 'category' %}selected{% endif %}>Sort: Category</option>
+            <option value="priority" {% if current_sort == 'priority' %}selected{% endif %}>Priority</option>
+            <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
+            <option value="category" {% if current_sort == 'category' %}selected{% endif %}>Category</option>
           </select>
         </div>
-      </div>
+      </form>
     </div>
 
     <!-- Rule Items Card List -->
@@ -215,22 +216,23 @@
       </div>
       {% else %}
       {% for rule in categorization_rules %}
+      {# Name and buttons on top, then what it matches (a regex as its alternatives, "+N more"
+         past 8) and what it does, all at full width. Priority: left column from md, last line
+         on phones. #}
       <div
-        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        class="py-3.5 px-4 md:px-5 flex items-start gap-3 md:gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
         onclick="openEditRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, {{ rule.priority }}, '{{ rule.conditions_op }}', {{ rule.conditions_data | tojson | forceescape }}, {{ rule.actions_data | tojson | forceescape }})"
         title="Click to edit rule"
       >
-        <!-- Left: Priority, Details & Conditions -->
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
-          <!-- Priority Badge -->
-          <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/80 font-mono text-xs font-bold text-slate-700 shrink-0 group-hover:border-slate-300 transition-colors">
-            p:{{ rule.priority }}
-          </span>
+        <span class="hidden md:inline-flex self-center px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/80 font-mono text-xs font-bold text-slate-700 shrink-0 group-hover:border-slate-300 transition-colors" title="Priority: lower numbers run first">
+          p:{{ rule.priority }}
+        </span>
 
-          <div class="space-y-1 min-w-0 flex-1">
-            <!-- Rule Name & Status -->
-            <div class="flex items-center gap-2">
-              <h4 class="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition-colors truncate">{{ rule.name }}</h4>
+        <div class="min-w-0 flex-1 space-y-2">
+          <!-- Name, status and buttons -->
+          <div class="flex items-start gap-2">
+            <div class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5">
+              <h4 class="min-w-0 font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition-colors break-words">{{ rule.name }}</h4>
               {% set ai_added = (rule.config or {}).get("ai_conditions") or [] %}
               {% if ai_added or (rule.config or {}).get("origin") == "ai_suggested" %}<a href="/ai/review" onclick="event.stopPropagation()" class="flex-shrink-0 px-1.5 py-px rounded bg-emerald-50 text-emerald-700 text-[0.5625rem] font-bold" title="{% if ai_added %}{{ ai_added | length }} condition{{ 's' if ai_added | length != 1 }} added by AI after you approved {{ 'them' if ai_added | length != 1 else 'it' }}. Remove them on the AI activity page.{% else %}Rule created from an AI proposal.{% endif %}">AI</a>{% endif %}
               {% if not rule.is_active %}
@@ -240,64 +242,79 @@
               {% endif %}
             </div>
 
-            <!-- Conditions pattern string -->
-            <div class="text-xs text-slate-600 font-mono flex items-center gap-1.5 flex-wrap">
-              {% for cond in rule.conditions %}
-                {% if loop.index > 1 %}
-                  <span class="text-slate-400 font-sans font-semibold text-[0.6875rem] uppercase">{{ rule.conditions_op }}</span>
-                {% endif %}
-                <span class="text-slate-400 font-sans font-medium text-[0.6875rem]">Description {{ cond.op }}:</span>
-                <code class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-slate-800 text-[0.6875rem] font-mono break-all">{{ cond.value }}</code>
-              {% endfor %}
-            </div>
+            <div class="flex items-center gap-1 shrink-0 -mr-1.5 md:mr-0" onclick="event.stopPropagation()">
+              <button
+                type="button"
+                onclick="openEditRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, {{ rule.priority }}, '{{ rule.conditions_op }}', {{ rule.conditions_data | tojson | forceescape }}, {{ rule.actions_data | tojson | forceescape }})"
+                class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                title="Edit rule"
+              >
+                {{ icon("pencil", "w-3.5 h-3.5") }}
+              </button>
 
-            <!-- Target Action Tag -->
-            <div class="pt-0.5 flex items-center gap-1.5">
-              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-xs font-semibold">
-                {{ icon("arrow-right", "w-3 h-3 text-emerald-600") }}
-                <span>
-                  {% if rule.actions and rule.actions[0].value %}
-                    {{ cat_map.get(rule.actions[0].value|string, rule.actions[0].value) }}
-                  {% else %}
-                    {{ rule.name }}
-                  {% endif %}
-                </span>
-              </span>
+              <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
+                <button
+                  type="submit"
+                  class="w-8 h-8 rounded-xl transition-colors flex items-center justify-center {% if rule.is_active %}text-emerald-600 bg-emerald-50 hover:bg-emerald-100{% else %}text-slate-400 bg-slate-100 hover:text-slate-700{% endif %}"
+                  title="{% if rule.is_active %}Active (click to pause){% else %}Paused (click to activate){% endif %}"
+                >
+                  {{ icon("power", "w-4 h-4") }}
+                </button>
+              </form>
+
+              <form action="/rules/{{ rule.id }}/delete" method="POST" class="inline">
+                <button
+                  type="submit"
+                  onclick="return confirm({{ ('Delete categorization rule “' ~ rule.name ~ '”?') | tojson | forceescape }})"
+                  class="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
+                  title="Delete rule"
+                >
+                  {{ icon("trash-2", "w-4 h-4") }}
+                </button>
+              </form>
             </div>
           </div>
-        </div>
 
-        <!-- Right Side: Edit, Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
-          <button
-            type="button"
-            onclick="openEditRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, {{ rule.priority }}, '{{ rule.conditions_op }}', {{ rule.conditions_data | tojson | forceescape }}, {{ rule.actions_data | tojson | forceescape }})"
-            class="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
-            title="Edit rule"
-          >
-            {{ icon("pencil", "w-3.5 h-3.5") }}
-          </button>
+          <!-- What it matches -->
+          <div class="space-y-1">
+            {% for line in rule.condition_summary %}
+            {% if not loop.first %}<div class="text-[0.625rem] font-bold uppercase tracking-wider text-slate-400">{{ rule.conditions_op }}</div>{% endif %}
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[0.6875rem] font-medium text-slate-400">{{ line.label }}</span>
+              {% for value in line.values[:8] %}
+              {% if line.plain %}
+              <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-slate-700 text-[0.6875rem] break-words">{{ value }}</span>
+              {% else %}
+              <code class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-slate-800 text-[0.6875rem] font-mono break-all">{{ value }}</code>
+              {% endif %}
+              {% endfor %}
+              {% if line.values | length > 8 %}<span class="text-[0.6875rem] font-semibold text-slate-500">+{{ line.values | length - 8 }} more</span>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
 
-          <form action="/rules/{{ rule.id }}/toggle" method="POST" class="inline">
-            <button
-              type="submit"
-              class="w-8 h-8 rounded-xl transition-colors flex items-center justify-center {% if rule.is_active %}text-emerald-600 bg-emerald-50 hover:bg-emerald-100{% else %}text-slate-400 bg-slate-100 hover:text-slate-700{% endif %}"
-              title="{% if rule.is_active %}Active (click to pause){% else %}Paused (click to activate){% endif %}"
-            >
-              {{ icon("power", "w-4 h-4") }}
-            </button>
-          </form>
-
-          <form action="/rules/{{ rule.id }}/delete" method="POST" class="inline">
-            <button
-              type="submit"
-              onclick="return confirm({{ ('Delete categorization rule “' ~ rule.name ~ '”?') | tojson | forceescape }})"
-              class="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
-              title="Delete rule"
-            >
-              {{ icon("trash-2", "w-4 h-4") }}
-            </button>
-          </form>
+          <!-- What it does (and, on phones, its priority) -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            {% for action in rule.actions_data %}
+            {% if action.op == "set_category" and action.value and (action.value | string) in category_names %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+              {{ icon("arrow-right", "w-3 h-3 text-emerald-600") }}
+              <span>{{ category_names[action.value | string] }}</span>
+            </span>
+            {% elif action.op == "set_category" %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200" title="Edit the rule to pick a category">Category deleted</span>
+            {% elif action.op in ("set_description", "set_clean_description") and action.value %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 break-words">Renames to “{{ action.value }}”</span>
+            {% elif action.op in ("set_merchant", "set_payee") and action.value %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 break-words">Merchant “{{ action.value }}”</span>
+            {% elif action.op == "append_notes" %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Adds a note</span>
+            {% elif action.op == "ignore" %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Ignores the transaction</span>
+            {% endif %}
+            {% endfor %}
+            <span class="md:hidden ml-auto text-[0.6875rem] font-semibold text-slate-400" title="Lower numbers run first">Priority {{ rule.priority }}</span>
+          </div>
         </div>
       </div>
       {% endfor %}
@@ -309,9 +326,9 @@
   <!-- ========================================== -->
   <!-- 2. TRANSFER MATCHING RULES SECTION         -->
   <!-- ========================================== -->
-  <div id="section-transfer" class="rule-section space-y-4 hidden">
+  <div id="section-transfer" class="rule-section space-y-4{% if tab not in ('transfer', 'all') %} hidden{% endif %}">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-slate-900">Transfer rules</h3>
         <p class="text-xs text-slate-500">How we decide that two records are one transfer between your accounts. Click any rule to edit.</p>
@@ -320,7 +337,7 @@
       <button
         type="button"
         onclick="openMatchingModal('transfer')"
-        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Matching Rule</span>
@@ -335,13 +352,15 @@
       </div>
       {% else %}
       {% for rule in transfer_rules %}
+      {# Phones: a grid of order | icon | name | actions, with badges and criteria on full-width lines below.
+         md and up: the wrappers stop being display:contents and the row is one flex line, as before. #}
       <div
-        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        class="py-3.5 px-4 md:px-5 grid grid-cols-[auto_auto_1fr_auto] gap-x-3 gap-y-2.5 md:flex items-center justify-between md:gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
         onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
         title="Click to edit rule"
       >
         <!-- Reorder Chevrons, Icon & Details -->
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+        <div class="contents md:flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
           <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
@@ -367,40 +386,45 @@
           </div>
 
           <!-- Rule Details & Bullets -->
-          <div class="space-y-1 min-w-0 flex-1">
-            <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors truncate">{{ rule.name }}</h4>
+          <div class="contents md:block md:space-y-1 min-w-0 flex-1">
+            <div class="contents md:flex items-center flex-wrap gap-2">
+              <h4 class="min-w-0 font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors break-words line-clamp-3 md:line-clamp-none md:truncate">{{ rule.name }}</h4>
 
-              {% if rule.action_mode == 'links' %}
-                <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("link", "w-3 h-3") }} Links Automatically
-                </span>
-              {% else %}
-                <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("sparkles", "w-3 h-3") }} Suggests Match
-                </span>
-              {% endif %}
+              <div class="col-span-full flex flex-wrap items-center gap-2 md:contents">
+                {% if rule.action_mode == 'links' %}
+                  <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("link", "w-3 h-3") }} Links Automatically
+                  </span>
+                {% else %}
+                  <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("sparkles", "w-3 h-3") }} Suggests Match
+                  </span>
+                {% endif %}
 
-              {% if not rule.is_active %}
-                <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
-                  Paused
-                </span>
-              {% endif %}
+                {% if not rule.is_active %}
+                  <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
+                    Paused
+                  </span>
+                {% endif %}
+              </div>
             </div>
 
             <!-- Bullet criteria summary line -->
-            <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
-              {% for bullet in rule.criteria_bullets %}
+            {% set bullets = rule.criteria_bullets %}
+            {% if bullets %}
+            <div class="col-span-full text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+              {% for bullet in bullets %}
                 <span class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200/80 px-2 py-0.5 rounded-md text-[0.6875rem] font-medium text-slate-600">
                   • {{ bullet }}
                 </span>
               {% endfor %}
             </div>
+            {% endif %}
           </div>
         </div>
 
-        <!-- Right Side: Edit, Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+        <!-- Right Side: Edit, Power Toggle & Delete Action (on phones: top-right, on the name line) -->
+        <div class="col-start-4 row-start-1 flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
           <button
             type="button"
             onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
@@ -441,9 +465,9 @@
   <!-- ========================================== -->
   <!-- 3. RECURRING MATCHING RULES SECTION        -->
   <!-- ========================================== -->
-  <div id="section-recurring" class="rule-section space-y-4 hidden">
+  <div id="section-recurring" class="rule-section space-y-4{% if tab not in ('recurring', 'all') %} hidden{% endif %}">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-slate-900">Recurring rules</h3>
         <p class="text-xs text-slate-500">How we decide that a charge is the bill you were already expecting. Click any rule to edit.</p>
@@ -452,7 +476,7 @@
       <button
         type="button"
         onclick="openMatchingModal('recurring')"
-        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors shrink-0 flex items-center gap-1.5"
       >
         {{ icon("plus", "w-3.5 h-3.5") }}
         <span>New Matching Rule</span>
@@ -467,13 +491,14 @@
       </div>
       {% else %}
       {% for rule in recurring_rules %}
+      {# Same phone grid / desktop flex layout as the transfer rows above. #}
       <div
-        class="py-3.5 px-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
+        class="py-3.5 px-4 md:px-5 grid grid-cols-[auto_auto_1fr_auto] gap-x-3 gap-y-2.5 md:flex items-center justify-between md:gap-4 hover:bg-slate-50/60 transition-colors cursor-pointer group select-none"
         onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
         title="Click to edit rule"
       >
         <!-- Reorder Chevrons, Icon & Details -->
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+        <div class="contents md:flex items-center gap-3.5 min-w-0 flex-1">
           <!-- Reorder & Sequence -->
           <div class="flex flex-col items-center justify-center w-6 text-slate-400 select-none" onclick="event.stopPropagation()">
             <span class="text-xs font-bold text-slate-700 leading-none">{{ loop.index }}</span>
@@ -499,39 +524,44 @@
           </div>
 
           <!-- Rule Details & Bullets -->
-          <div class="space-y-1 min-w-0 flex-1">
-            <div class="flex items-center flex-wrap gap-2">
-              <h4 class="font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors truncate">{{ rule.name }}</h4>
+          <div class="contents md:block md:space-y-1 min-w-0 flex-1">
+            <div class="contents md:flex items-center flex-wrap gap-2">
+              <h4 class="min-w-0 font-bold text-sm text-slate-900 group-hover:text-purple-700 transition-colors break-words line-clamp-3 md:line-clamp-none md:truncate">{{ rule.name }}</h4>
 
-              {% if rule.action_mode == 'links' %}
-                <span class="bg-purple-50 text-purple-700 border border-purple-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("link", "w-3 h-3") }} Links Automatically
-                </span>
-              {% else %}
-                <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
-                  {{ icon("sparkles", "w-3 h-3") }} Suggests Match
-                </span>
-              {% endif %}
+              <div class="col-span-full flex flex-wrap items-center gap-2 md:contents">
+                {% if rule.action_mode == 'links' %}
+                  <span class="bg-purple-50 text-purple-700 border border-purple-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("link", "w-3 h-3") }} Links Automatically
+                  </span>
+                {% else %}
+                  <span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[0.625rem] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full flex items-center gap-1">
+                    {{ icon("sparkles", "w-3 h-3") }} Suggests Match
+                  </span>
+                {% endif %}
 
-              {% if not rule.is_active %}
-                <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
-                  Paused
-                </span>
-              {% endif %}
+                {% if not rule.is_active %}
+                  <span class="bg-slate-100 text-slate-500 text-[0.625rem] px-2 py-0.5 rounded-full font-medium">
+                    Paused
+                  </span>
+                {% endif %}
+              </div>
             </div>
 
-            <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
-              {% for bullet in rule.criteria_bullets %}
+            {% set bullets = rule.criteria_bullets %}
+            {% if bullets %}
+            <div class="col-span-full text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+              {% for bullet in bullets %}
                 <span class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200/80 px-2 py-0.5 rounded-md text-[0.6875rem] font-medium text-slate-600">
                   • {{ bullet }}
                 </span>
               {% endfor %}
             </div>
+            {% endif %}
           </div>
         </div>
 
-        <!-- Right Side: Edit, Power Toggle & Delete Action -->
-        <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+        <!-- Right Side: Edit, Power Toggle & Delete Action (on phones: top-right, on the name line) -->
+        <div class="col-start-4 row-start-1 flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
           <button
             type="button"
             onclick="openEditMatchingRuleModal('{{ rule.id }}', {{ rule.name | tojson | forceescape }}, '{{ rule.action_mode }}', {{ rule.config | tojson | forceescape }})"
@@ -570,6 +600,32 @@
 
 </div>
 
+
+<!-- =================================================================== -->
+<!-- SHEET (phones): the header's Import / Export / Rule packs / Reset    -->
+<!-- =================================================================== -->
+<dialog id="rule_actions_modal" class="modal">
+  <div class="modal-box rounded-2xl bg-white border border-slate-200 p-3">
+    <h3 class="px-3 pt-3 pb-1 font-bold text-base text-slate-900">Rules</h3>
+    <div class="divide-y divide-slate-100">
+      <button type="button" onclick="document.getElementById('rule_actions_modal').close(); document.getElementById('import_rules_modal').showModal()" class="w-full flex items-center gap-3 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+        {{ icon("import", "w-4 h-4 text-slate-500") }}<span>Import rules</span>
+      </button>
+      <a href="/rules/export" hx-boost="false" onclick="document.getElementById('rule_actions_modal').close()" class="w-full flex items-center gap-3 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+        {{ icon("export", "w-4 h-4 text-slate-500") }}<span>Export rules</span>
+      </a>
+      <button type="button" onclick="document.getElementById('rule_actions_modal').close(); document.getElementById('rule_packs_modal').showModal()" class="w-full flex items-center gap-3 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+        {{ icon("package", "w-4 h-4 text-slate-500") }}<span>Rule packs</span>
+      </button>
+      <form action="/rules/apply-all" method="POST">
+        <button type="submit" class="w-full flex items-center gap-3 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+          {{ icon("refresh-cw", "w-4 h-4 text-slate-500") }}
+          <span>Reset and reapply<span class="block text-xs font-normal text-slate-400">Run every rule over all your transactions again</span></span>
+        </button>
+      </form>
+    </div>
+  </div>
+</dialog>
 
 <!-- =================================================================== -->
 <!-- MODAL: NEW CATEGORIZATION RULE                                      -->
@@ -1165,7 +1221,8 @@
       <form method="dialog"><button class="text-slate-400 hover:text-slate-600">✕</button></form>
     </div>
 
-    <form method="POST" action="/rules/import/preview" enctype="multipart/form-data" class="space-y-4">
+    {# A normal page load: the preview page is the answer to this POST #}
+    <form method="POST" action="/rules/import/preview" enctype="multipart/form-data" hx-boost="false" class="space-y-4">
       <input
         type="file"
         name="file"
@@ -1194,9 +1251,10 @@
 
 <!-- Client JS for tabs, dynamic condition/action rows, and modals -->
 <script>
-  const allCategoriesData = [
+  // Runs again whenever the page is swapped in (hx-boost), so top-level names use var.
+  var allCategoriesData = [
     {% for c in categories %}
-    { id: "{{ c.id }}", name: "{{ c.name | escape }}" },
+    { id: "{{ c.id }}", name: {{ c.name | tojson }} },
     {% endfor %}
   ];
 
@@ -1219,11 +1277,26 @@
       const btn = buttons[k];
       if (!btn) return;
       if (k === tab) {
-        btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-emerald-600 text-white shadow-xs';
+        btn.className = 'px-2.5 md:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 md:gap-2 shrink-0 whitespace-nowrap bg-emerald-600 text-white shadow-xs';
       } else {
-        btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-white text-slate-600 hover:text-slate-900 border border-slate-200';
+        btn.className = 'px-2.5 md:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 md:gap-2 shrink-0 whitespace-nowrap bg-white text-slate-600 hover:text-slate-900 border border-slate-200';
+      }
+      if (k === 'all') btn.classList.add('max-md:hidden');  // three tabs fit a phone
+      const count = btn.querySelector('[data-tab-count]');
+      if (count) {
+        const on = k === tab;
+        count.classList.toggle('bg-emerald-700/60', on);
+        count.classList.toggle('text-emerald-100', on);
+        count.classList.toggle('bg-slate-100', !on);
+        count.classList.toggle('text-slate-700', !on);
       }
     });
+
+    // Keep the tab in the address, so a save or Back comes back to it
+    const url = new URL(location.href);
+    if (tab === 'categorization') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    kashReplaceUrl(url.pathname + url.search + url.hash);
 
     // Show/hide sections
     if (tab === 'all') {
@@ -1346,23 +1419,24 @@
     const row = document.createElement('div');
     row.className = 'action-row grid grid-cols-12 gap-2 items-center';
     
-    let optionsHtml = '<option value="" disabled>Select category...</option>';
-    allCategoriesData.forEach(c => {
-      const sel = (String(c.id) === String(val)) ? 'selected' : '';
-      optionsHtml += `<option value="${c.id}" ${sel}>${c.name}</option>`;
-    });
-
     row.innerHTML = `
       <select name="action_op[]" class="col-span-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
         <option value="set_category" ${op === 'set_category' ? 'selected' : ''}>Set category</option>
         <option value="set_description" ${op === 'set_description' ? 'selected' : ''}>Clean description</option>
         <option value="set_merchant" ${op === 'set_merchant' ? 'selected' : ''}>Set merchant</option>
       </select>
-      <select name="action_val[]" required class="col-span-7 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
-        ${optionsHtml}
-      </select>
+      <select name="action_val[]" required class="col-span-7 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"></select>
       <button type="button" onclick="this.closest('.action-row').remove()" class="col-span-1 text-slate-400 hover:text-rose-600 transition-colors">✕</button>
     `;
+    // Options as elements, so category names are never read as HTML
+    const choices = row.querySelector('select[name="action_val[]"]');
+    const placeholder = new Option('Select category...', '');
+    placeholder.disabled = true;
+    choices.add(placeholder);
+    allCategoriesData.forEach(c => {
+      const sel = String(c.id) === String(val);
+      choices.add(new Option(c.name, c.id, sel, sel));
+    });
     container.appendChild(row);
   }
 

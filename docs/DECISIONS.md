@@ -128,6 +128,7 @@ This document records the foundational architectural and design decisions made f
 - **Context**: Templates are written for Tailwind 3, but the vendored file was the full Tailwind 2.2.19 build (2.9 MB). About 100 classes in use (arbitrary sizes like `text-[11px]`, most hover/tint variants) did not exist, and `app.css` patched some colors with `!important`, which also blocked hover states.
 - **Decision**: Compile `static/css/tailwind.min.css` with the standalone Tailwind CLI (v3.4.17, pinned in `scripts/build_css.sh`) from `tailwind.config.js`, scanning templates and web Python files. Commit the output so running Kash needs no Node or build step. DaisyUI stays a vendored stylesheet and loads before Tailwind so utility classes win. A test fails when a template uses a class missing from the build.
 - **Consequences**: 32 KB CSS instead of 2.9 MB; classes render as written. Changing template classes requires re-running the build script.
+- **Update (2026-10-09)**: DaisyUI is now built the same way: `scripts/trim_daisyui.py` (run by `build_css.sh`) keeps only the components and themes the templates use from the pinned full.css (2.9 MB to 58 KB, computed styles unchanged). A test fails when a template uses a DaisyUI class missing from it.
 
 ---
 
@@ -211,4 +212,18 @@ This document records the foundational architectural and design decisions made f
   4. Sessions keep ADR-016's format: the cookie's user id picks the login, and its password hash signs it, so removing a person or changing their password logs them out. Login looks the email up (case-insensitive).
   5. Theme and text size live on `users` (empty = the household's value in `user_settings`, which login pages use).
 - **Consequences**: Small change to auth; data access untouched. Up to 20 people. `python -m kash.reset_password --login EMAIL` resets someone else's password from the console. Separate data per person remains `TASK-P8-05`.
+
+
+---
+
+## ADR-020: Pages Swap In Place (hx-boost), Server Stays the Source of Truth
+- **Status**: Accepted (2026-10-09)
+- **Context**: Every link and save was a full page load (saves two: POST, then the redirect), so each click re-read all CSS and scripts, and lost the scroll position, open sections, the Rules tab and filters. A JavaScript framework (Vue, React) would need JSON APIs, client-side state and a Node build for little more.
+- **Decision**:
+  1. `<body hx-boost="true">`: links and forms fetch in the background and swap the body; routes and their 303 redirects are unchanged. Downloads, logout and the rules-import preview opt out with `hx-boost="false"`. Theme and text size live on `<html>`, which a swap keeps, so `kash.js` copies them (and the status-bar colour) from each new page.
+  2. A save sent from a page that redirects back to that page returns to the exact address it came from (`_stay_on_page` in `web/middleware.py`, HTMX requests only), and `static/js/kash.js` swaps it in place: same scroll, open `<details id>` and `data-keep-hidden` sections kept, history entry replaced. A notice above the fold is repeated as a toast.
+  3. htmx keeps no page copies (`historyCacheSize: 0`): Back and Forward always ask the server, and `kash.js` restores only the scroll position (sessionStorage).
+  4. HTMX partials are answered only to the element that asks for them (`HX-Target`); boosted and history requests get whole pages.
+  5. Small touches without a framework: page transitions (View Transitions API), a delayed progress bar, forms disabled while sending, an error toast. Pop-ups are bottom sheets below 768px (swipe down or tap outside to close; opening one doesn't bring up the keyboard) and centred cards above. Below 1024px Settings is a menu with one section per screen (`?section=`). Inline page scripts must be safe to run again (no top-level `let`/`const`).
+- **Consequences**: No full reloads within the app; no new runtime dependency or build step. A form whose action is set by a script works because `kash.js` reads the action when sending. Without JavaScript, links and forms still work as plain page loads.
 

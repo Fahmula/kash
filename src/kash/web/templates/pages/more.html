@@ -97,46 +97,25 @@
       </div>
       <span class="text-slate-300 text-sm">›</span>
     </a>
-  </div>
 
-  <!-- Connections Section (Exact Match for Concept Image Phone 5) -->
-  <div class="space-y-2 pt-2">
-    <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 px-2">Connections</div>
-
-    <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl overflow-hidden divide-y divide-slate-100">
-      <!-- Bank Connections -->
-      <a href="/connections" class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-        <div class="flex items-center gap-3.5">
-          <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            {{ icon("bank", "w-4 h-4") }}
-          </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 leading-snug">Bank Connections</div>
-            <div class="text-xs text-slate-400">Manage your bank accounts</div>
-          </div>
+    <!-- Data & Backup -->
+    <a href="/settings?section=data" class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+      <div class="flex items-center gap-3.5">
+        <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+          {{ icon("database", "w-4 h-4") }}
         </div>
-        <span class="text-slate-300 text-sm">›</span>
-      </a>
-
-      <!-- Data & Backup -->
-      <a href="/settings#data" class="p-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
-        <div class="flex items-center gap-3.5">
-          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-            {{ icon("database", "w-4 h-4") }}
-          </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 leading-snug">Data & Backup</div>
-            <div class="text-xs text-slate-400">Export, backup, and restore</div>
-          </div>
+        <div>
+          <div class="font-bold text-sm text-slate-900 leading-snug">Data & Backup</div>
+          <div class="text-xs text-slate-400">Export, backup, and restore</div>
         </div>
-        <span class="text-slate-300 text-sm">›</span>
-      </a>
-    </div>
+      </div>
+      <span class="text-slate-300 text-sm">›</span>
+    </a>
   </div>
 
 </div>
 <div class="max-w-2xl mx-auto pb-4">
-  <form method="post" action="/logout">
+  <form method="post" action="/logout" hx-boost="false">
     <button type="submit" class="w-full kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-3.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-colors">Log out</button>
   </form>
 </div>

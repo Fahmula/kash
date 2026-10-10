@@ -17,7 +17,7 @@ three outcomes:
   same kind (card and card, checking and checking) in that currency, or one that looks
   like an existing account without being sure: it might replace one (a new card
   number), or be another one. Nothing is created or imported until the
-  user answers on Bank Connections: new account, or replacing which one.
+  user answers on the Accounts page: new account, or replacing which one.
 - **new**: anything else (the first card at a bank, a bank newly added in SimpleFIN,
   a savings account next to a checking account). A connection's first sync never asks.
 """

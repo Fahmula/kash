@@ -93,7 +93,7 @@
       {% if progress.overdue %}<span class="text-rose-600 font-semibold">{{ money(progress.overdue) }} overdue</span>{% endif %}
     </div>
 
-    <details class="text-xs">
+    <details id="due-this-month" class="text-xs">
       <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">See all {{ progress.items | length }} due this month</summary>
       <div class="mt-2 divide-y divide-slate-100">
         {% for item in progress.items %}
@@ -166,7 +166,7 @@
             </form>
           </div>
         </div>
-        <details class="text-[0.6875rem] text-slate-500">
+        <details id="candidate-{{ c.id }}" class="text-[0.6875rem] text-slate-500">
           <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">Why this looks like a bill · edit before adding</summary>
           <ul class="mt-1.5 ml-4 list-disc space-y-0.5">
             {% for reason in candidate_reasons[c.id] %}<li>{{ reason }}</li>{% endfor %}
@@ -350,8 +350,9 @@
     edit_bill_modal.showModal();
   }
 
-  // Merchant icon in the pop-up (routes/merchant_icons.py)
-  let iconBill = null;
+  // Merchant icon in the pop-up (routes/merchant_icons.py). Top-level names use var: the
+  // script runs again whenever the page is swapped in (hx-boost).
+  var iconBill = null;
   function showBillIcon(bill, row) {
     iconBill = bill;
     const preview = document.getElementById("edit_icon_preview");
@@ -382,7 +383,7 @@
     }
   }
   // Two clicks instead of a browser confirm() dialog
-  let deleteArmed = false;
+  var deleteArmed = false;
   function confirmDelete() {
     const btn = document.querySelector('[form="delete_bill_form"]');
     if (deleteArmed) return true;

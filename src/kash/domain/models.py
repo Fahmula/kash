@@ -110,7 +110,7 @@ class BankConnection(BaseDomainModel):
     last_synced_at: datetime | None = None
     last_error_message: str | None = None
     # New accounts the user is asked about (new, or replacing one?); nothing is
-    # imported for them until answered (Bank Connections page)
+    # imported for them until answered (Accounts page)
     pending_accounts: list["PendingAccount"] = Field(default_factory=list)
     # Provider account ids to ignore: replaced cards the bank may still report
     retired_account_ids: list[str] = Field(default_factory=list)
@@ -300,6 +300,13 @@ class Rule(BaseDomainModel):
         from kash.services.rules.matching import generate_rule_criteria_summary
 
         return generate_rule_criteria_summary(self)
+
+    @property
+    def condition_summary(self) -> list[Any]:
+        """Conditions as short lines for the Rules page (see describe_conditions)."""
+        from kash.services.rules.matching import describe_conditions
+
+        return describe_conditions(self)
 
     @property
     def conditions_data(self) -> list[dict[str, Any]]:

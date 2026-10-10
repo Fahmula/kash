@@ -28,7 +28,7 @@
 
       <!-- Quick Period Dropdown -->
       {% if available_periods %}
-      <select aria-label="Month" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100" onchange="window.location.href='/reports?period=' + this.value">
+      <select aria-label="Month" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100" onchange="kashGo('/reports?period=' + this.value)">
         {% for p in available_periods %}
         <option value="{{ p }}" {% if p == period %}selected{% endif %}>{{ p }}</option>
         {% endfor %}
@@ -40,7 +40,7 @@
 
       <!-- Date range presets -->
       <select id="report_range" aria-label="Date range" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100"
-        onchange="if (this.value === 'custom') { document.getElementById('custom_range').classList.remove('hidden'); } else { window.location.href = '/reports?range=' + this.value; }">
+        onchange="if (this.value === 'custom') { document.getElementById('custom_range').classList.remove('hidden'); } else { kashGo('/reports?range=' + this.value); }">
         {% if range.key == "month" %}<option value="month" selected>Single month</option>{% endif %}
         {% for key, label in range_labels.items() %}
         <option value="{{ key }}" {% if key == range.key %}selected{% endif %}>{{ label }}</option>
@@ -158,7 +158,7 @@
       <div class="flex-1 min-w-[2.5rem] text-center text-[0.625rem] font-semibold text-base-content/60">{{ f.month.strftime("%b") }}{% if f.month.month == 1 or loop.first %} <span class="font-normal">{{ f.month.strftime("%y") }}</span>{% endif %}</div>
       {% endfor %}
     </div>
-    <details class="mt-4 text-xs">
+    <details id="monthly-totals" class="mt-4 text-xs">
       <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">Monthly totals</summary>
       <div class="mt-2 overflow-x-auto">
         <table class="w-full text-left">

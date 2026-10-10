@@ -19,7 +19,8 @@
         class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 select-none"
       >
         {{ icon("chevrons-up-down", "w-3.5 h-3.5 text-slate-500") }}
-        <span id="toggle-all-label">Collapse all</span>
+        {# app.css shows "Expand all" once every group is collapsed #}
+        <span class="kash-collapse-all">Collapse all</span><span class="kash-expand-all">Expand all</span>
       </button>
 
       <button 
@@ -54,7 +55,7 @@
         onclick="toggleGroup('group-{{ group.id }}')"
       >
         <div class="flex items-center gap-3 min-w-0">
-          <span id="chevron-group-{{ group.id }}" class="text-slate-400 transition-transform duration-200">
+          <span id="chevron-group-{{ group.id }}" class="kash-group-chevron text-slate-400 transition-transform duration-200">
             {{ icon("chevron-down", "w-4 h-4") }}
           </span>
           <div
@@ -93,7 +94,8 @@
       </div>
 
       <!-- Group Categories List -->
-      <div id="group-{{ group.id }}" class="group-content divide-y divide-slate-100">
+      {# data-keep-hidden: stays collapsed after a save (static/js/kash.js) #}
+      <div id="group-{{ group.id }}" class="group-content divide-y divide-slate-100" data-keep-hidden>
         {% if group_cats|length == 0 %}
         <div class="py-4 px-5 text-center text-xs text-slate-400 italic">
           No categories in this group yet. Click + to add one.
@@ -408,33 +410,17 @@
 
 <!-- Client JS for toggling and modals -->
 <script>
-  let allCollapsed = false;
-
+  // Collapsing only toggles .hidden; the chevrons and the "Collapse all" label follow in CSS
+  // (app.css), so they stay right when kash.js keeps groups collapsed after a save.
   function toggleGroup(groupId) {
     const el = document.getElementById(groupId);
-    const chevron = document.getElementById('chevron-' + groupId);
-    if (!el) return;
-    if (el.classList.contains('hidden')) {
-      el.classList.remove('hidden');
-      if (chevron) chevron.style.transform = 'rotate(0deg)';
-    } else {
-      el.classList.add('hidden');
-      if (chevron) chevron.style.transform = 'rotate(-90deg)';
-    }
+    if (el) el.classList.toggle('hidden');
   }
 
   function toggleAllGroups() {
-    allCollapsed = !allCollapsed;
-    const contents = document.querySelectorAll('.group-content');
-    const chevrons = document.querySelectorAll('[id^="chevron-group-"]');
-    contents.forEach(c => {
-      if (allCollapsed) c.classList.add('hidden');
-      else c.classList.remove('hidden');
-    });
-    chevrons.forEach(ch => {
-      ch.style.transform = allCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
-    });
-    document.getElementById('toggle-all-label').innerText = allCollapsed ? 'Expand all' : 'Collapse all';
+    const contents = [...document.querySelectorAll('.group-content')];
+    const anyOpen = contents.some(c => !c.classList.contains('hidden'));
+    contents.forEach(c => c.classList.toggle('hidden', anyOpen));
   }
 
   function openAddCategoryForGroup(groupId) {
@@ -457,16 +443,9 @@
   function openEditGroupModal(id, name) {
     const newName = prompt('Edit group name:', name);
     if (newName && newName.trim()) {
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = '/categories/groups/' + id + '/update';
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'name';
-      input.value = newName.trim();
-      form.appendChild(input);
-      document.body.appendChild(form);
-      form.submit();
+      htmx.ajax('POST', '/categories/groups/' + id + '/update', {
+        target: 'body', swap: 'innerHTML show:none', values: { name: newName.trim() },
+      });
     }
   }
 </script>

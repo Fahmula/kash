@@ -90,6 +90,11 @@ async def rules(
     user_id = OWNER_USER_ID
     all_rules = await provider.rules.list_rules(user_id)
     all_cats = await provider.categories.list_categories(user_id)
+    # Names for the rule list, hidden categories too (pickers only offer visible ones)
+    category_names = {
+        str(c.id): c.name
+        for c in await provider.categories.list_categories(user_id, include_hidden=True)
+    }
     all_accounts = await provider.accounts.list_accounts(user_id)
 
     def by_type(rule_type: str) -> list[Rule]:
@@ -139,6 +144,7 @@ async def rules(
             "recurring_rules": by_type("recurring"),
             "rules": all_rules,
             "categories": all_cats,
+            "category_names": category_names,
             "accounts": all_accounts,
             "current_sort": sort,
             "current_status": status or "all",
@@ -501,7 +507,7 @@ async def toggle_rule(rule_id: UUID, provider: Provider) -> RedirectResponse:
 async def delete_rule(request: Request, rule_id: UUID, provider: Provider) -> Response:
     """Delete a rule."""
     await provider.rules.delete_rule(rule_id)
-    if request.headers.get("hx-request"):
+    if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return Response(content="", status_code=200)
     return redirect_to("/rules")
 
@@ -511,7 +517,7 @@ async def run_all_rules(request: Request, provider: Provider) -> Response:
     """Re-run all active rules over existing transactions."""
     changed = await provider.rules.apply_all_rules(OWNER_USER_ID)
     linked = await link_transfers(provider, OWNER_USER_ID)
-    if request.headers.get("hx-request"):
+    if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return HTMLResponse(
             '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 text-xs py-2 px-3 '
             'border border-emerald-500/20 rounded-xl flex items-center justify-between">'
@@ -519,4 +525,7 @@ async def run_all_rules(request: Request, provider: Provider) -> Response:
             f"<strong>{linked}</strong> transfers paired.</span>"
             "</div>"
         )
-    return redirect_to("/rules")
+    return redirect_to(
+        "/rules",
+        notice=f"Rules applied: {changed} transactions updated, {linked} transfers paired.",
+    )

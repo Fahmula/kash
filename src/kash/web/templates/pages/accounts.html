@@ -6,6 +6,9 @@
 {% if acc.cash_flow.value == "income" %}<span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold text-[0.625rem]" title="Only money in with an Income category counts toward income">Income only</span>
 {% elif acc.cash_flow.value == "none" %}<span class="badge badge-xs bg-slate-100 text-slate-500 border-slate-200 font-semibold text-[0.625rem]" title="Not counted in income, spending, budgets or reports; still in net worth">Not in income &amp; spending</span>{% endif %}
 {%- endmacro %}
+{% macro balance_date(acc) -%}
+{% if acc.connection_id %}<div class="text-[0.6875rem] text-slate-400 mt-0.5" title="When the bank last reported this balance to SimpleFIN">{% if acc.balance_as_of %}as of {{ acc.balance_as_of | day }}<span class="hidden sm:inline">, {{ acc.balance_as_of | clock }}</span>{% else %}balance date unknown{% endif %}</div>{% endif %}
+{%- endmacro %}
 {% block content %}
 <div class="space-y-5 max-w-4xl mx-auto pb-6">
 
@@ -50,68 +53,119 @@
     </div>
   </div>
 
-  <!-- SimpleFIN Connection Management Card -->
+  <!-- Bank connections (SimpleFIN) -->
+  {% for conn in connections %}
   <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
-    {% if connections | length > 0 %}
-      {% set conn = connections[0] %}
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
-            {{ icon("bank", "w-5 h-5") }}
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-slate-900 text-sm">{{ conn.institution_name }}</span>
-              <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold">
-                {{ conn.status.value.capitalize() if conn.status else 'Active' }}
-              </span>
-              {% if conn.provider_name == 'simplefin' %}
-              <span class="badge badge-xs bg-blue-50 text-blue-700 border-blue-200 font-semibold">SimpleFIN</span>
-              {% endif %}
-            </div>
-            <div class="text-xs text-slate-400 mt-0.5">
-              {% if conn.last_synced_at %}
-                Last synced: {{ (conn.last_synced_at | day) ~ ' ' ~ (conn.last_synced_at | clock) }}
-              {% else %}
-                Never synced
-              {% endif %}
-            </div>
-            {% if waiting_accounts %}
-            <a href="/connections" class="block text-xs font-semibold text-amber-700 hover:underline mt-0.5">{{ waiting_accounts }} new account{{ "" if waiting_accounts == 1 else "s" }} from your bank need{{ "s" if waiting_accounts == 1 else "" }} an answer ›</a>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+          {{ icon("bank", "w-5 h-5") }}
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-slate-900 text-sm">{{ conn.institution_name }}</span>
+            {% if conn.status == "active" %}
+            <span class="badge badge-xs bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold">Active</span>
+            {% elif conn.status == "reauth_required" %}
+            <span class="badge badge-xs bg-amber-50 text-amber-700 border-amber-200 font-semibold">Re-auth required</span>
+            {% elif conn.status == "paused" %}
+            <span class="badge badge-xs bg-slate-100 text-slate-600 border-slate-200 font-semibold">Paused</span>
+            {% else %}
+            <span class="badge badge-xs bg-rose-50 text-rose-700 border-rose-200 font-semibold">Error</span>
+            {% endif %}
+            {% if conn.provider_name == 'simplefin' %}
+            <span class="badge badge-xs bg-blue-50 text-blue-700 border-blue-200 font-semibold">SimpleFIN</span>
             {% endif %}
           </div>
+          <div class="text-xs text-slate-400 mt-0.5">
+            {% if conn.last_synced_at %}
+              Last synced: {{ (conn.last_synced_at | fulldate) ~ ' ' ~ (conn.last_synced_at | clock) }}
+            {% else %}
+              Never synced
+            {% endif %}
+          </div>
+          {% if conn.last_error_message %}
+          <div class="text-xs text-rose-500 font-medium truncate mt-0.5" title="{{ conn.last_error_message }}">{{ conn.last_error_message }}</div>
+          {% endif %}
         </div>
+      </div>
 
-        <div class="flex items-center gap-2">
-          <form action="/connections/{{ conn.id }}/sync" method="POST" class="inline">
-            <input type="hidden" name="redirect_url" value="/accounts">
-            <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4">
-              {{ icon("refresh", "w-3.5 h-3.5") }}
-              <span>Sync with Bank</span>
-            </button>
-          </form>
-          <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm btn-ghost text-slate-500 rounded-xl text-xs">
-            Manage
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <form action="/connections/{{ conn.id }}/sync" method="POST" class="inline">
+          <input type="hidden" name="redirect_url" value="/accounts">
+          <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4">
+            {{ icon("refresh", "w-3.5 h-3.5") }}
+            <span>Sync with Bank</span>
           </button>
-        </div>
+        </form>
+        <form action="/connections/{{ conn.id }}/delete" method="POST" hx-confirm="Are you sure you want to remove this connection? Existing transactions will be preserved." class="inline">
+          <button type="submit" class="btn btn-sm btn-ghost hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl px-2" title="Remove connection" aria-label="Remove connection">
+            {{ icon("trash", "w-4 h-4") }}
+          </button>
+        </form>
       </div>
-    {% else %}
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
-            {{ icon("link", "w-5 h-5") }}
-          </div>
-          <div>
-            <div class="font-bold text-slate-900 text-sm">Direct Bank Synchronization</div>
-            <div class="text-xs text-slate-400">Connect through SimpleFIN Bridge to automatically import transactions and balances.</div>
-          </div>
-        </div>
-        <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4 self-start sm:self-auto">
-          Connect SimpleFIN
-        </button>
+    </div>
+
+    {% if conn.pending_accounts %}
+    <!-- New accounts waiting for an answer: new, or replacing one (e.g. a new card number)? -->
+    <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-3">
+      <div>
+        <div class="text-sm font-bold text-amber-900">New account{{ "s" if conn.pending_accounts | length > 1 }} from your bank</div>
+        <p class="text-xs text-amber-800 mt-0.5">Is it a new account, or does it replace one you have, like a card with a new number? A replaced account keeps its history and continues with the new one. Nothing is imported until you answer.</p>
       </div>
+      {% for held in conn.pending_accounts %}
+      {% set ext = held.account %}
+      <div class="rounded-xl bg-white border border-amber-100 p-3 space-y-2.5">
+        <div class="flex items-start justify-between gap-3 text-xs">
+          <div class="min-w-0">
+            <div class="font-semibold text-slate-800 truncate" title="{{ ext.name }}">{{ ext.name }}</div>
+            <div class="text-[0.6875rem] text-slate-400">{% if ext.mask %}•••• {{ ext.mask }} · {% endif %}{{ ext.institution_name or "SimpleFIN" }}</div>
+          </div>
+          <span class="font-mono font-bold flex-shrink-0 {{ 'text-rose-600' if ext.current_balance < 0 else 'text-slate-700' }}">{{ ext.current_balance | money }}</span>
+        </div>
+        <form method="POST" action="/connections/{{ conn.id }}/accounts/link" class="flex flex-col sm:flex-row gap-2">
+          <input type="hidden" name="external_id" value="{{ ext.external_id }}">
+          <select name="account_id" aria-label="The account it replaces" class="select select-sm select-bordered w-full sm:flex-1 min-w-0 rounded-xl bg-white text-xs">
+            <optgroup label="Most likely">
+              {% for account_id in held.suggested_ids %}{% set a = accounts_by_id.get(account_id) %}{% if a %}
+              <option value="{{ a.id }}">{{ a.name }}{% if a.mask %} ••{{ a.mask }}{% endif %}</option>
+              {% endif %}{% endfor %}
+            </optgroup>
+            <optgroup label="Other accounts">
+              {% for a in all_accounts if a.id not in held.suggested_ids and a.currency == ext.currency %}
+              <option value="{{ a.id }}">{{ a.name }}{% if a.mask %} ••{{ a.mask }}{% endif %}</option>
+              {% endfor %}
+            </optgroup>
+          </select>
+          <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl font-semibold text-xs">Replaces this account</button>
+        </form>
+        <form method="POST" action="/connections/{{ conn.id }}/accounts/add">
+          <input type="hidden" name="external_id" value="{{ ext.external_id }}">
+          <button type="submit" class="btn btn-sm w-full sm:w-auto btn-outline border-slate-200 text-slate-700 rounded-xl font-semibold text-xs">It's a new account</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
     {% endif %}
   </div>
+  {% else %}
+  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+          {{ icon("link", "w-5 h-5") }}
+        </div>
+        <div>
+          <div class="font-bold text-slate-900 text-sm">Direct Bank Synchronization</div>
+          <div class="text-xs text-slate-400">Connect through SimpleFIN Bridge to automatically import transactions and balances.</div>
+        </div>
+      </div>
+      <button onclick="document.getElementById('add-connection-modal').showModal()" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl border-none font-semibold text-xs px-4 self-start sm:self-auto">
+        Connect SimpleFIN
+      </button>
+    </div>
+  </div>
+  {% endfor %}
 
   <!-- Group 1: Banking & Cash Accounts -->
   <div class="space-y-2">
@@ -143,6 +197,7 @@
               <span>•</span>
               <span class="capitalize">{{ acc.account_type }}</span>
             </div>
+            {{ balance_date(acc) }}
           </div>
         </div>
 
@@ -204,6 +259,7 @@
               <span>•</span>
               <span>{% if acc.cash_flow.value == "income" %}Income only in income &amp; spending{% elif acc.cash_flow.value == "none" %}Not in income &amp; spending{% else %}In income &amp; spending{% endif %}</span>
             </div>
+            {{ balance_date(acc) }}
           </div>
         </div>
 
@@ -263,6 +319,7 @@
               <span>•</span>
               <span class="capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
             </div>
+            {{ balance_date(acc) }}
           </div>
         </div>
 
@@ -293,6 +350,19 @@
       <div class="p-4 text-center text-xs text-slate-400">No liability accounts linked.</div>
       {% endfor %}
     </div>
+  </div>
+
+  <!-- Security & Architecture Information Card -->
+  <div class="kash-card bg-slate-50/60 border border-slate-200/80 rounded-2xl p-5 space-y-3">
+    <div class="flex items-center gap-2.5 text-slate-800 font-bold text-sm">
+      <div class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+        {{ icon("shield", "w-3.5 h-3.5") }}
+      </div>
+      <span>Bank-Grade Encryption & Privacy Architecture</span>
+    </div>
+    <p class="text-xs text-slate-500 leading-relaxed">
+      All bank access tokens and credentials are encrypted at rest using authenticated <strong>AES-256-GCM</strong>. Your financial credentials never leave your self-hosted server. SimpleFIN Bridge queries are strictly rate-limited to 24 requests/day to prevent API throttling.
+    </p>
   </div>
 
 </div>
@@ -425,8 +495,8 @@
 </dialog>
 
 <script>
-
-const BANKING_TYPES = ['checking', 'savings', 'cash'];
+// Runs again whenever the page is swapped in (hx-boost), so top-level names use var.
+var BANKING_TYPES = ['checking', 'savings', 'cash'];
 function syncBalanceOption() {
   // Only checking, savings and cash make up the dashboard's banking balance.
   const banking = BANKING_TYPES.includes(document.getElementById('edit-acc-type').value);

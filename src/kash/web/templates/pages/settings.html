@@ -12,7 +12,7 @@
 <div class="flex items-start gap-3.5">
   {{ tile(name, tint) }}
   <div class="min-w-0">
-    <h3 class="font-bold text-base leading-snug">{{ title }}</h3>
+    <h3 class="font-bold text-base max-lg:text-lg leading-snug">{{ title }}</h3>
     <p class="text-xs text-base-content/60 mt-0.5">{{ caller() if caller else desc }}</p>
   </div>
 </div>
@@ -20,27 +20,62 @@
 
 {% set sections = [
   ("display", "sun", "bg-amber-50 text-amber-600", "Display", "Currency, format, theme"),
-  ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule and connections"),
+  ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule"),
   ("ai", "sparkles", "bg-emerald-50 text-emerald-600", "AI categorization", "Optional, off by default"),
   ("account", "user", "bg-teal-50 text-teal-600", "Account", "Name and password"),
   ("people", "users", "bg-purple-50 text-purple-600", "People", "Who can log in"),
   ("data", "database", "bg-slate-100 text-slate-600", "Data & backup", "Export your data"),
 ] %}
 
-<div class="space-y-5 max-w-5xl mx-auto pb-4">
+{# Phones and tablets: a menu of the sections, then one section per screen (?section=, so
+   Back and saves keep it). From lg: the side menu and every section, as before. #}
+{% set section_ids = sections | map("first") | list %}
+{% set open_section = request.query_params.get("section") %}
+{% if open_section not in section_ids %}{% set open_section = none %}{% endif %}
+{% macro shown(id) -%}
+kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
+{%- endmacro %}
+{% if not sync.enabled %}{% set sync_summary = "Off" %}
+{% elif sync.error %}{% set sync_summary = "Paused: needs attention" %}
+{% elif sync.mode == "cron" %}{% set sync_summary = "Custom schedule" %}
+{% elif sync.interval == 24 %}{% set sync_summary = "Once a day" %}
+{% elif sync.interval == 1 %}{% set sync_summary = "Every hour" %}
+{% elif sync.interval %}{% set sync_summary = "Every " ~ sync.interval ~ " hours" %}
+{% else %}{% set sync_summary = "On" %}{% endif %}
+{% set summaries = {
+  "display": current.currency ~ " · " ~ {"light": "Light", "dark": "Dark", "system": "Follows system"}.get(my_theme, "Light"),
+  "sync": sync_summary,
+  "ai": ("On · " ~ ai_presets[ai_provider].label) if ai.ai_enabled else "Off",
+  "account": account_email,
+  "people": (people | length) ~ (" person" if people | length == 1 else " people"),
+  "data": "Export your transactions and rules",
+} %}
 
-  <div>
+<div class="flex flex-col gap-5 max-w-5xl mx-auto pb-4">
+
+  <div class="{{ 'max-lg:hidden' if open_section }}">
     <h2 class="text-2xl font-extrabold tracking-tight">Settings</h2>
     <p class="text-sm text-base-content/60">App preferences, bank sync, your account, people and your data.</p>
   </div>
 
-  <!-- Section shortcuts (phone/tablet) -->
-  <nav class="lg:hidden flex gap-2 overflow-x-auto -mx-4 px-4 kash-chip-row" aria-label="Settings sections">
+  {% if open_section %}
+  <!-- Phones/tablets: back to the menu -->
+  <a href="/settings" class="lg:hidden self-start inline-flex items-center gap-1 -ml-1 py-1 text-sm font-semibold text-emerald-600">{{ icon("chevron-left", "w-4 h-4") }}Settings</a>
+  {% else %}
+  <!-- Phones/tablets: the sections; each opens on its own screen -->
+  <nav class="lg:hidden kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200" aria-label="Settings sections">
     {% for id, ico, tint, title, _ in sections %}
-    <a href="#{{ id }}" class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100 border border-base-300 text-xs font-semibold text-base-content/80 hover:border-emerald-500/50">{{ icon(ico, "w-3.5 h-3.5") }}{{ title }}</a>
+    <a href="/settings?section={{ id }}" class="px-4 py-4 flex items-center gap-3.5 hover:bg-base-200/60 transition-colors">
+      {{ tile(ico, tint) }}
+      <div class="min-w-0 flex-1">
+        <div class="font-bold text-base leading-snug">{{ title }}</div>
+        <div class="text-xs text-base-content/50 truncate">{{ summaries[id] }}</div>
+      </div>
+      <span class="text-base-content/40">{{ icon("chevron-right", "w-4 h-4") }}</span>
+    </a>
     {% endfor %}
-    <a href="/connections" class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-base-100 border border-base-300 text-xs font-semibold text-base-content/80 hover:border-emerald-500/50">{{ icon("bank", "w-3.5 h-3.5") }}Bank connections</a>
   </nav>
+  {% endif %}
 
   <div class="lg:grid lg:grid-cols-[15rem_1fr] lg:gap-6 lg:items-start">
 
@@ -57,25 +92,12 @@
       </a>
       {% endfor %}
     </div>
-    <div>
-      <div class="text-xs font-semibold uppercase tracking-wider text-base-content/50 px-2 mb-2">Connections</div>
-      <a href="/connections" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
-        <div class="flex items-center gap-3 min-w-0">
-          {{ tile("bank", "bg-blue-50 text-blue-600") }}
-          <div class="min-w-0">
-            <div class="font-bold text-sm leading-snug">Bank connections</div>
-            <div class="text-xs text-base-content/50 truncate">{{ connections | length }} connected</div>
-          </div>
-        </div>
-        <span class="text-base-content/30 text-sm">›</span>
-      </a>
-    </div>
   </nav>
 
-  <div class="space-y-6 min-w-0">
+  <div class="flex flex-col gap-6 min-w-0">
 
     <!-- Display -->
-    <form id="display" method="post" action="/settings" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    <form id="display" method="post" action="/settings" class="{{ shown('display') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {{ section_head("sun", "bg-amber-50 text-amber-600", "Display", "Currency and format are for everyone in the household; Kash shows one currency and does not convert. Theme and text size are just for you.") }}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label class="block">
@@ -113,12 +135,12 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-base-content/60">Now: <span class="font-semibold text-base-content">{{ sample.money }}</span> · <span class="font-semibold text-base-content">{{ sample.income }}</span> · <span class="font-semibold text-base-content">{{ today_example | fulldate }}</span></p>
-        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+        <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
       </div>
     </form>
 
     <!-- Bank sync -->
-    <form id="sync" method="post" action="/settings/sync" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    <form id="sync" method="post" action="/settings/sync" class="{{ shown('sync') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {{ section_head("refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Kash syncs every bank connection on this schedule, counted from midnight. SimpleFIN allows 24 requests a day; every 4 hours uses 6.") }}
       <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
         <input type="checkbox" name="enabled" value="1" class="toggle toggle-sm toggle-success" {% if sync.enabled %}checked{% endif %} />
@@ -178,13 +200,13 @@
         {% endfor %}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="/connections" class="text-xs font-semibold text-emerald-600 hover:underline">{% if connections %}Manage bank connections ›{% else %}Connect a bank ›{% endif %}</a>
-        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+        <a href="/accounts" class="text-xs font-semibold text-emerald-600 hover:underline">{% if connections %}Manage bank connections on Accounts ›{% else %}Connect a bank on Accounts ›{% endif %}</a>
+        <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
       </div>
     </form>
 
     <!-- AI categorization (optional) -->
-    <form id="ai" method="post" action="/settings/ai" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    <form id="ai" method="post" action="/settings/ai" class="{{ shown('ai') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {% call section_head("sparkles", "bg-emerald-50 text-emerald-600", "AI categorization") %}<span class="font-semibold text-base-content/50">Optional.</span> Categorizes transactions your rules can't, after each sync. Confident answers are applied (you can undo them); the rest stay uncategorized. Kash works the same with this off.{% if ai.ai_enabled %} <a href="/ai/review" class="font-semibold text-emerald-600 hover:underline">AI activity ›</a>{% endif %}{% endcall %}
       <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
         <input type="checkbox" name="enabled" value="1" class="toggle toggle-sm toggle-success" {% if ai.ai_enabled %}checked{% endif %} />
@@ -230,7 +252,7 @@
           <span class="block text-[0.6875rem] text-base-content/50">Off: only when you press "Categorize now" on the AI page.</span></span>
       </label>
 
-      <details class="rounded-xl border border-base-300 px-4 py-2" {% if ai_opts.system_prompt or ai_opts.max_tokens or ai_opts.temperature or ai_opts.batch_size != 25 or not ai_opts.send_examples %}open{% endif %}>
+      <details id="ai-advanced" class="rounded-xl border border-base-300 px-4 py-2" {% if ai_opts.system_prompt or ai_opts.max_tokens or ai_opts.temperature or ai_opts.batch_size != 25 or not ai_opts.send_examples %}open{% endif %}>
         <summary class="cursor-pointer text-sm font-semibold select-none py-1">Advanced</summary>
         <div class="space-y-4 pt-2 pb-2">
           <label class="block">
@@ -267,7 +289,7 @@
           </label>
         </div>
       </details>
-      <details class="text-xs text-base-content/60">
+      <details id="ai-what-is-sent" class="text-xs text-base-content/60">
         <summary class="cursor-pointer font-semibold text-emerald-700 hover:text-emerald-800 select-none">What Kash sends to the provider</summary>
         <ul class="mt-2 ml-4 list-disc space-y-0.5">
           <li>Only transactions your rules left uncategorized (never transfers, pending or ignored ones).</li>
@@ -282,12 +304,12 @@
         {% if ai.ai_api_key_encrypted %}
         <button type="submit" form="ai-key-remove" class="text-xs font-semibold text-rose-600 hover:underline">Remove saved API key</button>
         {% else %}<span></span>{% endif %}
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 max-lg:w-full">
           <button type="button" hx-post="/settings/ai/test" hx-include="closest form" hx-target="#ai-test-result" hx-indicator="#ai-test-spinner"
-            class="px-4 py-2 border border-base-300 hover:bg-base-200 text-sm font-semibold rounded-xl transition-colors">
+            class="max-lg:flex-1 max-lg:py-3 max-lg:text-base whitespace-nowrap px-4 py-2 border border-base-300 hover:bg-base-200 text-sm font-semibold rounded-xl transition-colors">
             Test connection <span id="ai-test-spinner" class="htmx-indicator">…</span>
           </button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+          <button type="submit" class="max-lg:flex-1 max-lg:py-3 max-lg:text-base px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
         </div>
       </div>
     </form>
@@ -309,7 +331,7 @@
     </script>
 
     <!-- Account: name and password -->
-    <div id="account" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-5">
+    <div id="account" class="{{ shown('account') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-5">
       {% call section_head("user", "bg-teal-50 text-teal-600", "Account") %}Logged in as <span class="font-semibold text-base-content">{{ account_email }}</span>.{% endcall %}
 
       <form method="post" action="/settings/account" class="space-y-2">
@@ -318,7 +340,7 @@
             <span class="block text-xs font-semibold text-base-content/70 mb-1">Your name</span>
             <input type="text" name="name" value="{{ account_name }}" maxlength="100" autocomplete="name" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
           </label>
-          <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+          <button type="submit" class="max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
         </div>
         <p class="text-[0.6875rem] text-base-content/50">Shown in the greeting and the sidebar.</p>
       </form>
@@ -344,13 +366,13 @@
           </label>
         </div>
         <div class="flex justify-end">
-          <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Change password</button>
+          <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Change password</button>
         </div>
       </form>
     </div>
 
     <!-- People: everyone who can log in to this household -->
-    <div id="people" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    <div id="people" class="{{ shown('people') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {% call section_head("users", "bg-purple-50 text-purple-600", "People") %}Everyone here sees and edits the same accounts, budgets and settings, each with their own login.{% if not request.state.is_owner %} Only {{ owner_name }} can add or remove people.{% endif %}{% endcall %}
 
       {% if new_link %}
@@ -387,7 +409,7 @@
             <form method="post" action="/settings/people/{{ person.id }}/link">
               <button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline" title="{% if joined %}A link to set a new password, if they forgot it{% else %}A new invite link; the old one stops working{% endif %}">{% if joined %}Password link{% else %}New link{% endif %}</button>
             </form>
-            <form method="post" action="/settings/people/{{ person.id }}/remove" onsubmit="return confirm({{ ('Remove ' ~ (person.display_name or person.email) ~ '? They can no longer log in. The household’s data stays as it is.') | tojson | forceescape }})">
+            <form method="post" action="/settings/people/{{ person.id }}/remove" hx-confirm="{{ 'Remove ' ~ (person.display_name or person.email) ~ '? They can no longer log in. The household’s data stays as it is.' }}">
               <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
             </form>
             {% endif %}
@@ -409,7 +431,7 @@
             <span class="block text-xs font-semibold text-base-content/70 mb-1">Email (their login)</span>
             <input type="email" name="email" required autocomplete="off" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
           </label>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Make invite link</button>
+          <button type="submit" class="max-lg:py-3 max-lg:text-base px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Make invite link</button>
         </div>
         <p class="text-[0.6875rem] text-base-content/50">Kash doesn't send email: you get a link to send them yourself.</p>
       </form>
@@ -429,10 +451,10 @@
     </script>
 
     <!-- Data & backup -->
-    <div id="data" class="scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+    <div id="data" class="{{ shown('data') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
       {{ section_head("database", "bg-slate-100 text-slate-600", "Data & backup", "Download your data any time. Files are made on the spot from what's in Kash now.") }}
       <div class="rounded-xl border border-base-300 divide-y divide-base-200 overflow-hidden">
-        <a href="/transactions/export.csv" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
+        <a href="/transactions/export.csv" hx-boost="false" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
           <div class="flex items-center gap-3 min-w-0">
             {{ tile("receipt", "bg-emerald-50 text-emerald-600") }}
             <div class="min-w-0">
@@ -442,7 +464,7 @@
           </div>
           <span class="text-base-content/40 flex-shrink-0">{{ icon("download", "w-4 h-4") }}</span>
         </a>
-        <a href="/rules/export" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
+        <a href="/rules/export" hx-boost="false" class="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-base-200/60 transition-colors">
           <div class="flex items-center gap-3 min-w-0">
             {{ tile("rules", "bg-purple-50 text-purple-600") }}
             <div class="min-w-0">
@@ -470,15 +492,20 @@
 
 </div>
 <script>
-  // Highlight the section you're looking at in the desktop menu.
+  // Highlight the section you're looking at in the desktop menu. Runs again whenever the page
+  // is swapped in (hx-boost): the previous copy's listeners are removed first.
   (function () {
+    if (window.kashSettingsSpy) window.kashSettingsSpy.abort();
     const links = [...document.querySelectorAll("[data-settings-link]")];
     const sections = links.map((a) => document.getElementById(a.dataset.settingsLink)).filter(Boolean);
     if (!sections.length) return;
+    const stop = new AbortController();
+    window.kashSettingsSpy = stop;
     let pinnedUntil = 0;  // a clicked section stays marked, even if the page can't scroll it to the top
     const mark = (id) => links.forEach((a) => a.classList.toggle("bg-base-200", a.dataset.settingsLink === id));
     links.forEach((a) => a.addEventListener("click", () => { pinnedUntil = Date.now() + 500; mark(a.dataset.settingsLink); }));
     function update() {
+      if (!document.body.contains(sections[0])) return stop.abort();  // left Settings
       if (Date.now() < pinnedUntil) return;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
       let current = sections[0];
@@ -486,8 +513,8 @@
       if (atBottom) current = sections[sections.length - 1];
       mark(current.id);
     }
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("hashchange", update);
+    window.addEventListener("scroll", update, { passive: true, signal: stop.signal });
+    window.addEventListener("hashchange", update, { signal: stop.signal });
     const linked = links.find((a) => "#" + a.dataset.settingsLink === location.hash);
     if (linked) { pinnedUntil = Date.now() + 500; mark(linked.dataset.settingsLink); } else update();
   })();

@@ -44,3 +44,25 @@ def test_app_pages_link_versioned_assets(client) -> None:
 def test_login_pages_link_versioned_assets(fresh_client) -> None:
     for link in _versioned_links(fresh_client.get("/setup").text):
         assert fresh_client.get(link).status_code == 200
+
+
+def test_versioned_files_are_cached_for_good_others_are_checked(client) -> None:
+    versioned = client.get(static_files.static_url("css/app.css"))
+    assert versioned.headers["cache-control"] == "public, max-age=31536000, immutable"
+    plain = client.get("/static/css/app.css")
+    assert "immutable" not in plain.headers.get("cache-control", "")
+    assert plain.headers.get("etag")
+
+
+def test_responses_are_compressed(client) -> None:
+    css = client.get("/static/css/daisyui.min.css", headers={"Accept-Encoding": "gzip"})
+    assert css.headers.get("content-encoding") == "gzip"
+    page = client.get("/settings", headers={"Accept-Encoding": "gzip"})
+    assert page.headers.get("content-encoding") == "gzip"
+
+
+def test_fonts_are_served_by_kash(client) -> None:
+    css = client.get("/static/css/app.css").text
+    assert "fonts.googleapis.com" not in css
+    font = client.get("/static/fonts/plus-jakarta-sans-latin.woff2?v=12")
+    assert font.status_code == 200 and font.content[:4] == b"wOF2"

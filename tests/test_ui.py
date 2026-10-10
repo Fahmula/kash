@@ -7,6 +7,9 @@ from uuid import uuid4
 from kash.domain.models import Account, AccountType, Transaction, TransactionType
 from kash.owner import OWNER_USER_ID
 
+# The transactions filter form's live update (HTMX, aimed at the list)
+LIST_UPDATE = {"HX-Request": "true", "HX-Target": "tx-table-container"}
+
 
 def _account(run, provider, name="Everyday Checking", balance="1000.00", **extra) -> Account:
     return run(
@@ -50,7 +53,6 @@ def test_all_pages_render_on_empty_database(client) -> None:
         "/rules",
         "/reports",
         "/settings",
-        "/connections",
         "/more",
     ):
         response = client.get(route)
@@ -96,7 +98,7 @@ def test_transactions_search_and_htmx_partial(client, run, provider) -> None:
     assert "Corner Coffee" in full
     assert "Hardware Store" not in full
 
-    partial = client.get("/transactions?search=Hardware", headers={"HX-Request": "true"})
+    partial = client.get("/transactions?search=Hardware", headers=LIST_UPDATE)
     assert partial.status_code == 200
     assert 'id="tx-table-container"' in partial.text
     assert "Hardware Store" in partial.text
@@ -325,7 +327,7 @@ def test_transactions_grouped_by_day_newest_first(client, run, provider) -> None
     _tx(run, provider, acc, "Today Coffee", "-4.50")
     _tx(run, provider, acc, "Today Gas", "-30.00")
 
-    html = client.get("/transactions", headers={"HX-Request": "true"}).text
+    html = client.get("/transactions", headers=LIST_UPDATE).text
     assert html.count("<section") == 2  # one card per day
     assert html.index("Today") < html.index("Today Coffee") < html.index("Old Lunch")
     assert "> · 2</span>" in html and "> · 1</span>" in html  # count after the date
@@ -335,7 +337,7 @@ def test_transactions_grouped_by_day_newest_first(client, run, provider) -> None
 def test_pending_transactions_show_a_pill(client, run, provider) -> None:
     acc = _account(run, provider)
     _tx(run, provider, acc, "YMCA", "-112.00", is_pending=True)
-    html = client.get("/transactions", headers={"HX-Request": "true"}).text
+    html = client.get("/transactions", headers=LIST_UPDATE).text
     assert "Pending: not posted by the bank yet" in html
 
 
