@@ -1,12 +1,15 @@
-# CI: lint and tests (SQLite and PostgreSQL) on pushes to main and dev and on every
-# pull request; on main only, also build the Docker image and publish it to
-# ghcr.io/fahmula/kash (:latest and :sha-<commit>). "Run workflow" on main rebuilds it.
-# Branches: feature/* -> PR into dev (no image) -> PR dev into main (image).
+# CI: lint and tests (SQLite and PostgreSQL) on every pull request and push to main.
+# Releases: pushing a version tag (scripts/release.sh makes it, e.g. v1.2.0) runs the
+# tests again, then publishes ghcr.io/fahmula/kash:1.2.0, :1.2, :1 and :latest and a
+# GitHub Release listing the PRs since the last tag. Merging to main publishes nothing.
+# "Run workflow" on a tag rebuilds that release's image.
+# Branches: feature/* off main -> PR into main.
 name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -70,15 +73,27 @@ jobs:
       - name: Tests (PostgreSQL)
         run: uv run pytest -q
 
-  image:
+  release:
     needs: [test, test-postgres]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'  # push or manual run
+    if: startsWith(github.ref, 'refs/tags/v')  # a pushed version tag, or a manual run on one
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write  # the GitHub Release
       packages: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the history, to check the tag is on main
+
+      - name: Check the tag matches pyproject.toml and is on main
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME but pyproject.toml says $version"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not a commit on main"; exit 1
+          fi
 
       - uses: docker/setup-buildx-action@v4
 
@@ -88,13 +103,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # v1.2.0 -> :1.2.0, :1.2, :1, and :latest (added for semver tags by default)
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/fahmula/kash
           tags: |
-            type=raw,value=latest
-            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
           labels: |
             org.opencontainers.image.title=Kash
             org.opencontainers.image.description=Self-hosted personal finance and budgeting
@@ -108,3 +125,11 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && exit 0  # a rebuild
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Kash ${GITHUB_REF_NAME#v}"

@@ -12,6 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 
+from kash import __version__
 from kash.config import check_production_secrets, get_settings
 from kash.db.session import close_db, init_db, seed_initial_defaults
 from kash.services import formatting, merchant_icons
@@ -71,7 +72,7 @@ def _start_sync_schedule() -> asyncio.Task[None]:
 app = FastAPI(
     title=settings.app_name,
     description="Self-hosted personal finance and budgeting application",
-    version="0.1.0",
+    version=__version__,
     docs_url="/api/docs" if settings.debug else None,
     redoc_url=None,
     lifespan=lifespan,
@@ -86,6 +87,7 @@ app.mount("/static", VersionedStaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["display"] = formatting.current  # {{ display().theme }}
 templates.env.globals["static_url"] = static_url  # {{ static_url("css/app.css") }}
+templates.env.globals["app_version"] = __version__  # shown in Settings
 # Merchant logos (components/merchant_icon.html): {{ merchant_box(tx=tx, ...) }}
 templates.env.globals["merchant_icon"] = merchant_icons.lookup
 templates.env.globals["transaction_icon"] = merchant_icons.for_transaction
@@ -116,7 +118,7 @@ app.include_router(web_router)
 @app.get("/healthz", response_class=JSONResponse)
 async def healthz() -> dict[str, str]:
     """Basic liveness health check."""
-    return {"status": "ok", "app": settings.app_name}
+    return {"status": "ok", "app": settings.app_name, "version": __version__}
 
 
 @app.get("/readyz", response_class=JSONResponse)
