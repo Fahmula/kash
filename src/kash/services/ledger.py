@@ -10,7 +10,7 @@ Strictly enforces:
 - Automatic transfer pair detection heuristics
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from typing import NamedTuple
@@ -96,6 +96,36 @@ def calculate_net_worth(accounts: Sequence[Account]) -> Decimal:
             total += balance
 
     return quantize_currency(total)
+
+
+def pending_effect(account: Account, pending: Decimal) -> Decimal:
+    """How much the account's pending transactions (summed: ``pending``) change the
+    balance Kash shows for it.
+
+    A bank reports the posted balance: a charge that is still pending is already
+    listed, but isn't in that balance until it posts (often a few days). Kash shows
+    the balance after pending, so it moves as soon as a purchase shows up. Manual
+    accounts keep their own balance, so nothing changes there. A debt the bank
+    reports as a positive amount owed grows with a charge (a negative amount).
+    """
+    if account.connection_id is None:
+        return Decimal("0")
+    if (
+        account.account_type in (AccountType.CREDIT_CARD, AccountType.LOAN)
+        and account.current_balance > 0
+    ):
+        return -pending
+    return pending
+
+
+def balances_after_pending(
+    accounts: Iterable[Account], pending: Mapping[UUID, Decimal]
+) -> dict[UUID, Decimal]:
+    """Each account's balance including its pending transactions (``pending_effect``)."""
+    return {
+        a.id: a.current_balance + pending_effect(a, pending.get(a.id, Decimal("0")))
+        for a in accounts
+    }
 
 
 def counts_as_cash_flow(

@@ -23,6 +23,19 @@ def _tracks_ledger_balance(account: AccountModel | None) -> TypeGuard[AccountMod
     return account is not None and account.connection_id is None
 
 
+async def pending_totals(session: AsyncSession, user_id: UUID) -> dict[UUID, Decimal]:
+    """Sum of each account's pending transactions; accounts with none are left out."""
+    result = await session.execute(
+        select(TransactionModel.account_id, TransactionModel.amount).where(
+            TransactionModel.user_id == user_id, TransactionModel.is_pending.is_(True)
+        )
+    )
+    totals: dict[UUID, Decimal] = {}
+    for account_id, amount in result.all():
+        totals[account_id] = totals.get(account_id, Decimal("0")) + amount
+    return totals
+
+
 class SqlTransactionRepository:
     """SQL-backed implementation of TransactionRepository protocol."""
 
@@ -103,6 +116,11 @@ class SqlTransactionRepository:
             )
             result = await session.execute(stmt)
             return [transaction_to_domain(row) for row in result.scalars().all()]
+
+    async def pending_totals(self, user_id: UUID) -> dict[UUID, Decimal]:
+        """Sum of each account's pending transactions; accounts with none are left out."""
+        async with self._session_factory() as session:
+            return await pending_totals(session, user_id)
 
     async def create_transaction(self, tx: Transaction) -> Transaction:
         async with self._session_factory() as session:

@@ -17,6 +17,7 @@ from kash.db.models import (
 )
 from kash.db.repositories.budget_repo import effective_budgets
 from kash.db.repositories.mappers import account_to_domain, transaction_to_domain
+from kash.db.repositories.transaction_repo import pending_totals
 from kash.domain.models import (
     AccountType,
     BillOccurrenceStatus,
@@ -25,6 +26,7 @@ from kash.domain.models import (
     Transaction,
 )
 from kash.services.ledger import (
+    balances_after_pending,
     calculate_cashflow,
     cash_flow_transactions,
     quantize_currency,
@@ -89,24 +91,24 @@ class SqlDashboardRepository:
                 if a.is_active and a.account_type in (AccountType.CREDIT_CARD, AccountType.LOAN)
             ]
 
-            # Net worth counts every banking account; the dashboard's balance and
-            # "cash available" leave out accounts the user hid from it.
-            all_banking = sum((a.current_balance for a in banking_accounts), Decimal("0.0000"))
+            # Balances after pending, as on the Accounts page. Net worth counts every
+            # banking account; the dashboard's balance and "cash available" leave out
+            # accounts the user hid from it.
+            balance = balances_after_pending(accounts, await pending_totals(session, user_id))
+            all_banking = sum((balance[a.id] for a in banking_accounts), Decimal("0.0000"))
             banking_accounts = [a for a in banking_accounts if a.show_in_balance]
             total_banking_balance = sum(
-                (a.current_balance for a in banking_accounts), Decimal("0.0000")
+                (balance[a.id] for a in banking_accounts), Decimal("0.0000")
             )
-            total_investments = sum(
-                (a.current_balance for a in investment_accounts), Decimal("0.0000")
-            )
+            total_investments = sum((balance[a.id] for a in investment_accounts), Decimal("0.0000"))
             total_liabilities = sum(
-                (abs(a.current_balance) for a in liability_accounts), Decimal("0.0000")
+                (abs(balance[a.id]) for a in liability_accounts), Decimal("0.0000")
             )
             total_net_worth = (all_banking + total_investments) - total_liabilities
 
             # Available funds: Liquid asset accounts (checking, savings, cash with positive balance)
             available_funds = sum(
-                (a.current_balance for a in banking_accounts if a.current_balance > 0),
+                (balance[a.id] for a in banking_accounts if balance[a.id] > 0),
                 Decimal("0.0000"),
             )
 

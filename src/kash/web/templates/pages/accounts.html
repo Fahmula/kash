@@ -9,6 +9,10 @@
 {% macro balance_date(acc) -%}
 {% if acc.connection_id %}<div class="text-[0.6875rem] text-slate-400 mt-0.5" title="When the bank last reported this balance to SimpleFIN">{% if acc.balance_as_of %}as of <span class="whitespace-nowrap">{{ acc.balance_as_of | day }},</span> <span class="whitespace-nowrap">{{ acc.balance_as_of | clock }}</span>{% else %}balance date unknown{% endif %}</div>{% endif %}
 {%- endmacro %}
+{# Under the amount; on phones under the account name, where it has room to wrap #}
+{% macro pending_note(acc, posted, amount, classes) -%}
+{% if acc.connection_id and amount %}<div class="{{ classes }} text-[0.6875rem] text-slate-400 mt-0.5" title="Your bank's balance leaves out transactions that haven't posted yet; the balance shown includes them"><span class="whitespace-nowrap">{{ posted | money }} posted</span> · <span class="whitespace-nowrap">{{ amount | money }} pending</span></div>{% endif %}
+{%- endmacro %}
 {% block content %}
 <div class="space-y-5 max-w-4xl mx-auto pb-6">
 
@@ -197,15 +201,17 @@
               <span class="hidden sm:inline">•</span>
               <span class="hidden sm:inline capitalize">{{ acc.account_type }}</span>
             </div>
+            {{ pending_note(acc, acc.current_balance, pending.get(acc.id), "sm:hidden") }}
             {{ balance_date(acc) }}
           </div>
         </div>
 
         <div class="flex items-center gap-3">
           <div class="text-right">
-            <div class="font-bold text-sm {% if acc.current_balance < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
-              {{ acc.current_balance | money }}
+            <div class="font-bold text-sm {% if balances[acc.id] < 0 %}text-rose-500{% else %}text-slate-900{% endif %}">
+              {{ balances[acc.id] | money }}
             </div>
+            {{ pending_note(acc, acc.current_balance, pending.get(acc.id), "hidden sm:block") }}
           </div>
 
           <!-- Account Controls: Toggle Sync & Edit -->
@@ -259,6 +265,7 @@
               <span class="hidden sm:inline">•</span>
               <span class="hidden sm:inline">{% if acc.cash_flow.value == "income" %}Income only in income &amp; spending{% elif acc.cash_flow.value == "none" %}Not in income &amp; spending{% else %}In income &amp; spending{% endif %}</span>
             </div>
+            {{ pending_note(acc, acc.current_balance, pending.get(acc.id), "sm:hidden") }}
             {{ balance_date(acc) }}
           </div>
         </div>
@@ -266,8 +273,9 @@
         <div class="flex items-center gap-3">
           <div class="text-right">
             <div class="font-bold text-sm text-emerald-600">
-              {{ acc.current_balance | money }}
+              {{ balances[acc.id] | money }}
             </div>
+            {{ pending_note(acc, acc.current_balance, pending.get(acc.id), "hidden sm:block") }}
           </div>
 
           <div class="flex items-center gap-1">
@@ -319,6 +327,7 @@
               <span class="hidden sm:inline">•</span>
               <span class="hidden sm:inline capitalize">{{ acc.account_type.replace('_', ' ') }}</span>
             </div>
+            {{ pending_note(acc, 0 - acc.current_balance | abs, pending.get(acc.id), "sm:hidden") }}
             {{ balance_date(acc) }}
           </div>
         </div>
@@ -326,8 +335,9 @@
         <div class="flex items-center gap-3">
           <div class="text-right">
             <div class="font-bold text-sm text-rose-500">
-              {{ (0 - acc.current_balance | abs) | money }}
+              {{ (0 - balances[acc.id] | abs) | money }}
             </div>
+            {{ pending_note(acc, 0 - acc.current_balance | abs, pending.get(acc.id), "hidden sm:block") }}
           </div>
 
           <div class="flex items-center gap-1">
