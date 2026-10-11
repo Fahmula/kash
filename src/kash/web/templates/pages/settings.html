@@ -75,6 +75,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
     </a>
     {% endfor %}
   </nav>
+  <p class="lg:hidden text-center text-xs text-base-content/40">Kash {{ app_version }}</p>
   {% endif %}
 
   <div class="lg:grid lg:grid-cols-[15rem_1fr] lg:gap-6 lg:items-start">
@@ -92,6 +93,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
       </a>
       {% endfor %}
     </div>
+    <p class="text-center text-xs text-base-content/40">Kash {{ app_version }}</p>
   </nav>
 
   <div class="flex flex-col gap-6 min-w-0">

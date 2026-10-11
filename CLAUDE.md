@@ -13,5 +13,9 @@
 - Say plainly what was verified and what was not (e.g. real SimpleFIN data needs an actual sync).
 
 ## Workflow
-Feature branches go into `dev` by PR (no image), then `dev` into `main` (publishes the Docker image).
-Wait for both CI jobs (`test`, `test-postgres`) before merging. See `docs/` for the architecture and AI plan.
+One long-lived branch, `main`. Feature branches off `main` go into `main` by PR (no image).
+Wait for both CI jobs (`test`, `test-postgres`) before merging. To publish, run
+`scripts/release.sh patch|minor|major` on an up-to-date `main`: it bumps `pyproject.toml`
+(the only place the version lives), tags `vX.Y.Z` and pushes; the tag's CI run tests it, then
+publishes the Docker image (`:X.Y.Z`, `:X.Y`, `:X`, `:latest`) and a GitHub Release.
+See `docs/` for the architecture and AI plan.

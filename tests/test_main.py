@@ -1,6 +1,21 @@
 """Tests for application health and static asset serving."""
 
+import tomllib
+from pathlib import Path
+
 from fastapi.testclient import TestClient
+
+import kash
+from kash.main import app
+
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
+
+
+def test_version_comes_from_pyproject(client: TestClient) -> None:
+    # A release tags the number in pyproject.toml; the app, API and Settings show the same.
+    expected = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
+    assert kash.__version__ == app.version == expected
+    assert f"Kash {expected}" in client.get("/settings").text
 
 
 def test_healthz_endpoint(client: TestClient) -> None:
@@ -9,6 +24,7 @@ def test_healthz_endpoint(client: TestClient) -> None:
     data = response.json()
     assert data["status"] == "ok"
     assert data["app"] == "Kash"
+    assert data["version"] == kash.__version__
 
 
 def test_readyz_endpoint(client: TestClient) -> None:
