@@ -7,7 +7,7 @@ Snapshots are saved once a day per account (``record_snapshots``), which also
 captures changes transactions don't explain, like investment gains.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -16,7 +16,7 @@ from uuid import UUID
 from kash.domain.models import Account, BalanceSnapshot, Transaction
 from kash.domain.protocols import DataProvider
 from kash.services.dates import shift_months
-from kash.services.ledger import calculate_cashflow, calculate_net_worth
+from kash.services.ledger import calculate_cashflow, calculate_net_worth, pending_effect
 
 WEEKLY_POINTS_UP_TO_DAYS = 92  # shorter ranges get a point per week, longer per month
 
@@ -147,20 +147,21 @@ def balance_series(
     snapshots: Sequence[BalanceSnapshot],
     days: Sequence[date],
     today: date,
+    pending: Mapping[UUID, Decimal] | None = None,
 ) -> list[tuple[date, Decimal]]:
     """The summed balance of ``accounts`` at the end of each of ``days``
-    (e.g. the dashboard's banking balance)."""
+    (e.g. the dashboard's banking balance). Today's includes ``pending``, each
+    account's pending total (``pending_effect``), like the balances on Accounts."""
     by_txs, by_snaps = _by_account(accounts, txs, snapshots)
-    return [
-        (
-            day,
-            sum(
-                (balance_on(a, day, by_txs[a.id], by_snaps[a.id], today) for a in accounts),
-                Decimal("0"),
-            ),
-        )
-        for day in days
-    ]
+    pending = pending or {}
+
+    def on(account: Account, day: date) -> Decimal:
+        balance = balance_on(account, day, by_txs[account.id], by_snaps[account.id], today)
+        if day == today:
+            balance += pending_effect(account, pending.get(account.id, Decimal("0")))
+        return balance
+
+    return [(day, sum((on(a, day) for a in accounts), Decimal("0"))) for day in days]
 
 
 async def record_snapshots(
