@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import Account, AccountCashFlow, AccountType
+from kash.services.ledger import balances_after_pending
 from kash.services.transfers import mark_debt_payments
 from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
 
@@ -30,6 +31,10 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
     user_id = OWNER_USER_ID
     account_list = await provider.accounts.list_accounts(user_id, include_inactive=True)
     conns = await provider.bank_connections.list_connections(user_id)
+    # Shown balances include pending transactions; the bank's own (posted) balance
+    # is shown next to them
+    pending = await provider.transactions.pending_totals(user_id)
+    balances = balances_after_pending(account_list, pending)
 
     banking = [a for a in account_list if a.account_type in BANKING_TYPES]
     investments = [a for a in account_list if a.account_type == AccountType.INVESTMENT]
@@ -37,11 +42,7 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
 
     def total(items: list[Account], absolute: bool = False) -> Decimal:
         return sum(
-            (
-                abs(a.current_balance) if absolute else a.current_balance
-                for a in items
-                if a.is_active
-            ),
+            (abs(balances[a.id]) if absolute else balances[a.id] for a in items if a.is_active),
             Decimal("0.00"),
         )
 
@@ -60,6 +61,8 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
             "banking_accounts": banking,
             "investment_accounts": investments,
             "liability_accounts": liabilities,
+            "balances": balances,
+            "pending": pending,
             "total_net_worth": total_banking + total_investments - total_liabilities,
             "total_banking": total_banking,
             "total_investments": total_investments,

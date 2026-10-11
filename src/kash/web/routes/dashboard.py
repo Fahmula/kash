@@ -263,6 +263,7 @@ async def dashboard(
         await provider.accounts.list_balance_snapshots(user_id),
         [baseline + timedelta(days=i) for i in range((last_day - baseline).days + 1)],
         today,
+        await provider.transactions.pending_totals(user_id),
     )
     balance_change = trend[-1][1] - trend[0][1] if len(trend) > 1 else None
     start_balance = trend[0][1] if trend else Decimal("0")
