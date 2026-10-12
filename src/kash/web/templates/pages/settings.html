@@ -4,8 +4,8 @@
 {% block header_title %}Settings{% endblock %}
 
 {% block content %}
-{% macro tile(name, tint) -%}
-<div class="w-9 h-9 rounded-xl {{ tint }} flex items-center justify-center flex-shrink-0">{{ icon(name, "w-4 h-4") }}</div>
+{% macro tile(name, tint, big=false) -%}
+<div class="{{ 'w-10 h-10' if big else 'w-9 h-9' }} rounded-xl {{ tint }} flex items-center justify-center flex-shrink-0">{{ icon(name, "w-5 h-5" if big else "w-4 h-4") }}</div>
 {%- endmacro %}
 
 {% macro section_head(name, tint, title, desc="") -%}
@@ -18,23 +18,29 @@
 </div>
 {%- endmacro %}
 
-{% set sections = [
-  ("display", "sun", "bg-amber-50 text-amber-600", "Display", "Currency, format, theme"),
-  ("sync", "refresh-cw", "bg-blue-50 text-blue-600", "Bank sync", "Schedule"),
-  ("ai", "sparkles", "bg-emerald-50 text-emerald-600", "AI categorization", "Optional, off by default"),
-  ("account", "user", "bg-teal-50 text-teal-600", "Account", "Name and password"),
-  ("people", "users", "bg-purple-50 text-purple-600", "People", "Who can log in"),
-  ("data", "database", "bg-slate-100 text-slate-600", "Data & backup", "Export your data"),
+{# The sections, in page order. The menus show Account as a profile card, then the groups. #}
+{% set sections = {
+  "account": ("user", "bg-teal-50 text-teal-600", "Account"),
+  "display": ("palette", "bg-amber-50 text-amber-600", "Appearance"),
+  "sync": ("refresh-cw", "bg-blue-50 text-blue-600", "Bank sync"),
+  "ai": ("sparkles", "bg-emerald-50 text-emerald-600", "AI categorization"),
+  "people": ("users", "bg-purple-50 text-purple-600", "People"),
+  "data": ("database", "bg-slate-100 text-slate-600", "Data & backup"),
+} %}
+{% set groups = [
+  ("Preferences", ["display", "sync"]),
+  ("Automation", ["ai"]),
+  ("Household", ["people", "data"]),
 ] %}
 
 {# Phones and tablets: a menu of the sections, then one section per screen (?section=, so
    Back and saves keep it). From lg: the side menu and every section, as before. #}
-{% set section_ids = sections | map("first") | list %}
 {% set open_section = request.query_params.get("section") %}
-{% if open_section not in section_ids %}{% set open_section = none %}{% endif %}
+{% if open_section not in sections %}{% set open_section = none %}{% endif %}
 {% macro shown(id) -%}
 kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
 {%- endmacro %}
+{% set sync_warn = sync.enabled and sync.error %}
 {% if not sync.enabled %}{% set sync_summary = "Off" %}
 {% elif sync.error %}{% set sync_summary = "Paused: needs attention" %}
 {% elif sync.mode == "cron" %}{% set sync_summary = "Custom schedule" %}
@@ -42,65 +48,128 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
 {% elif sync.interval == 1 %}{% set sync_summary = "Every hour" %}
 {% elif sync.interval %}{% set sync_summary = "Every " ~ sync.interval ~ " hours" %}
 {% else %}{% set sync_summary = "On" %}{% endif %}
+{% set banks = connections | length %}
+{% if banks and not sync_warn %}{% set sync_summary = sync_summary ~ " · " ~ banks ~ (" bank" if banks == 1 else " banks") %}{% endif %}
 {% set summaries = {
-  "display": current.currency ~ " · " ~ {"light": "Light", "dark": "Dark", "system": "Follows system"}.get(my_theme, "Light"),
+  "display": {"light": "Light mode", "dark": "Dark mode", "system": "System theme"}.get(my_theme, "Light mode") ~ " · " ~ current.currency,
   "sync": sync_summary,
   "ai": ("On · " ~ ai_presets[ai_provider].label) if ai.ai_enabled else "Off",
-  "account": account_email,
-  "people": (people | length) ~ (" person" if people | length == 1 else " people"),
-  "data": "Export your transactions and rules",
+  "people": "Just you" if people | length == 1 else (people | length) ~ " people",
+  "data": "Export your data",
 } %}
+
+{# The section menu. Phones/tablets open a section on its own screen; the desktop menu
+   scrolls to it and marks the one you're looking at (data-settings-link). #}
+{% macro menu(desktop) -%}
+{% set row = "p-3 gap-3" if desktop else "px-4 py-3.5 gap-3.5" %}
+{% set card = "kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden" %}
+<div class="{{ card }}">
+  <a href="{{ '#account' if desktop else '/settings?section=account' }}"{% if desktop %} data-settings-link="account"{% endif %} class="flex items-center {{ row }} hover:bg-base-200/60 transition-colors">
+    <div class="{{ 'w-9 h-9 text-sm' if desktop else 'w-12 h-12 text-lg' }} rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold flex-shrink-0">{{ ((account_name or account_email or "K")[:1]) | upper }}</div>
+    <div class="min-w-0 flex-1">
+      <div class="font-bold {{ 'text-sm' if desktop else 'text-base' }} leading-snug truncate">{{ account_name or "Your account" }}</div>
+      <div class="text-xs text-base-content/50 truncate">{{ account_email }}</div>
+    </div>
+    {% if not desktop %}<span class="text-base-content/40">{{ icon("chevron-right", "w-4 h-4") }}</span>{% endif %}
+  </a>
+</div>
+{% for label, ids in groups %}
+<div>
+  <h3 class="px-1 mb-2 text-[0.6875rem] font-bold uppercase tracking-wider text-base-content/50">{{ label }}</h3>
+  <div class="{{ card }} divide-y divide-base-200">
+    {% for id in ids %}{% set ico, tint, title = sections[id] %}
+    <a href="{{ '#' ~ id if desktop else '/settings?section=' ~ id }}"{% if desktop %} data-settings-link="{{ id }}"{% endif %} class="flex items-center {{ row }} hover:bg-base-200/60 transition-colors">
+      {{ tile(ico, tint, big=not desktop) }}
+      <div class="min-w-0 flex-1">
+        <div class="font-bold {{ 'text-sm' if desktop else 'text-base' }} leading-snug">{{ title }}</div>
+        <div class="text-xs truncate {{ 'text-amber-600' if id == 'sync' and sync_warn else 'text-base-content/50' }}">{{ summaries[id] }}</div>
+      </div>
+      {% if not desktop %}<span class="text-base-content/40">{{ icon("chevron-right", "w-4 h-4") }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+{%- endmacro %}
 
 <div class="flex flex-col gap-5 max-w-5xl mx-auto pb-4">
 
   <div class="{{ 'max-lg:hidden' if open_section }}">
-    <h2 class="text-2xl font-extrabold tracking-tight">Settings</h2>
-    <p class="text-sm text-base-content/60">App preferences, bank sync, your account, people and your data.</p>
+    <div class="flex items-center gap-1">
+      <a href="/more" class="md:hidden -ml-2 w-9 h-9 rounded-full flex items-center justify-center text-base-content/70 hover:bg-base-200 transition-colors" aria-label="Back to More">{{ icon("arrow-left", "w-5 h-5") }}</a>
+      <h2 class="text-2xl font-extrabold tracking-tight">Settings</h2>
+    </div>
+    <p class="text-sm text-base-content/60">Customize your Kash experience</p>
   </div>
 
   {% if open_section %}
   <!-- Phones/tablets: back to the menu -->
-  <a href="/settings" class="lg:hidden self-start inline-flex items-center gap-1 -ml-1 py-1 text-sm font-semibold text-emerald-600">{{ icon("chevron-left", "w-4 h-4") }}Settings</a>
+  <a href="/settings" class="lg:hidden self-start inline-flex items-center gap-1.5 -ml-1 py-1 text-sm font-semibold text-base-content/70 hover:text-base-content transition-colors">{{ icon("arrow-left", "w-4 h-4") }}Settings</a>
   {% else %}
   <!-- Phones/tablets: the sections; each opens on its own screen -->
-  <nav class="lg:hidden kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200" aria-label="Settings sections">
-    {% for id, ico, tint, title, _ in sections %}
-    <a href="/settings?section={{ id }}" class="px-4 py-4 flex items-center gap-3.5 hover:bg-base-200/60 transition-colors">
-      {{ tile(ico, tint) }}
-      <div class="min-w-0 flex-1">
-        <div class="font-bold text-base leading-snug">{{ title }}</div>
-        <div class="text-xs text-base-content/50 truncate">{{ summaries[id] }}</div>
-      </div>
-      <span class="text-base-content/40">{{ icon("chevron-right", "w-4 h-4") }}</span>
-    </a>
-    {% endfor %}
+  <nav class="lg:hidden flex flex-col gap-4" aria-label="Settings sections">
+    {{ menu(false) }}
   </nav>
-  <p class="lg:hidden text-center text-xs text-base-content/40">Kash {{ app_version }}</p>
+  <form method="post" action="/logout" hx-boost="false" class="lg:hidden">
+    <button type="submit" class="w-full py-3 rounded-2xl text-base font-semibold text-rose-600 hover:bg-rose-50 transition-colors">Log out</button>
+  </form>
+  <p class="lg:hidden -mt-4 text-center text-xs text-base-content/40">Kash {{ app_version }}</p>
   {% endif %}
 
   <div class="lg:grid lg:grid-cols-[15rem_1fr] lg:gap-6 lg:items-start">
 
-  <!-- Section menu (desktop), styled like the phone's More page -->
-  <nav class="hidden lg:block sticky top-24 space-y-4" aria-label="Settings sections">
-    <div class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200">
-      {% for id, ico, tint, title, desc in sections %}
-      <a href="#{{ id }}" data-settings-link="{{ id }}" class="p-3 flex items-center gap-3 hover:bg-base-200/60 transition-colors">
-        {{ tile(ico, tint) }}
-        <div class="min-w-0">
-          <div class="font-bold text-sm leading-snug">{{ title }}</div>
-          <div class="text-xs text-base-content/50 truncate">{{ desc }}</div>
-        </div>
-      </a>
-      {% endfor %}
-    </div>
+  <!-- Section menu (desktop), the same as the phone's -->
+  <nav class="hidden lg:flex flex-col gap-4 sticky top-24" aria-label="Settings sections">
+    {{ menu(true) }}
     <p class="text-center text-xs text-base-content/40">Kash {{ app_version }}</p>
   </nav>
 
   <div class="flex flex-col gap-6 min-w-0">
 
-    <!-- Display -->
+    <!-- Account: name and password -->
+    <div id="account" class="{{ shown('account') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-5">
+      {% call section_head("user", "bg-teal-50 text-teal-600", "Account") %}Logged in as <span class="font-semibold text-base-content">{{ account_email }}</span>.{% endcall %}
+
+      <form method="post" action="/settings/account" class="space-y-2">
+        <div class="flex flex-col sm:flex-row gap-3 sm:items-end">
+          <label class="block flex-1">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">Your name</span>
+            <input type="text" name="name" value="{{ account_name }}" maxlength="100" autocomplete="name" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+          <button type="submit" class="max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
+        </div>
+        <p class="text-[0.6875rem] text-base-content/50">Shown in the greeting and the sidebar.</p>
+      </form>
+
+      <form method="post" action="/settings/password" class="pt-5 border-t border-base-200 space-y-4">
+        <div class="flex items-center gap-2">
+          <span class="text-base-content/40">{{ icon("lock", "w-4 h-4") }}</span>
+          <h4 class="text-sm font-bold">Password</h4>
+          <span class="text-[0.6875rem] text-base-content/50">Changing it logs out your other devices.</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label class="block">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">Current password</span>
+            <input type="password" name="current" autocomplete="current-password" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">New password</span>
+            <input type="password" name="password" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-base-content/70 mb-1">Confirm new password</span>
+            <input type="password" name="confirm" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+          </label>
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Change password</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Appearance: currency, format, theme, text size -->
     <form id="display" method="post" action="/settings" class="{{ shown('display') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
-      {{ section_head("sun", "bg-amber-50 text-amber-600", "Display", "Currency and format are for everyone in the household; Kash shows one currency and does not convert. Theme and text size are just for you.") }}
+      {{ section_head("palette", "bg-amber-50 text-amber-600", "Appearance", "Currency and format are for everyone in the household; Kash shows one currency and does not convert. Theme and text size are just for you.") }}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label class="block">
           <span class="block text-xs font-semibold text-base-content/70 mb-1">Currency</span>
@@ -331,47 +400,6 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         document.getElementById("ai-test-result").innerHTML = "";
       }
     </script>
-
-    <!-- Account: name and password -->
-    <div id="account" class="{{ shown('account') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-5">
-      {% call section_head("user", "bg-teal-50 text-teal-600", "Account") %}Logged in as <span class="font-semibold text-base-content">{{ account_email }}</span>.{% endcall %}
-
-      <form method="post" action="/settings/account" class="space-y-2">
-        <div class="flex flex-col sm:flex-row gap-3 sm:items-end">
-          <label class="block flex-1">
-            <span class="block text-xs font-semibold text-base-content/70 mb-1">Your name</span>
-            <input type="text" name="name" value="{{ account_name }}" maxlength="100" autocomplete="name" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
-          </label>
-          <button type="submit" class="max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
-        </div>
-        <p class="text-[0.6875rem] text-base-content/50">Shown in the greeting and the sidebar.</p>
-      </form>
-
-      <form method="post" action="/settings/password" class="pt-5 border-t border-base-200 space-y-4">
-        <div class="flex items-center gap-2">
-          <span class="text-base-content/40">{{ icon("lock", "w-4 h-4") }}</span>
-          <h4 class="text-sm font-bold">Password</h4>
-          <span class="text-[0.6875rem] text-base-content/50">Changing it logs out your other devices.</span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label class="block">
-            <span class="block text-xs font-semibold text-base-content/70 mb-1">Current password</span>
-            <input type="password" name="current" autocomplete="current-password" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
-          </label>
-          <label class="block">
-            <span class="block text-xs font-semibold text-base-content/70 mb-1">New password</span>
-            <input type="password" name="password" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
-          </label>
-          <label class="block">
-            <span class="block text-xs font-semibold text-base-content/70 mb-1">Confirm new password</span>
-            <input type="password" name="confirm" autocomplete="new-password" minlength="10" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
-          </label>
-        </div>
-        <div class="flex justify-end">
-          <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Change password</button>
-        </div>
-      </form>
-    </div>
 
     <!-- People: everyone who can log in to this household -->
     <div id="people" class="{{ shown('people') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
