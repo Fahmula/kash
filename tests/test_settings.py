@@ -57,7 +57,7 @@ def test_templates_do_not_hardcode_dollars() -> None:
 
 def test_save_settings_applies_everywhere(client, run, provider) -> None:
     html = client.get("/settings").text
-    assert "Display" in html and "English (US)" in html and "-$1,234.56" in html
+    assert "Appearance" in html and "English (US)" in html and "-$1,234.56" in html
 
     resp = client.post(
         "/settings",

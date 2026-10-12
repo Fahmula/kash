@@ -204,7 +204,8 @@
       {{ icon("credit-card", "w-5 h-5") }}
       <span>Accounts</span>
     </a>
-    <a href="/more" class="kash-nav-item {% if active_page == 'more' %}active{% endif %}">
+    {# More stays marked on the pages you open from it #}
+    <a href="/more" class="kash-nav-item {% if active_page in ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}active{% endif %}">
       {{ icon("more", "w-5 h-5") }}
       <span>More</span>
     </a>

@@ -164,7 +164,12 @@ def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
     menu = client.get("/settings").text
     for section in ("display", "sync", "ai", "account", "people", "data"):
         assert f'href="/settings?section={section}"' in menu
-    assert "USD · " in menu and "1 person" in menu  # live summaries
+    assert "Light mode · USD" in menu and "Just you" in menu  # live summaries
+    # Your account is the profile card on top; the rest are grouped; Log out is at the bottom
+    assert menu.index('href="/settings?section=account"') < menu.index(">Preferences</h3>")
+    assert ">Automation</h3>" in menu and ">Household</h3>" in menu
+    assert 'href="/more" class="md:hidden' in menu  # back to More on phones
+    assert menu.count('action="/logout"') == 2  # the sidebar's and the phone menu's
     # Without a section, every card is hidden on phones (the menu shows instead)
     assert menu.count("kash-settings-section max-lg:hidden") == 6
 
@@ -173,9 +178,34 @@ def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
     assert 'id="ai" method="post" action="/settings/ai" class="kash-settings-section scroll' in ai
     assert ai.count("kash-settings-section max-lg:hidden") == 5
     assert 'href="/settings?section=display"' not in ai  # no menu on a section's screen
+    assert ai.count('action="/logout"') == 1  # only the sidebar's
 
     unknown = client.get("/settings?section=nope").text
     assert unknown.count("kash-settings-section max-lg:hidden") == 6
+
+
+def test_more_page_tiles_and_one_settings_entry(client, run, provider) -> None:
+    def page() -> str:  # the More page itself, without the desktop sidebar and header
+        return client.get("/more").text.split("<main", 1)[1].split("</main>", 1)[0]
+
+    more = page()
+    for href in ("/reports", "/goals", "/categories", "/rules", "/settings?section=data#data"):
+        assert f'href="{href}"' in more
+    assert more.count('href="/settings"') == 1  # one Settings row, no gear as well
+    assert 'href="/ai/review"' not in more  # AI is off
+    assert 'action="/logout"' not in more  # Log out lives in Settings
+
+    saved = run(provider.settings.get_settings, OWNER_USER_ID)
+    run(provider.settings.save_settings, saved.model_copy(update={"ai_enabled": True}))
+    assert 'href="/ai/review"' in page()
+
+
+def test_more_stays_marked_on_the_pages_opened_from_it(client) -> None:
+    more_tab = 'href="/more" class="kash-nav-item active"'
+    for path in ("/more", "/settings", "/reports", "/goals", "/categories", "/rules"):
+        assert more_tab in client.get(path).text, path
+    for path in ("/", "/bills", "/budget", "/accounts", "/transactions"):
+        assert more_tab not in client.get(path).text, path
 
 
 def test_a_save_from_a_settings_screen_stays_on_it(client) -> None:
