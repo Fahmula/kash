@@ -12,6 +12,7 @@ from kash.db.models import UserModel
 from kash.db.repositories.provider import DatabaseDataProvider
 from kash.db.session import create_engine_and_factory, init_db
 from kash.domain.models import (
+    NO_DESCRIPTION,
     AccountType,
     BankConnection,
     BankConnectionStatus,
@@ -27,10 +28,15 @@ from kash.services.bank.exceptions import (
     BankRateLimitError,
 )
 from kash.services.bank.simplefin import (
+    PAYEE_PLACEHOLDER,
     SimpleFINProvider,
     reset_rate_limit_tracker,
 )
-from kash.services.bank.sync import BankSyncService, generate_transaction_fingerprint
+from kash.services.bank.sync import (
+    BankSyncService,
+    _window_start,
+    generate_transaction_fingerprint,
+)
 from kash.services.security import encrypt_credentials
 from tests.fakes import MockBankProvider
 
@@ -346,7 +352,7 @@ async def test_bank_sync_service_initial_and_duplicate(db_provider):
     result2 = await sync_service.sync_connection(saved_conn.id, user_id)
     assert len(result2.errors) == 0
     assert result2.new_transactions_count == 0
-    assert result2.duplicate_transactions_count == 2
+    assert result2.duplicate_transactions_count == 4
 
     # 3. Full window re-sync -> all 10 deduplicated
     result3 = await sync_service.sync_connection(saved_conn.id, user_id, force_window_days=90)
@@ -718,14 +724,14 @@ async def test_sync_removes_dropped_pending_but_keeps_ones_outside_the_window(db
         "txs": [
             _ext("other", "-1.00"),
             _ext("dropped", "-50.00", pending=True),
-            _ext("older_hold", "-90.00", days_ago=6, pending=True),
+            _ext("older_hold", "-90.00", days_ago=10, pending=True),
             _ext("ancient", "-5.57", days_ago=30, pending=True),
         ]
     }
     conn, service = await _pending_sync_setup(provider, user_id, state)
     assert not (await service.sync_connection(conn.id, user_id)).errors
 
-    # Next sync (window = last sync - 2 days) only returns the other transaction
+    # Next sync (window = last sync - 7 days) only returns the other transaction
     state["txs"] = [_ext("other", "-1.00")]
     result = await service.sync_connection(conn.id, user_id)
     assert result.removed_pending_count == 2
@@ -809,3 +815,97 @@ async def test_sync_does_not_mark_investment_transactions_as_transfers(db_provid
     )
     assert brokerage.cash_flow == AccountCashFlow.NONE  # new investment accounts don't count
     assert (await _by_id(provider, user_id))["buy_1"].is_transfer is False
+
+
+async def test_simplefin_description_falls_back_to_payee():
+    """Some feeds send an empty description; a placeholder payee is no name at all."""
+    raw = [
+        {"id": "plain", "description": "POS SHEETZ 123", "payee": "Sheetz"},
+        {"id": "payee_only", "description": "", "payee": "Dunkin'", "memo": ""},
+        {"id": "memo_only", "description": "", "payee": "", "memo": "Wire fee"},
+        {"id": "placeholder", "description": "", "payee": PAYEE_PLACEHOLDER, "memo": ""},
+    ]
+    response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": "acc",
+                "name": "Checking",
+                "currency": "USD",
+                "balance": "1.00",
+                "balance-date": 1793188800,
+                "transactions": [{**tx, "posted": 1793188800, "amount": "-1.00"} for tx in raw],
+            }
+        ],
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+    async with httpx.AsyncClient(transport=transport) as client:
+        txs = await SimpleFINProvider(client=client).fetch_transactions(
+            "https://user:pass@bridge.simplefin.org/simplefin"
+        )
+
+    by_id = {t.external_id: t for t in txs}
+    assert by_id["plain"].description == "POS SHEETZ 123"
+    assert by_id["payee_only"].description == "Dunkin'"
+    assert by_id["memo_only"].description == "Wire fee"
+    assert by_id["placeholder"].description == NO_DESCRIPTION
+    assert by_id["placeholder"].payee is None
+
+
+async def test_sync_names_a_row_once_the_bank_sends_text(db_provider):
+    """It takes the bank's text and the rules that text matches; renamed rows stay."""
+    provider, user_id = db_provider
+    category = await provider.categories.create_category(
+        Category(user_id=user_id, name="Coffee", color="#000000")
+    )
+    await provider.rules.create_rule(
+        Rule(
+            user_id=user_id,
+            name="Coffee",
+            conditions=[RuleCondition(field="description", op="contains", value="dunkin")],
+            actions=[RuleAction(op="set_category", value=str(category.id))],
+        )
+    )
+    unnamed = {"description": NO_DESCRIPTION, "payee": None}
+    state = {
+        "txs": [
+            _ext("later", "-5.00").model_copy(update=unnamed),
+            _ext("renamed", "-6.00").model_copy(update=unnamed),
+            _ext("still_unnamed", "-7.00").model_copy(update=unnamed),
+        ]
+    }
+    conn, service = await _pending_sync_setup(provider, user_id, state)
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+    renamed = (await _by_id(provider, user_id))["renamed"]
+    renamed.clean_description = "Rent"
+    await provider.transactions.update_transaction(renamed)
+
+    named = {"description": "Dunkin'", "payee": "Dunkin'"}
+    state["txs"] = [
+        state["txs"][0].model_copy(update=named),
+        state["txs"][1].model_copy(update=named),
+        state["txs"][2],
+    ]
+    assert not (await service.sync_connection(conn.id, user_id)).errors
+
+    txs = await _by_id(provider, user_id)
+    assert txs["later"].clean_description == "Dunkin'"
+    assert txs["later"].original_description == "Dunkin'"
+    assert txs["later"].merchant_name == "Dunkin'"
+    assert txs["later"].category_id == category.id
+    assert txs["renamed"].clean_description == "Rent"
+    assert txs["still_unnamed"].clean_description == NO_DESCRIPTION
+
+
+def test_each_sync_rereads_the_last_week():
+    """The feed names recent transactions days later, after many syncs have passed."""
+    last_synced = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+    connection = BankConnection(
+        user_id=uuid4(),
+        provider_name="mock",
+        institution_name="Bank",
+        encrypted_credentials="x",
+        last_synced_at=last_synced,
+    )
+    start = _window_start(connection, last_synced + timedelta(hours=4), None)
+    assert start == last_synced - timedelta(days=7)

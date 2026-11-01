@@ -28,6 +28,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from kash.domain.models import (
+    NO_DESCRIPTION,
     Account,
     AccountType,
     BankConnection,
@@ -58,8 +59,9 @@ logger = logging.getLogger(__name__)
 
 # A pending transaction the bank hasn't reported for this long is gone
 STALE_PENDING_DAYS = 14
-# Each sync re-reads this far back before the last one (late-posting charges)
-OVERLAP_DAYS = 2
+# Each sync re-reads this far back before the last one: late-posting charges, and
+# transactions whose text the bank's feed only fills in days later
+OVERLAP_DAYS = 7
 # History fetched for an account the first time Kash sees it
 HISTORY_DAYS = 90
 
@@ -350,7 +352,11 @@ class BankSyncService:
             if existing is not None:
                 claimed.add(existing.id)
                 rekeyed = existing.external_id != ext_tx.external_id
-                changed = _apply_bank_update(existing, ext_tx, tx_date, tx_type)
+                named = _fill_missing_description(existing, ext_tx)
+                if named and active_rules:
+                    existing, applied = RuleEngine.evaluate_and_apply(existing, active_rules)
+                    result.applied_rules_count += len(applied)
+                changed = _apply_bank_update(existing, ext_tx, tx_date, tx_type) or named
                 # Follow the bank's current id and wording, so the next time its id
                 # changes (a re-added bank) this row is still recognized
                 current = generate_transaction_fingerprint(
@@ -828,6 +834,17 @@ def _window_start(
         # Overlap buffer to capture retroactively posted charges
         return last_synced - timedelta(days=OVERLAP_DAYS)
     return now - timedelta(days=HISTORY_DAYS)  # first sync
+
+
+def _fill_missing_description(tx: Transaction, ext_tx: ExternalTransaction) -> bool:
+    """A row saved without text takes the bank's once it has some; True if it did.
+    Rows renamed by the user or a rule no longer say NO_DESCRIPTION and stay as they are."""
+    if tx.clean_description != NO_DESCRIPTION or ext_tx.description == NO_DESCRIPTION:
+        return False
+    tx.original_description = ext_tx.description
+    tx.clean_description = ext_tx.description
+    tx.merchant_name = ext_tx.payee
+    return True
 
 
 def _apply_bank_update(
