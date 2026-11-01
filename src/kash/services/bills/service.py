@@ -39,6 +39,7 @@ from kash.services.ledger import counts_as_cash_flow
 HISTORY_DAYS = 400
 MAX_SCAN = 100_000
 PRICE_CHANGE = Decimal("0.05")  # a fixed bill paid >5% off its expected amount "changed"
+LATE_PAYMENT_DAYS = 60  # how long a missed due date can still be paid by a late-arriving payment
 
 # Default payment windows (days early, days late) around a due date
 _WINDOWS = {
@@ -380,7 +381,9 @@ async def refresh_bills(
     For each open due date: a matching payment inside the window marks it paid
     (and updates a fixed bill's price if it changed); a closed window with no
     payment marks it missed. Then the next due date is created from the bill's
-    frequency, repeating until the bill has an open due date again.
+    frequency, repeating until the bill has an open due date again. A recently
+    missed due date is paid after all if its payment shows up late, as it does
+    when the bank stopped syncing while the window closed.
     """
     today = today or date.today()
     result = RefreshResult()
@@ -436,6 +439,18 @@ async def refresh_bills(
                 result.missed += 1
             else:
                 break
+
+        for occ in occs:
+            if occ.status != BillOccurrenceStatus.MISSED:
+                continue
+            if occ.due_date < today - timedelta(days=LATE_PAYMENT_DAYS):
+                continue
+            payment = _find_payment(history, used, bill, key, settings, occ.due_date)
+            if payment is not None:
+                _record_payment(occ, payment)
+                used.add(payment.id)
+                await provider.bills.save_occurrence(occ)
+                result.paid += 1
 
         # A new bill starts at its next due date; record the payment just before it
         # (e.g. this month's charge on a bill added from detection) so it shows as paid.

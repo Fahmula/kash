@@ -162,6 +162,39 @@ def test_missed_and_price_change(client, run, provider) -> None:
     assert "Price changed: $15.49 → $17.99" in html
 
 
+def test_payment_arriving_after_the_window_closed_pays_a_missed_due_date(
+    client, run, provider
+) -> None:
+    """The bank stopped syncing, so the window closed before the payment was seen."""
+    acc = _account(run, provider)
+    due = TODAY - timedelta(days=30)
+    bill = _bill(run, provider, due)
+    assert run(refresh_bills, provider, OWNER_USER_ID).missed == 1
+    assert run(provider.bills.list_occurrences, bill.id)[0].status == BillOccurrenceStatus.MISSED
+
+    payment = _tx(run, provider, acc, "NETFLIX.COM", "-15.49", when=due + timedelta(days=1))
+    result = run(refresh_bills, provider, OWNER_USER_ID)
+
+    assert result.paid == 1 and result.missed == 0
+    paid = run(provider.bills.list_occurrences, bill.id)[0]
+    assert paid.status == BillOccurrenceStatus.PAID
+    assert paid.matched_transaction_id == payment.id
+    assert paid.paid_amount == Decimal("15.49")
+    assert run(refresh_bills, provider, OWNER_USER_ID).paid == 0  # settled, stays settled
+
+
+def test_an_old_missed_due_date_stays_missed(client, run, provider) -> None:
+    acc = _account(run, provider)
+    due = TODAY - timedelta(days=75)
+    bill = _bill(run, provider, due)
+    run(refresh_bills, provider, OWNER_USER_ID)
+
+    _tx(run, provider, acc, "NETFLIX.COM", "-15.49", when=due)
+    run(refresh_bills, provider, OWNER_USER_ID)
+    oldest = run(provider.bills.list_occurrences, bill.id)[0]
+    assert oldest.due_date == due and oldest.status == BillOccurrenceStatus.MISSED
+
+
 def test_variable_bill_matches_any_amount_and_averages(client, run, provider) -> None:
     acc = _account(run, provider)
     due = TODAY - timedelta(days=1)
