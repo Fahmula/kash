@@ -48,6 +48,8 @@ class UserModel(Base, TimestampMixin):
     # Per-person look (0016); empty = the household's setting in user_settings.
     theme: Mapped[str | None] = mapped_column(String(10), nullable=True)
     font_scale: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Which alerts this person gets (0021, services/notifications/prefs.py); empty = defaults
+    notification_prefs: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
     # One-time join / password link (0016): SHA-256 of the token, never the token itself.
     invite_token_hash: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True, index=True
@@ -175,6 +177,26 @@ class PushSubscriptionModel(Base, TimestampMixin):
     endpoint: Mapped[str] = mapped_column(String(2048), unique=True, nullable=False)
     p256dh: Mapped[str] = mapped_column(String(128), nullable=False)
     auth: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class NotificationSentModel(Base):
+    """What a person was already told about (0021), so a restart or a second process can't
+    repeat it. Also holds the mark that the day's check ran (kind "daily", key the date)."""
+
+    __tablename__ = "notifications_sent"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "dedupe_key", name="uq_notification_sent"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class BankConnectionModel(Base, TimestampMixin):

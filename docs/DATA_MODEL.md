@@ -50,6 +50,7 @@ CREATE TABLE users (
     display_name VARCHAR(100),
     theme VARCHAR(10),                          -- per person; NULL = user_settings.theme
     font_scale INTEGER,                         -- per person; NULL = user_settings.font_scale
+    notification_prefs JSONB,                   -- which alerts this person gets; NULL = defaults
     invite_token_hash VARCHAR(64) UNIQUE,       -- SHA-256 of a pending join/password link
     invite_expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -327,6 +328,19 @@ CREATE TABLE push_subscriptions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_push_subscriptions_user ON push_subscriptions(user_id);
+```
+
+### 2.11c `notifications_sent`
+What a person was already told, so nothing repeats (ADR-021). Also marks that the day's check ran (`kind` "daily", key the date). Rows go after 400 days.
+```sql
+CREATE TABLE notifications_sent (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind VARCHAR(30) NOT NULL,                  -- bill_overdue, sync, ...
+    dedupe_key VARCHAR(120) NOT NULL,           -- decides when it can fire again
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_notification_sent UNIQUE (user_id, kind, dedupe_key)
+);
 ```
 
 ### 2.12 `budgets`

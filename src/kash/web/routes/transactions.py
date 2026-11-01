@@ -27,8 +27,8 @@ from kash.services.ledger import (
     CashFlowKind,
     as_counted,
     cash_flow_kind,
-    counts_as_cash_flow,
     income_category_ids,
+    needs_category,
 )
 from kash.services.rules.engine import (
     add_alternative_condition,
@@ -175,11 +175,7 @@ async def transactions(
     transfer_cats = transfer_category_ids(all_categories)
     if uncategorized:
         # Only transactions that count toward income/spending need a category.
-        tx_list = [
-            tx
-            for tx in tx_list
-            if tx.category_id is None and counted[tx.id] and counts_as_cash_flow(tx, transfer_cats)
-        ]
+        tx_list = [tx for tx in tx_list if counted[tx.id] and needs_category(tx, transfer_cats)]
 
     filter_label = None
     if type in TYPE_FILTERS:

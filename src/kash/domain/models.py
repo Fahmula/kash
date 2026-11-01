@@ -491,6 +491,7 @@ class User(BaseDomainModel):
     display_name: str = ""  # greeting and sidebar
     theme: str | None = None  # None = the household setting
     font_scale: int | None = None
+    notification_prefs: dict[str, Any] = Field(default_factory=dict)  # empty = defaults
     invite_token_hash: str | None = None  # pending join / password link
     invite_expires_at: datetime | None = None
 

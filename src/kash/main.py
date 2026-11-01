@@ -54,7 +54,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     await merchant_icons.load_custom(get_data_provider(), OWNER_USER_ID)
     sync_task = _start_sync_schedule()
+    notifications_task = _start_notifications()
     yield
+    notifications_task.cancel()
     sync_task.cancel()
     await close_db()
 
@@ -67,6 +69,14 @@ def _start_sync_schedule() -> asyncio.Task[None]:
     return asyncio.create_task(
         scheduler.run_forever(get_data_provider, get_bank_providers, get_settings)
     )
+
+
+def _start_notifications() -> asyncio.Task[None]:
+    """The hourly check for things worth a push notification."""
+    from kash.services.notifications import checker
+    from kash.web.deps import get_data_provider
+
+    return asyncio.create_task(checker.run_forever(get_data_provider, get_settings))
 
 
 app = FastAPI(
