@@ -167,6 +167,7 @@ Transaction History (90-365 days)
 - **Due Date Tracking**: Displays upcoming bills sorted chronologically with days-until-due badges.
 - **Transaction Linking & Reconciliation**: When a new bank transaction arrives that matches an upcoming bill occurrence (within date window +/- 5 days and matching merchant/amount), it is automatically linked to the bill occurrence and marked as **Paid**.
 - **Missed Bill Alerts**: If a bill's due date passes without a matching transaction, the bill enters an overdue state with an amber warning badge.
+- **Late Payments**: A payment that arrives after its window closed (say the bank stopped syncing) still pays a due date missed in the last 60 days.
 
 ---
 
