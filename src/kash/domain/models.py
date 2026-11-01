@@ -141,6 +141,10 @@ class PendingAccount(BaseDomainModel):
 BankConnection.model_rebuild()
 
 
+# Description of a transaction the bank sent no text for; a later sync replaces it
+NO_DESCRIPTION = "No description from bank"
+
+
 class ExternalTransaction(BaseDomainModel):
     external_id: str
     account_external_id: str

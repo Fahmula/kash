@@ -146,3 +146,42 @@ def test_no_sqlite_only_boolean_defaults_in_migrations() -> None:
         p.name for p in (MIGRATIONS_DIR / "versions").glob("*.py") if bad.search(p.read_text())
     ]
     assert offenders == [], f"use sa.false()/sa.true(): {offenders}"
+
+
+def test_empty_descriptions_are_filled(tmp_path) -> None:
+    """Rows the bank sent empty take their payee; rows with any text are left alone."""
+    db = tmp_path / "empty.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db}")
+    command.upgrade(config, "9f4c7b2e5a81")
+    con = sqlite3.connect(db)
+    rows = [
+        ("1", "", "", "Dunkin'"),
+        ("2", "", "", "(Enter transaction description here.)"),
+        ("3", " ", "", None),
+        ("4", "Rent", "POS 123", "Landlord"),
+    ]
+    for row in rows:
+        con.execute(
+            "INSERT INTO transactions (id, user_id, account_id, date, amount, type,"
+            " clean_description, original_description, merchant_name, is_pending, is_transfer,"
+            " is_ignored, source) VALUES (?, 'u', 'a', '2026-10-20', -1, 'debit', ?, ?, ?,"
+            " 0, 0, 0, 'sync')",
+            row,
+        )
+    con.commit()
+    con.close()
+
+    command.upgrade(config, "a1f6d3c8e245")
+
+    con = sqlite3.connect(db)
+    saved = con.execute(
+        "SELECT clean_description, original_description, merchant_name FROM transactions"
+        " ORDER BY id"
+    ).fetchall()
+    con.close()
+    assert saved == [
+        ("Dunkin'", "Dunkin'", "Dunkin'"),
+        ("No description from bank", "No description from bank", None),
+        ("No description from bank", "No description from bank", None),
+        ("Rent", "POS 123", "Landlord"),
+    ]

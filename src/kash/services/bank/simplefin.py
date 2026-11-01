@@ -14,6 +14,7 @@ import httpx
 
 from kash.config import get_settings
 from kash.domain.models import (
+    NO_DESCRIPTION,
     AccountType,
     ExternalAccount,
     ExternalAccountSet,
@@ -27,6 +28,9 @@ from kash.services.bank.exceptions import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Sent as the payee of recent transactions until the real one is known
+PAYEE_PLACEHOLDER = "(Enter transaction description here.)"
 
 # Waits before retrying when SimpleFIN can't be reached at all (DNS lookup or
 # connection failed, e.g. a container's resolver hiccup). Such attempts never
@@ -471,9 +475,14 @@ class SimpleFINProvider:
                 if posted_at is None:
                     posted_at = transacted_at or datetime.now(UTC)
 
-                description = str(raw_tx.get("description", "")).strip()
                 payee = str(raw_tx.get("payee", "")).strip() or None
+                if payee == PAYEE_PLACEHOLDER:
+                    payee = None
                 memo = str(raw_tx.get("memo", "")).strip() or None
+                # Some banks' feeds leave the description empty and fill in only the payee
+                description = (
+                    str(raw_tx.get("description", "")).strip() or payee or memo or NO_DESCRIPTION
+                )
                 is_pending = bool(raw_tx.get("pending", False))
 
                 transactions.append(
