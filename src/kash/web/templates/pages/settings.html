@@ -372,6 +372,24 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         {{ alert_row("needs_category", "Transactions need a category", "When new ones are waiting for a category.", alerts.needs_category) }}
         {{ alert_row("sync", "Bank sync problems", "A bank needs reconnecting, keeps failing, or has stopped updating.", alerts.sync) }}
 
+        {% call alert_row("large_tx", "Large transaction", "Money out once it posts, which can take a few days. Quiet from 10 PM to 7 AM.", alerts.large_tx) %}
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">At or above ({{ current.currency }})</span>
+          <input type="number" name="large_amount" value="{{ alerts.large_amount }}" min="0.01" step="any" inputmode="decimal" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+        {% endcall %}
+
+        {% call alert_row("low_balance", "Low balance", "When an account drops below its limit, and again if it recovers and drops. Quiet from 10 PM to 7 AM.", alerts.low_balance) %}
+        {% for account in alert_accounts %}
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1 truncate">{{ account.name }}</span>
+          <input type="number" name="limit_{{ account.id }}" value="{{ alerts.balance_limits.get(account.id | string, '') }}" min="0.01" step="any" inputmode="decimal" placeholder="No limit" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+        </label>
+        {% else %}
+        <p class="text-[0.6875rem] text-base-content/50">Add a checking, savings or cash account to set a limit.</p>
+        {% endfor %}
+        {% endcall %}
+
         <button type="submit" class="{{ push_primary }}">Save alerts</button>
       </form>
     </div>

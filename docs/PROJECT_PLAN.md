@@ -111,5 +111,5 @@ Code: `services/bills/` (`merchant.py`, `detection.py`, `service.py`), `services
 - [x] `TASK-P9-01`: Pluggable AI provider (local or API); app works identically without it. Plan: `docs/AI_PLAN.md`. Settings → AI categorization (OpenAI, Gemini, OpenRouter, Ollama, OpenAI-compatible), encrypted key, Test connection. Merged 2026-09-29 (PR #7).
 - [~] `TASK-P9-02`: AI-assisted category and rule suggestions. AI plan phases B–C merged; 2026-09-30: automatic by default (threshold, no quotas), AI page as history + rule proposals, Advanced settings, rule proposals (phase E). D (exclusions editor) dropped: the prompt decides what the AI leaves alone.
 - [ ] `TASK-P9-03`: Price-increase and unusual-spending alerts.
-- [~] `TASK-P9-04`: **Push notifications** (ADR-021): turn on per device, test message. Alerts for bills, sync problems, categories and budgets; large transactions and low balances to follow.
+- [x] `TASK-P9-04`: **Push notifications** (ADR-021): turn on per device, test message. Alerts for bills, sync problems, categories, budgets, large transactions and low balances, chosen per person.
 - Backlog: multi-currency with FX rates; receipt attachments; OFX/QIF import; CSV import with column mapping; passkeys; PWA/offline.

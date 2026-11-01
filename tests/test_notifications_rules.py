@@ -7,6 +7,8 @@ from uuid import uuid4
 import pytest
 
 from kash.domain.models import (
+    NO_DESCRIPTION,
+    AccountType,
     BankConnection,
     BankConnectionStatus,
     Bill,
@@ -14,6 +16,8 @@ from kash.domain.models import (
     BillOccurrence,
     BillOccurrenceStatus,
     BillStatus,
+    Category,
+    TransactionSource,
 )
 from kash.owner import OWNER_USER_ID
 from kash.services.notifications import prefs as notification_prefs
@@ -410,6 +414,195 @@ def test_getting_close_then_going_over_are_different_alerts(client, run, provide
     assert near != over and f"{TODAY:%Y-%m}" in over
 
 
+# --- Large transactions ----------------------------------------------------------------
+
+
+LARGE = NotificationPrefs(large_tx=True, large_amount=Decimal("500"))
+
+
+def _synced(run, provider, connection=None, age_days=30, **kw):
+    """A linked account that has existed for a while, so what arrives now is new."""
+    connection = connection or _connection(run, provider)
+    account = _linked(run, provider, connection, **kw)
+    account = run(provider.accounts.get_account, account.id)
+    return _backdate(run, account, age_days)
+
+
+def _backdate(run, account, days):
+    async def update() -> None:
+        from kash.db.models import AccountModel
+        from kash.db.session import get_session_factory
+
+        async with get_session_factory()() as session:
+            model = await session.get(AccountModel, account.id)
+            model.created_at = NOW - timedelta(days=days)
+            await session.commit()
+
+    run(update)
+    return account
+
+
+def _sync_tx(run, provider, account, description, amount, **kw):
+    return _tx(run, provider, account, description, amount, source=TransactionSource.SYNC, **kw)
+
+
+def _large(run, provider, prefs=LARGE) -> list[str]:
+    return _texts(run(rules.large_transactions, _facts(provider), prefs))
+
+
+def test_a_large_charge_alerts_with_the_merchant_name(client, run, provider) -> None:
+    account = _synced(run, provider)
+    tx = _sync_tx(run, provider, account, "AMZN 123", "-500.00", merchant_name="Amazon")
+    alerts = run(rules.large_transactions, _facts(provider), LARGE)
+    assert _texts(alerts) == ["Large transaction at Amazon"]
+    assert alerts[0].key == str(tx.id)
+
+
+def test_below_the_amount_is_quiet(client, run, provider) -> None:
+    _sync_tx(run, provider, _synced(run, provider), "SHOP", "-499.99")
+    assert _large(run, provider) == []
+
+
+def test_bank_text_loses_anything_that_could_be_an_amount(client, run, provider) -> None:
+    account = _synced(run, provider)
+    _sync_tx(run, provider, account, "BEST BUY #1234 $612.40 SEATTLE", "-612.40")
+    assert _large(run, provider) == ["Large transaction at BEST BUY SEATTLE"]
+
+
+@pytest.mark.parametrize("description", [NO_DESCRIPTION, "12345 6789"])
+def test_with_no_payee_it_names_the_account(client, run, provider, description) -> None:
+    account = _synced(run, provider, name="Checking")
+    _sync_tx(run, provider, account, description, "-600.00")
+    assert _large(run, provider) == ["Large transaction on Checking"]
+
+
+def test_a_paycheck_is_not_a_large_transaction(client, run, provider) -> None:
+    _sync_tx(run, provider, _synced(run, provider), "ACME PAYROLL", "3000.00")
+    assert _large(run, provider) == []
+
+
+def test_a_hold_waits_until_it_posts(client, run, provider) -> None:
+    """A hold can post under a new id at a new amount, which would say it twice."""
+    _sync_tx(run, provider, _synced(run, provider), "HOTEL", "-800.00", is_pending=True)
+    assert _large(run, provider) == []
+
+
+@pytest.mark.parametrize("extra", [{"is_transfer": True}, {"is_ignored": True}])
+def test_transfers_and_ignored_are_quiet(client, run, provider, extra) -> None:
+    _sync_tx(run, provider, _synced(run, provider), "TO SAVINGS", "-2000.00", **extra)
+    assert _large(run, provider) == []
+
+
+def test_a_transfer_category_is_quiet(client, run, provider) -> None:
+    category = run(
+        provider.categories.create_category,
+        Category(user_id=OWNER_USER_ID, name="Card payment", is_transfer=True),
+    )
+    account = _synced(run, provider)
+    _sync_tx(run, provider, account, "VISA", "-900.00", category_id=category.id)
+    assert _large(run, provider) == []
+
+
+def test_a_new_accounts_history_is_not_news(client, run, provider) -> None:
+    connection = _connection(run, provider)
+    account = _linked(run, provider, connection)  # just added: this is its first import
+    _sync_tx(run, provider, account, "RENT", "-1500.00")
+    assert _large(run, provider) == []
+
+
+def test_entered_by_hand_is_not_news(client, run, provider) -> None:
+    _tx(run, provider, _synced(run, provider), "COUCH", "-900.00")
+    assert _large(run, provider) == []
+
+
+def test_only_the_last_week_counts(client, run, provider) -> None:
+    account = _synced(run, provider)
+    _sync_tx(run, provider, account, "OLD", "-900.00", when=TODAY - timedelta(days=8))
+    _sync_tx(run, provider, account, "RECENT", "-900.00", when=TODAY - timedelta(days=7))
+    assert _large(run, provider) == ["Large transaction at RECENT"]
+
+
+def test_accounts_that_dont_count_are_quiet(client, run, provider) -> None:
+    account = _synced(run, provider, cash_flow="none")
+    _sync_tx(run, provider, account, "BUY VTI", "-5000.00")
+    assert _large(run, provider) == []
+
+
+# --- Low balances ----------------------------------------------------------------------
+
+
+def _limit(account, amount: str = "200") -> NotificationPrefs:
+    return NotificationPrefs(low_balance=True, balance_limits={str(account.id): Decimal(amount)})
+
+
+def _low(run, provider, prefs) -> list[str]:
+    return _texts(run(rules.low_balances, _facts(provider), prefs))
+
+
+def test_a_balance_under_its_limit_alerts(client, run, provider) -> None:
+    account = _account(run, provider, name="Checking", balance="199.99")
+    assert _low(run, provider, _limit(account)) == ["Checking is below your limit"]
+
+
+def test_exactly_on_the_limit_is_fine(client, run, provider) -> None:
+    account = _account(run, provider, balance="200.00")
+    assert _low(run, provider, _limit(account)) == []
+
+
+def test_no_limit_no_alert(client, run, provider) -> None:
+    _account(run, provider, balance="1.00")
+    assert _low(run, provider, NotificationPrefs(low_balance=True)) == []
+
+
+def test_each_account_has_its_own_limit(client, run, provider) -> None:
+    checking = _account(run, provider, name="Checking", balance="150.00")
+    savings = _account(run, provider, name="Savings", balance="150.00")
+    prefs = NotificationPrefs(
+        low_balance=True,
+        balance_limits={str(checking.id): Decimal("100"), str(savings.id): Decimal("200")},
+    )
+    assert _low(run, provider, prefs) == ["Savings is below your limit"]
+
+
+def test_pending_charges_count_like_on_screen(client, run, provider) -> None:
+    connection = _connection(run, provider)
+    account = _linked(run, provider, connection, balance="250.00")
+    _tx(run, provider, account, "GROCERIES", "-75.00", is_pending=True)
+    assert len(_low(run, provider, _limit(account))) == 1
+
+
+@pytest.mark.parametrize(
+    "kind", [AccountType.CREDIT_CARD, AccountType.LOAN, AccountType.INVESTMENT]
+)
+def test_debts_and_investments_are_never_low(client, run, provider, kind) -> None:
+    account = _account(run, provider, balance="5.00", account_type=kind)
+    assert _low(run, provider, _limit(account)) == []
+
+
+@pytest.mark.parametrize(
+    "status", [BankConnectionStatus.ERROR, BankConnectionStatus.REAUTH_REQUIRED]
+)
+def test_a_broken_connections_balance_means_nothing(client, run, provider, status) -> None:
+    connection = _connection(run, provider, status=status)
+    account = _linked(run, provider, connection, balance="5.00")
+    prefs = _limit(account)
+    assert _low(run, provider, prefs) == []
+    assert run(rules.recovered_balances, _facts(provider), prefs) == []
+
+
+def test_a_stale_balance_neither_alerts_nor_recovers(client, run, provider) -> None:
+    connection = _connection(run, provider)
+    low = _linked(run, provider, connection, name="A", balance="5", as_of=NOW - timedelta(days=6))
+    high = _linked(run, provider, connection, name="B", balance="900", as_of=NOW - timedelta(6))
+    assert _low(run, provider, _limit(low)) == []
+    assert run(rules.recovered_balances, _facts(provider), _limit(high)) == []
+
+
+def test_recovering_is_reported_for_rearming(client, run, provider) -> None:
+    account = _account(run, provider, balance="500.00")
+    assert run(rules.recovered_balances, _facts(provider), _limit(account)) == [str(account.id)]
+
+
 # --- Messages --------------------------------------------------------------------------
 
 
@@ -460,6 +653,11 @@ def test_the_category_link_covers_what_was_counted() -> None:
     assert message.body == "2 transactions need a category"
 
 
+def test_the_large_transaction_link_covers_the_week_it_looks_at() -> None:
+    message = rules.build_message(_rule("large_tx"), [_alert("Amazon")], date(2026, 11, 8))
+    assert message.url == "/transactions?start=2026-11-01"
+
+
 def test_sync_problems_expire_sooner_than_digests() -> None:
     sync = rules.build_message(_rule("sync"), [_alert("Chase")], TODAY)
     daily = rules.build_message(_rule("bill_due"), [_alert("Rent")], TODAY)
@@ -473,23 +671,38 @@ def test_tags_dont_replace_yesterdays_message() -> None:
 
 
 def test_no_rule_puts_an_amount_in_its_text(client, run, provider) -> None:
-    account = _account(run, provider)
+    account = _synced(run, provider, balance="12.34")
+    _sync_tx(run, provider, account, "DEPOSIT HOLD 612.40", "-612.40")
+    prefs = NotificationPrefs(
+        large_tx=True, low_balance=True, balance_limits={str(account.id): Decimal("15.49")}
+    )
     _due(run, provider, _bill(run, provider, account=account), 5)
     _due(run, provider, _bill(run, provider, "Rent"), -1)
     _tx(run, provider, account, "MYSTERY 12.34", "-12.34")
     _budget(run, provider, "150")
     facts = _facts(provider)
-    found = [run(rule.find, facts, PREFS) for rule in rules.RULES]
-    assert any(found)
-    for alert in [a for alerts in found for a in alerts]:
-        assert "$" not in alert.text and "15.49" not in alert.text and "12.34" not in alert.text
+    found = {rule.kind: run(rule.find, facts, prefs) for rule in rules.RULES}
+    assert all(found[k] for k in ("large_tx", "low_balance", "bill_due", "needs_category"))
+    for alert in [a for alerts in found.values() for a in alerts]:
+        assert "$" not in alert.text
+        for amount in ("15.49", "12.34", "612"):
+            assert amount not in alert.text
 
 
 # --- Preferences -----------------------------------------------------------------------
 
 
 def test_preferences_survive_being_stored() -> None:
-    chosen = NotificationPrefs(hour=21, bill_due=False, overdue_days=7, budget_percent=80)
+    chosen = NotificationPrefs(
+        hour=21,
+        bill_due=False,
+        overdue_days=7,
+        budget_percent=80,
+        large_tx=True,
+        large_amount=Decimal("250.50"),
+        low_balance=True,
+        balance_limits={"some-account": Decimal("75.25")},
+    )
     assert notification_prefs.from_stored(notification_prefs.to_stored(chosen)) == chosen
 
 
@@ -501,6 +714,7 @@ def test_preferences_survive_being_stored() -> None:
         {},
         {"hour": 99, "bill_overdue": "yes", "bill_due": {"on": "yes", "days": 999}},
         {"hour": "8", "budget": {"percent": 3}},
+        {"large_tx": {"amount": "lots"}, "low_balance": {"limits": {"a": "-5", "b": "x"}}},
     ],
 )
 def test_bad_preferences_fall_back_to_the_defaults(stored) -> None:

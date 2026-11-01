@@ -1,6 +1,7 @@
 """The hourly check: who gets what, when, and that nothing is repeated or lost."""
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -14,6 +15,7 @@ from kash.services.notifications.prefs import NotificationPrefs, to_stored
 from tests.fakes import FakePushService
 from tests.test_notifications_push import Device
 from tests.test_notifications_rules import _bill, _connection, _due
+from tests.test_ui import _account
 
 MORNING = datetime.now(UTC).replace(hour=9, minute=15, second=0, microsecond=0)
 EARLY = MORNING.replace(hour=6)
@@ -300,6 +302,64 @@ def test_unreadable_keys_stop_sending_but_lose_nothing(
     monkeypatch.undo()
     _check(run, provider, service)
     assert len(service.requests) == 1
+
+
+def _low_balance(run, provider, device, balance="50.00"):
+    account = _account(run, provider, name="Checking", balance=balance)
+    prefs = NotificationPrefs(
+        bill_overdue=False,
+        bill_due=False,
+        needs_category=False,
+        budget=False,
+        low_balance=True,
+        balance_limits={str(account.id): Decimal("200")},
+    )
+    run(provider.users.save_notification_prefs, OWNER_USER_ID, to_stored(prefs))
+    return account
+
+
+def test_low_balance_goes_out_within_the_hour(client, run, provider, household) -> None:
+    _low_balance(run, provider, household)
+    service = FakePushService()
+    _check(run, provider, service, MORNING.replace(hour=7))  # before the daily hour
+    assert _titles(household, service) == ["Low balance"]
+
+
+@pytest.mark.parametrize(
+    ("hour", "held"), [(22, True), (3, True), (6, True), (7, False), (21, False)]
+)
+def test_news_from_overnight_syncs_waits_for_the_morning(
+    client, run, provider, household, hour, held
+) -> None:
+    _low_balance(run, provider, household)
+    service = FakePushService()
+    _check(run, provider, service, MORNING.replace(hour=hour))
+    assert bool(service.requests) is not held
+
+
+def test_sync_problems_dont_wait_for_the_morning(client, run, provider, household) -> None:
+    _connection(run, provider, status=BankConnectionStatus.REAUTH_REQUIRED)
+    service = FakePushService()
+    _check(run, provider, service, MORNING.replace(hour=3))
+    assert len(service.requests) == 1
+
+
+def test_low_balance_says_so_once_until_it_recovers(client, run, provider, household) -> None:
+    account = _low_balance(run, provider, household)
+    service = FakePushService()
+    _check(run, provider, service)
+    _check(run, provider, service, MORNING + timedelta(hours=1))
+    assert len(service.requests) == 1  # still low: no nagging
+
+    account.current_balance = Decimal("900")
+    run(provider.accounts.update_account, account)
+    _check(run, provider, service, MORNING + timedelta(hours=2))
+    assert len(service.requests) == 1
+
+    account.current_balance = Decimal("50")
+    run(provider.accounts.update_account, account)
+    _check(run, provider, service, MORNING + timedelta(hours=3))
+    assert len(service.requests) == 2
 
 
 def test_old_sent_marks_are_pruned(client, run, provider, household) -> None:

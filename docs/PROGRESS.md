@@ -175,6 +175,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - Settings → Notifications turns push on or off per device and sends a test (ADR-021). The page shows the one state that applies: needs HTTPS, iPhone not on the Home Screen, unsupported, blocked, off or on. Logging out unsubscribes the device.
 - Migration 0020 (`push_subscriptions`, `user_settings.vapid_public_key`, `vapid_private_key_encrypted`). New dependencies: `http-ece`, `py-vapid` (needs `cryptography>=46`).
 - Alerts: bill overdue, bill due soon, budget, needs category and sync problems, each with its own switch, and a daily hour per person (`services/notifications/checker.py`, `rules.py`, `prefs.py`). Migration 0021 (`notifications_sent`, `users.notification_prefs`).
+- Large transaction and low balance alerts: hourly, held overnight, no migration (the choices live in `users.notification_prefs`).
 - The uncategorized list now leaves out pending transactions, like the dashboard (`ledger.needs_category`), so the two counts agree.
 
 ---

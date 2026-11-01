@@ -32,11 +32,16 @@ from kash.services.notifications.rules import RULES, Facts, Rule, build_message
 logger = logging.getLogger(__name__)
 
 TICK_MINUTE = 15  # after syncs that start on the hour
+QUIET_HOURS = (22, 7)  # default syncs run overnight; news about them can wait for the morning
 SYNC_WAIT_SECONDS = 300.0
 SYNC_WAIT_TRIES = 3
 KEEP_SENT_DAYS = 400  # past every rule's lookback, so nothing pruned can qualify again
 DAILY = "daily"
 BILL_KINDS = ("bill_overdue", "bill_due")
+
+
+def _quiet(hour: int) -> bool:
+    return hour >= QUIET_HOURS[0] or hour < QUIET_HOURS[1]
 
 
 def _sync_in_progress() -> bool:
@@ -66,6 +71,8 @@ async def _send_rule(
     """Tell this person what's new for one rule. False if no device took it, in which
     case it's unclaimed for the next try. Claiming first means a crash loses a message
     rather than sending it twice."""
+    if rule.recovered:
+        await provider.notifications.release(user_id, rule.kind, await rule.recovered(facts, prefs))
     found = await rule.find(facts, prefs)
     new = set(await provider.notifications.claim(user_id, rule.kind, [a.key for a in found]))
     if not new:
@@ -90,11 +97,12 @@ async def _check_person(
 ) -> None:
     sent = True
     for rule in RULES:
-        if rule.enabled(prefs) and (daily or not rule.daily):
-            sent = (
-                await _send_rule(provider, keys, rule, facts, user_id, prefs, devices, http)
-                and sent
-            )
+        if not rule.enabled(prefs) or (rule.daily and not daily):
+            continue
+        if rule.holds_overnight and _quiet(facts.now.hour):
+            continue
+        told = await _send_rule(provider, keys, rule, facts, user_id, prefs, devices, http)
+        sent = told and sent
     if daily and sent:
         await provider.notifications.claim(user_id, DAILY, [str(facts.today)])
 
