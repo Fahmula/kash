@@ -1,21 +1,22 @@
 # CI: lint and tests (SQLite and PostgreSQL) on every pull request and push to main.
-# Releases: pushing a version tag (scripts/release.sh makes it, e.g. v1.2.0) runs the
-# tests again, then publishes ghcr.io/fahmula/kash:1.2.0, :1.2, :1 and :latest and a
-# GitHub Release listing the PRs since the last tag. Merging to main publishes nothing.
-# "Run workflow" on a tag rebuilds that release's image.
+# Releases: when the tests pass on main, release-please keeps a release PR open with the
+# next version and changelog, worked out from the commit subjects (fix: patch, feat: minor,
+# feat!: major). Merging that PR makes the tag (e.g. v1.2.0) and GitHub Release, and the same
+# run publishes ghcr.io/fahmula/kash:1.2.0, :1.2, :1 and :latest. Merging anything else
+# publishes nothing. "Run workflow" on a tag rebuilds that release's image.
 # Branches: feature/* off main -> PR into main.
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel on main: a run stopped after release-please would leave a release with no image.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -73,26 +74,48 @@ jobs:
       - name: Tests (PostgreSQL)
         run: uv run pytest -q
 
-  release:
+  release-please:
     needs: [test, test-postgres]
-    if: startsWith(github.ref, 'refs/tags/v')  # a pushed version tag, or a manual run on one
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # the GitHub Release
+      contents: write  # the release PR's branch, the tag and the GitHub Release
+      issues: write  # the release PR's labels
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+
+  # In this workflow, not on a tag push: tags made with GITHUB_TOKEN don't start workflows.
+  publish:
+    needs: [test, test-postgres, release-please]
+    # A release made in this run, or a manual run on a tag (release-please is skipped there).
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.test-postgres.result == 'success' &&
+      (needs.release-please.outputs.release_created == 'true' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       packages: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0  # the history, to check the tag is on main
 
       - name: Check the tag matches pyproject.toml and is on main
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME but pyproject.toml says $version"; exit 1
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG but pyproject.toml says $version"; exit 1
           fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME is not a commit on main"; exit 1
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not a commit on main"; exit 1
           fi
 
       - uses: docker/setup-buildx-action@v4
@@ -103,15 +126,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # v1.2.0 -> :1.2.0, :1.2, :1, and :latest (added for semver tags by default)
+      # v1.2.0 -> :1.2.0, :1.2, :1, and :latest (added for semver tags by default).
+      # value= because this run is on main, not on the tag.
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/fahmula/kash
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=semver,pattern={{major}},value=${{ env.TAG }}
           labels: |
             org.opencontainers.image.title=Kash
             org.opencontainers.image.description=Self-hosted personal finance and budgeting
@@ -125,11 +149,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && exit 0  # a rebuild
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --title "Kash ${GITHUB_REF_NAME#v}"

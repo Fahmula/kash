@@ -13,9 +13,19 @@
 - Say plainly what was verified and what was not (e.g. real SimpleFIN data needs an actual sync).
 
 ## Workflow
-One long-lived branch, `main`. Feature branches off `main` go into `main` by PR (no image).
-Wait for both CI jobs (`test`, `test-postgres`) before merging. To publish, run
-`scripts/release.sh patch|minor|major` on an up-to-date `main`: it bumps `pyproject.toml`
-(the only place the version lives), tags `vX.Y.Z` and pushes; the tag's CI run tests it, then
-publishes the Docker image (`:X.Y.Z`, `:X.Y`, `:X`, `:latest`) and a GitHub Release.
+One long-lived branch, `main`. Feature branches off `main` go into `main` by squash-merged PR
+(no image). Wait for both CI jobs (`test`, `test-postgres`) before merging.
+
+Commit subjects and PR titles are Conventional Commits with a user-facing sentence after the
+prefix, because release-please reads them from `main`: `fix:` (also `perf:`, `revert:`) is a
+patch, `feat:` a minor, `feat!:` a major (needs manual steps on update). `chore:`, `docs:`,
+`test:`, `ci:`, `refactor:` and `build:` release nothing, and neither does a subject without a
+prefix.
+
+To publish, merge the `chore(main): release X.Y.Z` PR that release-please keeps open. It bumps
+`pyproject.toml` (the only place the version is set) and `uv.lock` and writes `CHANGELOG.md`;
+the merge tags `vX.Y.Z`, makes the GitHub Release and publishes the Docker image (`:X.Y.Z`,
+`:X.Y`, `:X`, `:latest`). The release PR shows no checks (GITHUB_TOKEN PRs don't start CI); the
+tests run on the merge, before anything is published. A `Release-As: X.Y.Z` line in a commit
+body sets an exact version. "Run workflow" on a tag rebuilds that release's image.
 See `docs/` for the architecture and AI plan.

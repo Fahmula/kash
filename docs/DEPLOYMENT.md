@@ -4,9 +4,9 @@ One Kash instance = one household: one PostgreSQL database, and one login per pe
 in it (the owner invites the others from Settings → People). Each household that wants
 its own data runs its own instance.
 
-The image `ghcr.io/fahmula/kash:latest` is the newest release (`scripts/release.sh`
-tags one, e.g. `v1.2.0`, and CI tests and publishes it). Settings shows which version
-an instance runs. Two ways to run it:
+The image `ghcr.io/fahmula/kash:latest` is the newest release (merging the release PR
+tags one, e.g. `v1.2.0`, and CI publishes it). Settings shows which version an instance
+runs. Two ways to run it:
 - **Unraid** (below): two containers added from templates in Unraid's Docker tab.
 - **Docker Compose** (further down): for other servers and for development.
 
@@ -125,8 +125,8 @@ restore a `pg_dump` into it.)
 docker compose pull && docker compose up -d
 ```
 A new image is published for every release: `ghcr.io/fahmula/kash:latest`, plus
-`:1.2.0`, `:1.2` and `:1` to pin a version or roll back (the GitHub Releases page lists
-what changed in each).
+`:1.2.0`, `:1.2` and `:1` to pin a version or roll back (`CHANGELOG.md` and the GitHub
+Releases page list what changed in each).
 Database changes are applied automatically on start-up (Alembic migrations); back up first if you like (see below).
 
 ## 5. Back up
