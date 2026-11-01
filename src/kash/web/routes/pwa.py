@@ -4,6 +4,7 @@ Both are public (the browser fetches them without the login cookie) and contain
 nothing about the user. The service worker only caches files under /static/
 (their URLs change with their contents) and shows a short "you're offline" page
 when a page can't load. Pages and data always come from the server, never a cache.
+It also shows push notifications, which arrive encrypted (services/notifications).
 """
 
 import hashlib
@@ -66,6 +67,8 @@ color:#fff;font-weight:600;font-size:1rem}
 SERVICE_WORKER = """// Kash service worker
 const CACHE = "kash-static-__VERSION__";
 const OFFLINE = __OFFLINE__;
+const ICON = __ICON__;
+const BADGE = __BADGE__;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -105,6 +108,42 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Browsers require every push to show something, so a message that can't be read still does.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data.json();
+  } catch (error) {}
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Kash", {
+      body: data.body || "",
+      icon: ICON,
+      badge: BADGE,
+      tag: data.tag || undefined,
+      data: { url: data.url },
+    })
+  );
+});
+
+// A tap opens the page it's about, in the app if it's already running.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data.url || "/", self.location.origin);
+  const path = url.origin === self.location.origin ? url.pathname + url.search : "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+      for (const client of windows) {
+        try {
+          await client.focus();
+          await client.navigate(path);
+          return;
+        } catch (error) {}
+      }
+      await self.clients.openWindow(path);
+    })
+  );
+});
 """
 
 
@@ -115,8 +154,11 @@ def _service_worker() -> str:
         for p in ("css/tailwind.min.css", "css/app.css", "js/htmx.min.js", "js/kash.js")
     )
     version = hashlib.sha256(assets.encode()).hexdigest()[:8]
-    return SERVICE_WORKER.replace("__VERSION__", version).replace(
-        "__OFFLINE__", json.dumps(OFFLINE_PAGE)
+    return (
+        SERVICE_WORKER.replace("__VERSION__", version)
+        .replace("__OFFLINE__", json.dumps(OFFLINE_PAGE))
+        .replace("__ICON__", json.dumps(static_url("icons/icon-192.png")))
+        .replace("__BADGE__", json.dumps(static_url("icons/badge-96.png")))
     )
 
 

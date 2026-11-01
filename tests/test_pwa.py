@@ -1,5 +1,7 @@
 """Install as an app (PWA) and the text size setting."""
 
+import re
+
 from kash.owner import OWNER_USER_ID
 
 
@@ -18,6 +20,10 @@ def test_manifest_and_service_worker_are_public(fresh_client) -> None:
     assert worker.status_code == 200
     assert worker.headers["content-type"].startswith("text/javascript")
     assert "kash-static-" in worker.text and "You're offline" in worker.text
+    assert 'addEventListener("push"' in worker.text
+    assert 'addEventListener("notificationclick"' in worker.text
+    badge = fresh_client.get(re.search(r'const BADGE = "([^"]+)"', worker.text).group(1))
+    assert badge.status_code == 200 and badge.headers["content-type"] == "image/png"
 
 
 # One app client per test: two at once don't share a PostgreSQL pool across event loops.

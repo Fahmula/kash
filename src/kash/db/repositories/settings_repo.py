@@ -2,7 +2,8 @@
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kash.db.models import UserSettingsModel
@@ -83,3 +84,46 @@ class SqlSettingsRepository:
                 model.dashboard_widgets = settings.dashboard_layout
             await session.commit()
             return _to_domain(model)
+
+    # The push keys stay off UserSettings: they are never shown or edited with the settings.
+
+    async def get_vapid_keys(self, user_id: UUID) -> tuple[str, str] | None:
+        async with self._session_factory() as session:
+            model = await self._model(session, user_id)
+            if model is None or not model.vapid_public_key:
+                return None
+            return model.vapid_public_key, model.vapid_private_key_encrypted or ""
+
+    async def claim_vapid_keys(
+        self, user_id: UUID, public_key: str, private_key_encrypted: str
+    ) -> tuple[str, str]:
+        keys = {
+            "vapid_public_key": public_key,
+            "vapid_private_key_encrypted": private_key_encrypted,
+        }
+        async with self._session_factory() as session:
+            if await self._model(session, user_id) is None:
+                session.add(UserSettingsModel(id=uuid4(), user_id=user_id, **keys))
+            else:
+                await session.execute(
+                    update(UserSettingsModel)
+                    .where(
+                        UserSettingsModel.user_id == user_id,
+                        UserSettingsModel.vapid_public_key.is_(None),
+                    )
+                    .values(**keys)
+                )
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()  # another request made the row first
+        return await self.get_vapid_keys(user_id) or (public_key, private_key_encrypted)
+
+    async def clear_vapid_keys(self, user_id: UUID) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                update(UserSettingsModel)
+                .where(UserSettingsModel.user_id == user_id)
+                .values(vapid_public_key=None, vapid_private_key_encrypted=None)
+            )
+            await session.commit()

@@ -155,6 +155,19 @@ Kash can be installed like an app: its own icon, full screen, no browser bar.
   (above) to get the full app.
 - Text too small or too big? **Settings → Display → Text size** (applies on every device).
 
+### Notifications
+Turn them on per device in **Settings → Notifications**. They need:
+- **HTTPS.** Over plain `http://` the page says so; the iPhone install above works there, but
+  notifications don't.
+- **iPhone and iPad:** iOS 16.4 or later, opened from the Home Screen icon, not Safari.
+- **Outbound HTTPS** from the server to the push services (`web.push.apple.com`,
+  `fcm.googleapis.com`, `updates.push.services.mozilla.com`). Kash sends them encrypted bytes
+  they can't read.
+
+There's nothing to configure: Kash makes its keys the first time Settings opens and stores
+them encrypted in the database. If you change `SECRET_KEY` or `DATA_ENCRYPTION_KEY` it can't
+read them anymore, and Settings offers a reset; each device then turns notifications on again.
+
 ## Reset the password
 There is no reset e-mail; reset it on the server instead. Every logged-in device is logged out.
 

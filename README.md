@@ -12,6 +12,7 @@
 - **Budgets**: Monthly per-category budgets.
 - **Reports**: Income, spending, and savings rate by category for any month or date range, income vs. expenses by month, and net worth over time.
 - **Settings**: Display currency, number/date format, and Light / Dark / Follow-system theme.
+- **Notifications**: Push notifications to the installed app, turned on per device (needs HTTPS).
 - **Bank sync**: SimpleFIN Bridge, with credentials encrypted at rest (AES-256-GCM); optional automatic sync at fixed hours.
 - **Login**: One household per instance, with a login for each person: the owner invites others by a one-time link and they share the same data (Argon2id passwords, secure session cookies); password reset by link or from the server console.
 

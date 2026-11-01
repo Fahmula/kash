@@ -30,6 +30,7 @@ from kash.domain.models import (
     ExternalTransaction,
     Goal,
     MerchantIcon,
+    PushSubscription,
     Rule,
     Transaction,
     User,
@@ -282,6 +283,37 @@ class SettingsRepository(Protocol):
     async def get_settings(self, user_id: UUID) -> UserSettings: ...
     async def save_settings(self, settings: UserSettings) -> UserSettings: ...
 
+    async def get_vapid_keys(self, user_id: UUID) -> tuple[str, str] | None:
+        """The push keys as (public, encrypted private), if there are any yet."""
+        ...
+
+    async def claim_vapid_keys(
+        self, user_id: UUID, public_key: str, private_key_encrypted: str
+    ) -> tuple[str, str]:
+        """Store these keys unless some exist already; returns the ones that stuck."""
+        ...
+
+    async def clear_vapid_keys(self, user_id: UUID) -> None: ...
+
+
+class NotificationRepository(Protocol):
+    """Protocol for the devices that accept push notifications."""
+
+    async def save_subscription(self, subscription: PushSubscription) -> None:
+        """Add a device, or move it to this person if someone else had it."""
+        ...
+
+    async def delete_subscription(self, user_id: UUID, endpoint: str) -> None:
+        """Remove one of this person's devices."""
+        ...
+
+    async def delete_endpoint(self, endpoint: str) -> None:
+        """Remove a device the push service says is gone, whoever it belongs to."""
+        ...
+
+    async def delete_all_subscriptions(self) -> None: ...
+    async def list_subscriptions(self, user_id: UUID) -> list[PushSubscription]: ...
+
 
 class DataProvider(Protocol):
     """Central unified data provider interface.
@@ -327,3 +359,6 @@ class DataProvider(Protocol):
 
     @property
     def merchant_icons(self) -> MerchantIconRepository: ...
+
+    @property
+    def notifications(self) -> NotificationRepository: ...
