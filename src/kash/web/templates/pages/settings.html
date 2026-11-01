@@ -315,6 +315,65 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
           <button type="button" data-push-action="off" class="{{ push_secondary }}">Turn off</button>
         </div>
       </div>
+
+      {# What to alert about, for this person on all their devices #}
+      {% macro alert_row(name, title, hint, on) -%}
+      <div class="space-y-2">
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" name="{{ name }}" value="1" class="toggle toggle-sm toggle-success flex-shrink-0 mt-0.5" {% if on %}checked{% endif %} />
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold">{{ title }}</span>
+            <span class="block text-[0.6875rem] text-base-content/50">{{ hint }}</span>
+          </span>
+        </label>
+        {% if caller %}{{ caller() }}{% endif %}
+      </div>
+      {%- endmacro %}
+      <form method="post" action="/settings/notifications" class="pt-5 border-t border-base-200 space-y-5">
+        <div>
+          <h4 class="text-sm font-bold">What to send you</h4>
+          <p class="text-[0.6875rem] text-base-content/50">Just for you, on all your devices.</p>
+        </div>
+
+        <label class="block">
+          <span class="block text-xs font-semibold text-base-content/70 mb-1">Daily alerts arrive around</span>
+          <select name="hour" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+            {% for value, label in alert_hours %}
+            <option value="{{ value }}" {% if value == alerts.hour %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="block text-[0.6875rem] text-base-content/50 mt-1">In {{ sync.timezone.replace("_", " ") }}, the time zone set under Bank sync. Bills, categories and budgets go out then; sync problems come when they happen.</span>
+        </label>
+
+        {% call alert_row("bill_overdue", "Bill overdue", "A payment can take a few days to post, so a short wait may alert you about a bill that's on its way.", alerts.bill_overdue) %}
+        <select name="overdue_days" aria-label="Days overdue" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+          {% for days in alert_overdue_days %}
+          <option value="{{ days }}" {% if days == alerts.overdue_days %}selected{% endif %}>{{ days }} day{{ "s" if days != 1 }} after the due date</option>
+          {% endfor %}
+        </select>
+        {% endcall %}
+
+        {% call alert_row("bill_due", "Bill due soon", "A reminder before a bill's due date.", alerts.bill_due) %}
+        <select name="due_days" aria-label="Days before due" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+          {% for days in alert_due_days %}
+          <option value="{{ days }}" {% if days == alerts.due_days %}selected{% endif %}>{{ days }} day{{ "s" if days != 1 }} before</option>
+          {% endfor %}
+        </select>
+        {% endcall %}
+
+        {% call alert_row("budget", "Budget exceeded", "Once a month per category.", alerts.budget) %}
+        <select name="budget_percent" aria-label="Budget level" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+          {% for percent in alert_percents %}
+          <option value="{{ percent }}" {% if percent == alerts.budget_percent %}selected{% endif %}>{{ "Over budget" if percent == 100 else "At " ~ percent ~ "% of the budget" }}</option>
+          {% endfor %}
+        </select>
+        {% endcall %}
+
+        {{ alert_row("needs_category", "Transactions need a category", "When new ones are waiting for a category.", alerts.needs_category) }}
+        {{ alert_row("sync", "Bank sync problems", "A bank needs reconnecting, keeps failing, or has stopped updating.", alerts.sync) }}
+
+        <button type="submit" class="{{ push_primary }}">Save alerts</button>
+      </form>
     </div>
 
     <!-- AI categorization (optional) -->

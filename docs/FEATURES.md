@@ -216,7 +216,12 @@ Comprehensive user and system configuration.
 - **Currency & Locale**: One display currency (symbol and decimals from its code) and a number/date format (separators, symbol position, day/month order or ISO dates, 12/24h clock). No currency conversion.
 - **Dashboard Widget Configuration**: Toggle visibility and reorder dashboard widgets.
 - **Bank Connection Management**: Add, sync, or disconnect bank sync feeds on the Accounts page.
-- **Notifications**: Turn push notifications on or off per device and send a test. Needs HTTPS (see `docs/DEPLOYMENT.md`); the page explains what's missing if a device can't use them.
+- **Notifications**: Turn push notifications on or off per device and send a test. Needs HTTPS (see `docs/DEPLOYMENT.md`); the page explains what's missing if a device can't use them. Each person chooses their alerts and when the daily ones arrive:
+  - **Bill overdue**, a chosen number of days after the due date; waits while the bank's data is stale.
+  - **Bill due soon**, a chosen number of days before.
+  - **Budget exceeded**, or past a chosen percentage, once a month per category.
+  - **Transactions need a category**, only when new ones are waiting.
+  - **Bank sync problems**, within the hour: a bank needs reconnecting, keeps failing, or has stopped updating.
 - **Data Backup & Restore**: One-click encrypted JSON backup export and database restore wizard.
 - **System Diagnostics**: Database connectivity status, sync worker health, and storage utilization.
 

@@ -1,6 +1,7 @@
 """Database repository for login accounts (``users``)."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -19,6 +20,7 @@ def _to_domain(model: UserModel) -> User:
         display_name=model.display_name or "",
         theme=model.theme,
         font_scale=model.font_scale,
+        notification_prefs=model.notification_prefs or {},
         invite_token_hash=model.invite_token_hash,
         invite_expires_at=model.invite_expires_at,
     )
@@ -97,6 +99,9 @@ class SqlUserRepository:
 
     async def save_preferences(self, user_id: UUID, theme: str, font_scale: int) -> None:
         await self._update(user_id, theme=theme, font_scale=font_scale)
+
+    async def save_notification_prefs(self, user_id: UUID, prefs: dict[str, Any]) -> None:
+        await self._update(user_id, notification_prefs=prefs)
 
     async def save_invite(self, user_id: UUID, token_hash: str, expires_at: datetime) -> None:
         await self._update(user_id, invite_token_hash=token_hash, invite_expires_at=expires_at)

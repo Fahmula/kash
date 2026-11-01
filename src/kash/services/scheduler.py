@@ -123,8 +123,9 @@ def effective_schedule(saved: UserSettings, env: Settings) -> Schedule:
     )
 
 
-# Loop state, for the Settings page (one process).
+# Loop state, for the Settings page and the notification check (one process).
 next_run_at: datetime | None = None
+sync_all_running = False
 _changed: asyncio.Event | None = None
 
 
@@ -155,6 +156,15 @@ def next_run(now: datetime, hours: list[int]) -> datetime:
 
 async def sync_all(provider: DataProvider, bank_providers: dict[str, BankProvider]) -> int:
     """Sync every active connection; returns how many synced without errors."""
+    global sync_all_running
+    sync_all_running = True
+    try:
+        return await _sync_all(provider, bank_providers)
+    finally:
+        sync_all_running = False
+
+
+async def _sync_all(provider: DataProvider, bank_providers: dict[str, BankProvider]) -> int:
     service = BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
     )

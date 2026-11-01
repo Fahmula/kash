@@ -1,12 +1,14 @@
 """Database repository for the devices that accept push notifications."""
 
-from uuid import UUID
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from kash.db.models import PushSubscriptionModel
+from kash.db.models import NotificationSentModel, PushSubscriptionModel
 from kash.domain.models import PushSubscription
 
 
@@ -88,3 +90,56 @@ class SqlNotificationRepository:
                 .order_by(PushSubscriptionModel.created_at)
             )
             return [_to_domain(m) for m in result.scalars()]
+
+    async def list_all_subscriptions(self) -> list[PushSubscription]:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(PushSubscriptionModel).order_by(PushSubscriptionModel.created_at)
+            )
+            return [_to_domain(m) for m in result.scalars()]
+
+    async def list_claimed(self, user_id: UUID, kind: str) -> list[str]:
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(NotificationSentModel.dedupe_key).where(
+                    NotificationSentModel.user_id == user_id, NotificationSentModel.kind == kind
+                )
+            )
+            return list(result.scalars())
+
+    async def claim(self, user_id: UUID, kind: str, keys: Sequence[str]) -> list[str]:
+        seen = set(await self.list_claimed(user_id, kind))
+        claimed = []
+        # One commit each, so one key someone else just took doesn't lose the others.
+        for key in dict.fromkeys(keys):
+            if key in seen:
+                continue
+            async with self._session_factory() as session:
+                session.add(
+                    NotificationSentModel(id=uuid4(), user_id=user_id, kind=kind, dedupe_key=key)
+                )
+                try:
+                    await session.commit()
+                except IntegrityError:
+                    await session.rollback()
+                    continue
+            claimed.append(key)
+        return claimed
+
+    async def release(self, user_id: UUID, kind: str, keys: Sequence[str]) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(NotificationSentModel).where(
+                    NotificationSentModel.user_id == user_id,
+                    NotificationSentModel.kind == kind,
+                    NotificationSentModel.dedupe_key.in_(keys),
+                )
+            )
+            await session.commit()
+
+    async def prune_sent(self, before: datetime) -> None:
+        async with self._session_factory() as session:
+            await session.execute(
+                delete(NotificationSentModel).where(NotificationSentModel.sent_at < before)
+            )
+            await session.commit()

@@ -9,7 +9,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from kash.db.models import PushSubscriptionModel
 from kash.owner import OWNER_USER_ID
+from kash.services.notifications import prefs as notification_prefs
 from kash.services.notifications import push
+from kash.services.notifications.prefs import NotificationPrefs
 from kash.web.routes.notifications import get_push_http
 from tests.fakes import FakePushService
 
@@ -103,6 +105,76 @@ def test_removing_a_person_removes_their_devices(client, run, provider) -> None:
             return await session.scalar(select(func.count()).select_from(PushSubscriptionModel))
 
     assert run(rows) == 0
+
+
+ALERTS = {
+    "hour": "21",
+    "overdue_days": "7",
+    "due_days": "2",
+    "budget_percent": "80",
+    "bill_overdue": "1",
+    "needs_category": "1",
+}
+
+
+def test_alert_choices_are_saved_and_shown(client, run, provider) -> None:
+    response = client.post("/settings/notifications", data=ALERTS, follow_redirects=False)
+    assert response.headers["location"].startswith("/settings?section=notifications")
+
+    stored = run(provider.users.get_user, OWNER_USER_ID).notification_prefs
+    assert notification_prefs.from_stored(stored) == NotificationPrefs(
+        hour=21,
+        overdue_days=7,
+        due_days=2,
+        budget_percent=80,
+        bill_due=False,
+        sync=False,
+        budget=False,
+    )
+    html = client.get("/settings?section=notifications").text
+    assert '<option value="21" selected>9 PM</option>' in html
+    assert re.search(r'name="bill_overdue"[^>]*checked', html)
+    assert not re.search(r'name="bill_due"[^>]*checked', html)
+    assert '<option value="80" selected>' in html
+
+
+def test_defaults_show_before_anything_is_saved(client) -> None:
+    html = client.get("/settings?section=notifications").text
+    assert '<option value="8" selected>8 AM</option>' in html
+    assert re.search(r'name="sync"[^>]*checked', html)
+
+
+def test_alert_times_follow_the_clock_format(client, run, provider) -> None:
+    client.post("/settings", data={"currency": "EUR", "locale": "de_DE", "theme": "light"})
+    assert '<option value="8" selected>08:00</option>' in client.get("/settings").text
+
+
+def test_saving_from_a_phone_screen_stays_on_it(client) -> None:
+    here = "http://testserver/settings?section=notifications"
+    response = client.post(
+        "/settings/notifications",
+        data=ALERTS,
+        headers={"HX-Request": "true", "HX-Current-URL": here},
+        follow_redirects=False,
+    )
+    assert "section=notifications" in response.headers["location"]
+
+
+def test_unknown_alert_values_are_refused(client, run, provider) -> None:
+    for bad in ({"hour": "24"}, {"overdue_days": "4"}, {"due_days": "9"}, {"budget_percent": "1"}):
+        response = client.post(
+            "/settings/notifications", data={**ALERTS, **bad}, follow_redirects=False
+        )
+        assert "error=" in response.headers["location"]
+    assert run(provider.users.get_user, OWNER_USER_ID).notification_prefs == {}
+
+
+def test_everyone_saves_their_own_alerts(client, run, provider) -> None:
+    _join(client)  # now logged in as someone who isn't the owner
+    assert client.post("/settings/notifications", data=ALERTS).status_code == 200
+    assert run(provider.users.get_user, OWNER_USER_ID).notification_prefs == {}
+    partner = _partner(run, provider)
+    assert notification_prefs.from_stored(partner.notification_prefs).hour == 21
 
 
 def _use_service(client, service: FakePushService) -> None:

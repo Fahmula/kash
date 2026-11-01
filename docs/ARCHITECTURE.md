@@ -212,6 +212,8 @@ class BankProvider(Protocol):
 ## 7a. Push Notifications
 Web Push to the installed app (ADR-021). The service worker (`web/routes/pwa.py`) shows what arrives and opens the page a tap asks for; `static/js/kash.js` holds the browser's side of turning it on and off; `web/routes/notifications.py` stores devices in `push_subscriptions`; `services/notifications/push.py` holds the keys, encrypts for each device and sends through one `httpx` client. `deliver` never raises: a push service that's down counts as a failed send.
 
+What to send is decided by `services/notifications/checker.py`, a second background task at 15 minutes past each hour (it doesn't hang off the sync loop, which waits forever when sync is off). `rules.py` lists what qualifies now; each alert's key in `notifications_sent` decides whether a person was told already, so a restart catches up on a missed day and can't repeat anything.
+
 ---
 
 ## 8. Financial Precision & Calculations

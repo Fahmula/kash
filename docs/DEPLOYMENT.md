@@ -164,7 +164,7 @@ Turn them on per device in **Settings → Notifications**. They need:
   `fcm.googleapis.com`, `updates.push.services.mozilla.com`). Kash sends them encrypted bytes
   they can't read.
 
-There's nothing to configure: Kash makes its keys the first time Settings opens and stores
+Daily alerts follow the time zone under **Settings → Bank sync**. There's nothing to configure: Kash makes its keys the first time Settings opens and stores
 them encrypted in the database. If you change `SECRET_KEY` or `DATA_ENCRYPTION_KEY` it can't
 read them anymore, and Settings offers a reset; each device then turns notifications on again.
 

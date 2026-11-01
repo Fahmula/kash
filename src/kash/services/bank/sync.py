@@ -72,6 +72,10 @@ ALREADY_RUNNING = "A sync of this connection is already running; try again in a 
 _SYNC_LOCKS: dict[UUID, asyncio.Lock] = {}
 
 
+def any_sync_running() -> bool:
+    return any(lock.locked() for lock in _SYNC_LOCKS.values())
+
+
 def sync_lock(connection_id: UUID) -> asyncio.Lock:
     """The lock a sync of this connection holds (also taken by account merges)."""
     return _SYNC_LOCKS.setdefault(connection_id, asyncio.Lock())

@@ -4,9 +4,10 @@ Decouples UI routing and business logic from the persistence layer
 (SQLite / PostgreSQL via SQLAlchemy) and makes services easy to test with fakes.
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from kash.domain.models import (
@@ -274,6 +275,7 @@ class UserRepository(Protocol):
 
     async def save_display_name(self, user_id: UUID, display_name: str) -> None: ...
     async def save_preferences(self, user_id: UUID, theme: str, font_scale: int) -> None: ...
+    async def save_notification_prefs(self, user_id: UUID, prefs: dict[str, Any]) -> None: ...
     async def save_invite(self, user_id: UUID, token_hash: str, expires_at: datetime) -> None: ...
 
 
@@ -313,6 +315,17 @@ class NotificationRepository(Protocol):
 
     async def delete_all_subscriptions(self) -> None: ...
     async def list_subscriptions(self, user_id: UUID) -> list[PushSubscription]: ...
+    async def list_all_subscriptions(self) -> list[PushSubscription]: ...
+    async def claim(self, user_id: UUID, kind: str, keys: Sequence[str]) -> list[str]:
+        """Mark these as told to this person; returns the ones that weren't already."""
+        ...
+
+    async def release(self, user_id: UUID, kind: str, keys: Sequence[str]) -> None:
+        """Forget a claim: the message never reached anyone, or the problem went away."""
+        ...
+
+    async def list_claimed(self, user_id: UUID, kind: str) -> list[str]: ...
+    async def prune_sent(self, before: datetime) -> None: ...
 
 
 class DataProvider(Protocol):

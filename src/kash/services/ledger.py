@@ -143,6 +143,17 @@ def counts_as_cash_flow(
     return tx.category_id is None or tx.category_id not in transfer_category_ids
 
 
+def needs_category(tx: Transaction, transfer_category_ids: Collection[UUID] = frozenset()) -> bool:
+    """Whether this is income or spending with no category yet. Pending ones wait: they
+    can still change, and many get a rule's category when they post. Pair it with
+    ``as_counted``: accounts that don't count never need one."""
+    return (
+        tx.category_id is None
+        and not tx.is_pending
+        and counts_as_cash_flow(tx, transfer_category_ids)
+    )
+
+
 def as_counted(
     tx: Transaction, account: Account | None, income_category_ids: Collection[UUID]
 ) -> Transaction | None:

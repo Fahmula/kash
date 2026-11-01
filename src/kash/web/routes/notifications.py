@@ -8,7 +8,15 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from kash.domain.models import PushSubscription
 from kash.domain.protocols import DataProvider
+from kash.services import formatting
+from kash.services.notifications import prefs as notification_prefs
 from kash.services.notifications import push
+from kash.services.notifications.prefs import (
+    BUDGET_PERCENTS,
+    DUE_DAYS,
+    OVERDUE_DAYS,
+    NotificationPrefs,
+)
 from kash.web.deps import Provider, redirect_to
 
 router = APIRouter()
@@ -32,7 +40,61 @@ async def settings_context(request: Request, provider: DataProvider) -> dict[str
         public_key = (await push.get_keys(provider)).public
     except push.KeysUnreadable:
         public_key = ""
-    return {"push_public_key": public_key, "push_devices": len(subscriptions)}
+    user = await provider.users.get_user(request.state.user_id)
+    return {
+        "push_public_key": public_key,
+        "push_devices": len(subscriptions),
+        "alerts": notification_prefs.from_stored(user.notification_prefs if user else None),
+        "alert_hours": [(hour, _hour_label(hour)) for hour in range(24)],
+        "alert_overdue_days": OVERDUE_DAYS,
+        "alert_due_days": DUE_DAYS,
+        "alert_percents": BUDGET_PERCENTS,
+    }
+
+
+def _hour_label(hour: int) -> str:
+    if formatting.current().fmt.clock24:
+        return f"{hour:02d}:00"
+    return f"{hour % 12 or 12} {'AM' if hour < 12 else 'PM'}"
+
+
+@router.post("/settings/notifications")
+async def save_alerts(
+    request: Request,
+    provider: Provider,
+    hour: Annotated[int, Form()],
+    overdue_days: Annotated[int, Form()],
+    due_days: Annotated[int, Form()],
+    budget_percent: Annotated[int, Form()],
+    bill_overdue: Annotated[str, Form()] = "",
+    bill_due: Annotated[str, Form()] = "",
+    sync: Annotated[str, Form()] = "",
+    needs_category: Annotated[str, Form()] = "",
+    budget: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """Which alerts this person gets; everyone chooses their own (ADR-021)."""
+    if (
+        not 0 <= hour <= 23
+        or overdue_days not in OVERDUE_DAYS
+        or due_days not in DUE_DAYS
+        or budget_percent not in BUDGET_PERCENTS
+    ):
+        return redirect_to(SECTION, error="Unknown alert setting.")
+    chosen = NotificationPrefs(
+        hour=hour,
+        bill_overdue=bool(bill_overdue),
+        overdue_days=overdue_days,
+        bill_due=bool(bill_due),
+        due_days=due_days,
+        sync=bool(sync),
+        needs_category=bool(needs_category),
+        budget=bool(budget),
+        budget_percent=budget_percent,
+    )
+    await provider.users.save_notification_prefs(
+        request.state.user_id, notification_prefs.to_stored(chosen)
+    )
+    return redirect_to(SECTION, notice="Alerts saved.")
 
 
 @router.post("/notifications/subscribe")

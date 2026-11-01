@@ -17,9 +17,9 @@ from kash.services.ledger import (
     CashFlowKind,
     cash_flow_kind,
     cash_flow_transactions,
-    counts_as_cash_flow,
     income_by_category,
     income_category_ids,
+    needs_category,
     spending_by_category,
 )
 from kash.services.reports import balance_series, line_chart, record_snapshots
@@ -227,11 +227,9 @@ async def dashboard(
     )
 
     # Transactions this month that count as income/spending but have no category
-    needs_category = [
-        t for t in period_txs if t.category_id is None and counts_as_cash_flow(t, transfer_cats)
-    ]
-    uncategorized_deposits = sum(1 for t in needs_category if t.amount > 0)
-    ai_guess_count = len(await guesses_for(provider, user_id, [t.id for t in needs_category]))
+    uncategorized = [t for t in period_txs if needs_category(t, transfer_cats)]
+    uncategorized_deposits = sum(1 for t in uncategorized if t.amount > 0)
+    ai_guess_count = len(await guesses_for(provider, user_id, [t.id for t in uncategorized]))
 
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut = donut_slices(spending, total_spending)
@@ -296,7 +294,7 @@ async def dashboard(
             "range_query": f"start={rng.start.isoformat()}&end={rng.end.isoformat()}",
             "compare_label": rng.compare_label,
             "period_phrase": "this month" if rng.is_current else f"in {rng.month.label}",
-            "uncategorized_count": len(needs_category),
+            "uncategorized_count": len(uncategorized),
             "ai_guess_count": ai_guess_count,
             "uncategorized_deposits": uncategorized_deposits,
             "dashboard_categories": donut,
