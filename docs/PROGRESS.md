@@ -171,6 +171,10 @@ Removed everything fake and fixed bugs found in a full code review.
 - Per person: login, name, password, theme and text size (`users.theme`, `users.font_scale`; empty = the household's). Currency, format, bank sync, AI and all data are shared.
 - Migration 0016 (`users.theme`, `font_scale`, `invite_token_hash` (unique), `invite_expires_at`). `python -m kash.reset_password --login EMAIL`.
 
+## Push notifications (2026-11-01)
+- Settings → Notifications turns push on or off per device and sends a test (ADR-021). The page shows the one state that applies: needs HTTPS, iPhone not on the Home Screen, unsupported, blocked, off or on. Logging out unsubscribes the device.
+- Migration 0020 (`push_subscriptions`, `user_settings.vapid_public_key`, `vapid_private_key_encrypted`). New dependencies: `http-ece`, `py-vapid` (needs `cryptography>=46`).
+
 ---
 
 ## Decision Log
@@ -191,6 +195,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | Alembic migrations run at startup; `create_all` databases stamped once. | ADR-017 |
 | 2026-09-29 | Optional AI: one OpenAI-style client + presets, encrypted key, never required. | ADR-018 |
 | 2026-10-05 | Several logins per household share one set of data; owner invites by one-time link. | ADR-019 |
+| 2026-11-01 | Push notifications per person, through one httpx client; the app makes its own keys. | ADR-021 |
 
 ---
 

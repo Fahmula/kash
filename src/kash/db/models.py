@@ -141,6 +141,9 @@ class UserSettingsModel(Base, TimestampMixin):
     )
     # Advanced AI settings and dismissed rule proposals (0008, services/ai/options.py)
     ai_options: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
+    # The household's push notification keys (0020); the private one is encrypted
+    vapid_public_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    vapid_private_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Dashboard layout per device (services/dashboard_layout.py); a list = defaults
     dashboard_widgets: Mapped[Any] = mapped_column(
         JsonType,
@@ -156,6 +159,22 @@ class UserSettingsModel(Base, TimestampMixin):
 
     # Relationships
     user: Mapped[UserModel] = relationship("UserModel", back_populates="settings")
+
+
+class PushSubscriptionModel(Base, TimestampMixin):
+    """One device that accepts push notifications, for the person who turned them on (0020)."""
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (Index("idx_push_subscriptions_user", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # The login, not the household: each person gets their own alerts (ADR-021).
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    endpoint: Mapped[str] = mapped_column(String(2048), unique=True, nullable=False)
+    p256dh: Mapped[str] = mapped_column(String(128), nullable=False)
+    auth: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class BankConnectionModel(Base, TimestampMixin):

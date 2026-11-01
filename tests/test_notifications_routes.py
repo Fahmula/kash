@@ -1,0 +1,174 @@
+"""Turning notifications on and off on a device, the test button, and Settings."""
+
+import base64
+import os
+import re
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+from kash.db.models import PushSubscriptionModel
+from kash.owner import OWNER_USER_ID
+from kash.services.notifications import push
+from kash.web.routes.notifications import get_push_http
+from tests.fakes import FakePushService
+
+ENDPOINT = "https://push.example.com/send/abc"
+_DEVICE_KEY = (
+    ec.generate_private_key(ec.SECP256R1())
+    .public_key()
+    .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+)
+P256DH = base64.urlsafe_b64encode(_DEVICE_KEY).rstrip(b"=").decode()
+AUTH = base64.urlsafe_b64encode(os.urandom(16)).rstrip(b"=").decode()
+DEVICE = {"endpoint": ENDPOINT, "p256dh": P256DH, "auth": AUTH}
+NEW_PASSWORD = "correct-horse-9"
+
+
+def _join(client) -> None:
+    """Invite a second person and log in as them."""
+    created = client.post(
+        "/settings/people", data={"email": "partner@example.com"}, follow_redirects=True
+    )
+    link = re.search(r'value="http://testserver(/join/[^"]+)"', created.text).group(1)
+    client.post(
+        link,
+        data={"name": "Jordan", "password": NEW_PASSWORD, "confirm": NEW_PASSWORD},
+    )
+
+
+def _partner(run, provider):
+    return run(provider.users.get_user_by_email, "partner@example.com")
+
+
+def test_subscribing_saves_the_device_for_who_is_logged_in(client, run, provider) -> None:
+    assert client.post("/notifications/subscribe", data=DEVICE).status_code == 204
+    saved = run(provider.notifications.list_subscriptions, OWNER_USER_ID)
+    assert [(s.endpoint, s.p256dh, s.auth) for s in saved] == [(ENDPOINT, P256DH, AUTH)]
+
+
+def test_subscribing_twice_keeps_one_row(client, run, provider) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    client.post("/notifications/subscribe", data=DEVICE)
+    assert len(run(provider.notifications.list_subscriptions, OWNER_USER_ID)) == 1
+
+
+def test_a_bad_endpoint_is_refused(client, run, provider) -> None:
+    bad = {**DEVICE, "endpoint": "https://192.168.1.1/internal"}
+    assert client.post("/notifications/subscribe", data=bad).status_code == 400
+    assert run(provider.notifications.list_subscriptions, OWNER_USER_ID) == []
+
+
+def test_subscribing_needs_a_login(fresh_client) -> None:
+    response = fresh_client.post("/notifications/subscribe", data=DEVICE, follow_redirects=False)
+    assert response.status_code == 303
+
+
+def test_a_device_moves_to_the_next_person_who_logs_in(client, run, provider) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    _join(client)
+    assert client.post("/notifications/subscribe", data=DEVICE).status_code == 204
+
+    partner = _partner(run, provider)
+    assert run(provider.notifications.list_subscriptions, OWNER_USER_ID) == []
+    assert len(run(provider.notifications.list_subscriptions, partner.id)) == 1
+
+
+def test_unsubscribing_only_touches_your_own_device(client, run, provider) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    _join(client)  # now logged in as someone else
+    assert client.post("/notifications/unsubscribe", data={"endpoint": ENDPOINT}).status_code == 204
+    assert len(run(provider.notifications.list_subscriptions, OWNER_USER_ID)) == 1
+
+
+def test_unsubscribing_removes_the_device(client, run, provider) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    client.post("/notifications/unsubscribe", data={"endpoint": ENDPOINT})
+    assert run(provider.notifications.list_subscriptions, OWNER_USER_ID) == []
+
+
+def test_removing_a_person_removes_their_devices(client, run, provider) -> None:
+    _join(client)
+    client.post("/notifications/subscribe", data=DEVICE)
+    partner = _partner(run, provider)
+    assert run(provider.notifications.list_subscriptions, partner.id)
+    run(provider.users.delete_user, partner.id)
+
+    async def rows() -> int:
+        from sqlalchemy import func, select
+
+        from kash.db.session import get_session_factory
+
+        async with get_session_factory()() as session:
+            return await session.scalar(select(func.count()).select_from(PushSubscriptionModel))
+
+    assert run(rows) == 0
+
+
+def _use_service(client, service: FakePushService) -> None:
+    client.app.dependency_overrides[get_push_http] = lambda: service.client
+
+
+def test_the_test_button_reports_how_many_devices_got_it(client, run, provider) -> None:
+    service = FakePushService()
+    _use_service(client, service)
+    assert client.post("/notifications/test").json() == {"sent": 0}  # nothing to send to
+
+    client.post("/notifications/subscribe", data=DEVICE)
+    assert client.post("/notifications/test").json() == {"sent": 1}
+    assert len(service.requests) == 1
+
+
+def test_the_test_button_goes_only_to_your_own_devices(client, run, provider) -> None:
+    service = FakePushService()
+    _use_service(client, service)
+    client.post("/notifications/subscribe", data=DEVICE)
+    _join(client)
+    assert client.post("/notifications/test").json() == {"sent": 0}
+    assert service.requests == []
+
+
+def test_settings_shows_the_section_and_the_public_key_only(client, run, provider) -> None:
+    html = client.get("/settings?section=notifications").text
+    keys = run(push.get_keys, provider)
+    assert f'data-push-key="{keys.public}"' in html
+    assert keys.private_pem not in html
+    for state in ("https", "install", "unsupported", "denied", "unreadable", "off", "on"):
+        assert f'data-push-state="{state}"' in html
+    assert "Off" in html
+
+
+def test_settings_counts_your_devices(client) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    assert "On · 1 device" in client.get("/settings").text
+
+
+def test_unreadable_keys_offer_a_reset_and_it_starts_over(
+    client, run, provider, monkeypatch
+) -> None:
+    client.post("/notifications/subscribe", data=DEVICE)
+    old = run(push.get_keys, provider)
+
+    def wrong_key(_: str) -> str:
+        raise ValueError("tag mismatch")
+
+    monkeypatch.setattr(push, "decrypt_credentials", wrong_key)
+    html = client.get("/settings").text
+    assert 'data-push-key=""' in html and 'action="/notifications/reset"' in html
+    assert client.post("/notifications/test").status_code == 409
+    assert run(provider.notifications.list_subscriptions, OWNER_USER_ID)  # nothing lost yet
+    monkeypatch.undo()
+
+    response = client.post("/notifications/reset", follow_redirects=False)
+    assert response.headers["location"].startswith("/settings?section=notifications")
+    assert run(provider.notifications.list_subscriptions, OWNER_USER_ID) == []
+    assert run(push.get_keys, provider).public != old.public
+
+
+def test_only_the_owner_can_reset(client, run, provider) -> None:
+    keys = run(push.get_keys, provider)
+    _join(client)
+    assert 'action="/notifications/reset"' not in client.get("/settings").text
+    response = client.post("/notifications/reset", follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    assert run(push.get_keys, provider) == keys

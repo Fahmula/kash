@@ -162,7 +162,7 @@ def test_downloads_and_full_reloads_opt_out_of_boosting(client) -> None:
 
 def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
     menu = client.get("/settings").text
-    for section in ("display", "sync", "ai", "account", "people", "data"):
+    for section in ("display", "sync", "notifications", "ai", "account", "people", "data"):
         assert f'href="/settings?section={section}"' in menu
     assert "Light mode · USD" in menu and "Just you" in menu  # live summaries
     # Your account is the profile card on top; the rest are grouped; Log out is at the bottom
@@ -171,17 +171,17 @@ def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
     assert 'href="/more" class="md:hidden' in menu  # back to More on phones
     assert menu.count('action="/logout"') == 2  # the sidebar's and the phone menu's
     # Without a section, every card is hidden on phones (the menu shows instead)
-    assert menu.count("kash-settings-section max-lg:hidden") == 6
+    assert menu.count("kash-settings-section max-lg:hidden") == 7
 
     ai = client.get("/settings?section=ai").text
     assert 'href="/settings" class="lg:hidden' in ai  # back to the menu
     assert 'id="ai" method="post" action="/settings/ai" class="kash-settings-section scroll' in ai
-    assert ai.count("kash-settings-section max-lg:hidden") == 5
+    assert ai.count("kash-settings-section max-lg:hidden") == 6
     assert 'href="/settings?section=display"' not in ai  # no menu on a section's screen
     assert ai.count('action="/logout"') == 1  # only the sidebar's
 
     unknown = client.get("/settings?section=nope").text
-    assert unknown.count("kash-settings-section max-lg:hidden") == 6
+    assert unknown.count("kash-settings-section max-lg:hidden") == 7
 
 
 def test_more_page_tiles_and_one_settings_entry(client, run, provider) -> None:

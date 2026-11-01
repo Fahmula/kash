@@ -210,7 +210,7 @@ This document records the foundational architectural and design decisions made f
   2. The owner (the person who ran first-run setup) is the only one who adds or removes people. Others change only their own name, password, theme and text size; everything else in Settings is shared.
   3. Joining is by a one-time link `/join/<token>`, valid 7 days, that the owner sends however they like (Kash sends no email). Only the token's SHA-256 is stored; a short-lived cookie shows the link once on Settings. A new link replaces the old one. The same link lets someone who forgot their password set a new one.
   4. Sessions keep ADR-016's format: the cookie's user id picks the login, and its password hash signs it, so removing a person or changing their password logs them out. Login looks the email up (case-insensitive).
-  5. Theme and text size live on `users` (empty = the household's value in `user_settings`, which login pages use).
+  5. Theme and text size live on `users` (empty = the household's value in `user_settings`, which login pages use). Notifications are per person too (ADR-021).
 - **Consequences**: Small change to auth; data access untouched. Up to 20 people. `python -m kash.reset_password --login EMAIL` resets someone else's password from the console. Separate data per person remains `TASK-P8-05`.
 
 
@@ -226,4 +226,19 @@ This document records the foundational architectural and design decisions made f
   4. HTMX partials are answered only to the element that asks for them (`HX-Target`); boosted and history requests get whole pages.
   5. Small touches without a framework: page transitions (View Transitions API), a delayed progress bar, forms disabled while sending, an error toast. Pop-ups are bottom sheets below 768px (swipe down or tap outside to close; opening one doesn't bring up the keyboard) and centred cards above. Below 1024px Settings is a menu with one section per screen (`?section=`). Inline page scripts must be safe to run again (no top-level `let`/`const`).
 - **Consequences**: No full reloads within the app; no new runtime dependency or build step. A form whose action is set by a script works because `kash.js` reads the action when sending. Without JavaScript, links and forms still work as plain page loads.
+
+
+---
+
+## ADR-021: Push Notifications, Per Person, Through One httpx Client
+- **Status**: Accepted (2026-11-01)
+- **Context**: A failed scheduled sync, an overdue bill or a pile of uncategorized transactions only shows if you open the right page. Kash already installs as a PWA, so Web Push can reach a phone without a Kash-run server in between.
+- **Decision**:
+  1. Standard Web Push (RFC 8291 encryption, RFC 8292 VAPID) with `http-ece` and `py-vapid` on the existing `httpx`, not `pywebpush`, which adds `aiohttp` and `requests`. No vendor SDK (ADR-018).
+  2. Each device is a row in `push_subscriptions` tied to the login that turned it on, never to `OWNER_USER_ID`, because each person has their own phone (extends ADR-019). The endpoint is unique, so a device moves to whoever subscribes on it next. A push service's 404 or 410 deletes the row, and logging out unsubscribes the device.
+  3. The app makes its VAPID keys the first time Settings opens and stores them in `user_settings`, the private key encrypted (AES-256-GCM). There's nothing to configure. They stay off the `UserSettings` domain model because they're never shown or edited with the settings. If the private key can't be decrypted, sending stops and Settings offers a reset; nothing regenerates by itself, so a mistyped `SECRET_KEY` can't cost every device its subscription.
+  4. The VAPID subject is the project URL, not an email, so no personal data reaches a push service. `py_vapid` needs `no-strict` to accept a URL with a path.
+  5. Endpoints come from the browser and the server POSTs to them, so only public `https` hosts are accepted, redirects aren't followed, and logs show the host alone.
+  6. Notifications name a bill or account but never show an amount: they can appear on a locked phone.
+- **Consequences**: Needs HTTPS, plus iOS 16.4+ from the Home Screen; the page explains which applies. The server must reach the push services (Apple, Google, Mozilla) over outbound HTTPS. They see only encrypted bytes and which device to wake. Changing keys ends every subscription.
 

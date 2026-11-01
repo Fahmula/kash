@@ -23,12 +23,13 @@
   "account": ("user", "bg-teal-50 text-teal-600", "Account"),
   "display": ("palette", "bg-amber-50 text-amber-600", "Appearance"),
   "sync": ("refresh-cw", "bg-blue-50 text-blue-600", "Bank sync"),
+  "notifications": ("bell", "bg-rose-50 text-rose-600", "Notifications"),
   "ai": ("sparkles", "bg-emerald-50 text-emerald-600", "AI categorization"),
   "people": ("users", "bg-purple-50 text-purple-600", "People"),
   "data": ("database", "bg-slate-100 text-slate-600", "Data & backup"),
 } %}
 {% set groups = [
-  ("Preferences", ["display", "sync"]),
+  ("Preferences", ["display", "sync", "notifications"]),
   ("Automation", ["ai"]),
   ("Household", ["people", "data"]),
 ] %}
@@ -53,6 +54,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
 {% set summaries = {
   "display": {"light": "Light mode", "dark": "Dark mode", "system": "System theme"}.get(my_theme, "Light mode") ~ " · " ~ current.currency,
   "sync": sync_summary,
+  "notifications": ("On · " ~ push_devices ~ (" device" if push_devices == 1 else " devices")) if push_devices else "Off",
   "ai": ("On · " ~ ai_presets[ai_provider].label) if ai.ai_enabled else "Off",
   "people": "Just you" if people | length == 1 else (people | length) ~ " people",
   "data": "Export your data",
@@ -275,6 +277,45 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         <button type="submit" class="max-lg:w-full max-lg:py-3 max-lg:text-base px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save</button>
       </div>
     </form>
+
+    <!-- Notifications: kash.js shows the one state that applies to this device -->
+    {% set push_primary = "max-lg:py-3 max-lg:text-base px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors disabled:opacity-50" %}
+    {% set push_secondary = "max-lg:py-3 max-lg:text-base px-4 py-2 border border-base-300 hover:bg-base-200 text-sm font-semibold rounded-xl transition-colors disabled:opacity-50" %}
+    <div id="notifications" data-push-card data-push-key="{{ push_public_key }}" class="{{ shown('notifications') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+      {% call section_head("bell", "bg-rose-50 text-rose-600", "Notifications") %}Alerts on your phone or computer. They name a bill or account but never show an amount.{% endcall %}
+
+      <p data-push-state="checking" class="text-sm text-base-content/60">Checking this device…</p>
+
+      <p data-push-state="https" class="hidden text-sm text-base-content/70">Notifications need a secure connection. Open Kash at its <span class="font-semibold">https://</span> address to turn them on.</p>
+
+      <p data-push-state="install" class="hidden text-sm text-base-content/70">On iPhone and iPad, notifications only work from the Home Screen (iOS 16.4 or later). In Safari tap Share, then <span class="font-semibold">Add to Home Screen</span>, and open Kash from there.</p>
+
+      <p data-push-state="unsupported" class="hidden text-sm text-base-content/70">This browser doesn't support notifications.</p>
+
+      <p data-push-state="denied" class="hidden text-sm text-base-content/70">Notifications are blocked for Kash on this device. Allow them in your browser or phone settings, then come back here.</p>
+
+      <div data-push-state="unreadable" class="hidden space-y-3">
+        <p class="text-sm text-rose-600">Notifications stopped because the app's encryption key changed. If you changed it on purpose, reset them and turn them on again on each device.{% if not request.state.is_owner %} Only {{ owner_name }} can do this.{% endif %}</p>
+        {% if request.state.is_owner %}
+        <form method="post" action="/notifications/reset">
+          <button type="submit" class="{{ push_secondary }}">Reset notifications</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div data-push-state="off" class="hidden space-y-3">
+        <p class="text-sm text-base-content/70">Notifications are off on this device.</p>
+        <button type="button" data-push-action="on" class="{{ push_primary }}">Turn on</button>
+      </div>
+
+      <div data-push-state="on" class="hidden space-y-3">
+        <p class="text-sm text-base-content/70">Notifications are on for this device.</p>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" data-push-action="test" class="{{ push_primary }}">Send a test</button>
+          <button type="button" data-push-action="off" class="{{ push_secondary }}">Turn off</button>
+        </div>
+      </div>
+    </div>
 
     <!-- AI categorization (optional) -->
     <form id="ai" method="post" action="/settings/ai" class="{{ shown('ai') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">

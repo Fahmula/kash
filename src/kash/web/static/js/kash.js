@@ -416,6 +416,155 @@
     toast("Can't reach Kash. Check your connection and try again.", true)
   );
 
+  // --- Push notifications --------------------------------------------------------------
+
+  // The browser holds this device's subscription; the server keeps a copy to send to.
+  // Settings shows the one state that applies (data-push-state in settings.html).
+  const PUSH_SAVED = "kash-push-saved";
+
+  function pushCapable() {
+    return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window;
+  }
+
+  // serviceWorker.ready never settles if the worker failed to install.
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), ms)),
+    ]);
+  }
+
+  function pushPost(path, fields, options) {
+    return fetch(path, { method: "POST", body: new URLSearchParams(fields), ...options });
+  }
+
+  function saveSubscription(subscription) {
+    const { endpoint, keys } = subscription.toJSON();
+    return pushPost("/notifications/subscribe", { endpoint, p256dh: keys.p256dh, auth: keys.auth });
+  }
+
+  function dropSubscription(subscription, options) {
+    const endpoint = subscription.endpoint;
+    return subscription.unsubscribe().then(() => pushPost("/notifications/unsubscribe", { endpoint }, options));
+  }
+
+  function keyBytes(key) {
+    return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  }
+
+  // False after Settings → Reset: the subscription is for the keys that were replaced.
+  function subscribedWithKey(subscription, key) {
+    const current = subscription.options.applicationServerKey;
+    return !current || new Uint8Array(current).join() === keyBytes(key).join();
+  }
+
+  async function pushState(card) {
+    if (!window.isSecureContext) return "https";
+    const apple =
+      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (apple && !navigator.standalone) return "install";
+    if (!pushCapable()) return "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    if (!card.dataset.pushKey) return "unreadable";
+    const registration = await withTimeout(navigator.serviceWorker.ready, 5000);
+    const subscription = await registration.pushManager.getSubscription();
+    return subscription && subscribedWithKey(subscription, card.dataset.pushKey) ? "on" : "off";
+  }
+
+  async function showPushState(card) {
+    const state = await pushState(card).catch(() => "unsupported");
+    card.querySelectorAll("[data-push-state]").forEach((el) =>
+      el.classList.toggle("hidden", el.dataset.pushState !== state)
+    );
+  }
+
+  const pushActions = {
+    async on(card) {
+      // First, with nothing awaited before it: browsers only ask straight after a tap.
+      if ((await Notification.requestPermission()) !== "granted") return;
+      const registration = await withTimeout(navigator.serviceWorker.ready, 5000);
+      const previous = await registration.pushManager.getSubscription();
+      if (previous) await previous.unsubscribe();
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyBytes(card.dataset.pushKey),
+      });
+      const response = await saveSubscription(subscription);
+      if (!response.ok) {
+        await subscription.unsubscribe();
+        throw new Error("not saved");
+      }
+      toast("Notifications are on for this device.");
+    },
+    async off() {
+      const registration = await withTimeout(navigator.serviceWorker.ready, 5000);
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) await dropSubscription(subscription);
+      toast("Notifications are off for this device.");
+    },
+    async test() {
+      const response = await pushPost("/notifications/test", {});
+      const { sent } = await response.json();
+      if (sent) toast(sent === 1 ? "Test sent to your device." : `Test sent to ${sent} devices.`);
+      else toast("The test didn't go out. Check that the server can reach the internet.", true);
+    },
+  };
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest && event.target.closest("[data-push-action]");
+    if (!button) return;
+    const card = button.closest("[data-push-card]");
+    button.disabled = true;
+    try {
+      await pushActions[button.dataset.pushAction](card);
+    } catch (error) {
+      toast("That didn't work on this device. Try again.", true);
+    }
+    button.disabled = false;
+    await showPushState(card);
+  });
+
+  htmx.onLoad((root) => {
+    if (root.querySelectorAll) root.querySelectorAll("[data-push-card]").forEach(showPushState);
+  });
+
+  // Logging out stops this device's notifications, so a shared phone doesn't keep getting
+  // someone's alerts. Logout still goes through if this is slow or fails.
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+      if (new URL(form.action, location.href).pathname !== "/logout" || !pushCapable()) return;
+      event.preventDefault();
+      const stop = navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => registration && registration.pushManager.getSubscription())
+        .then((subscription) => subscription && dropSubscription(subscription, { keepalive: true }));
+      withTimeout(stop, 1000)
+        .catch(() => {})
+        .finally(() => form.submit());
+    },
+    true
+  );
+
+  // Push services can replace a device's address, so tell the server once per session
+  // (this also moves a device to whoever logged in on it).
+  async function refreshSubscription() {
+    if (!pushCapable() || !document.querySelector(".kash-sidebar")) return;
+    try {
+      if (sessionStorage.getItem(PUSH_SAVED)) return;
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = registration && (await registration.pushManager.getSubscription());
+      if (subscription && (await saveSubscription(subscription)).ok) {
+        sessionStorage.setItem(PUSH_SAVED, "1");
+      }
+    } catch (error) {
+      // Private mode or no connection: nothing to do until the next visit.
+    }
+  }
+
   // First load (or a full reload): remember this page and tidy the address.
   dropFlashFromUrl();
+  window.addEventListener("load", refreshSubscription);
 })();

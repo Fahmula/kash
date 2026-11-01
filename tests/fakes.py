@@ -3,6 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import httpx
+
 from kash.domain.models import (
     AccountType,
     ExternalAccount,
@@ -17,6 +19,22 @@ from kash.services.bank.exceptions import (
 )
 
 MOCK_BALANCE_AS_OF = datetime(2026, 9, 30, 10, 5, tzinfo=UTC)
+
+
+class FakePushService:
+    """A push service: records what it's sent and answers ``status``, or raises ``error``."""
+
+    def __init__(self, status: int = 201, error: Exception | None = None):
+        self.status = status
+        self.error = error
+        self.requests: list[httpx.Request] = []
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.error:
+            raise self.error
+        return httpx.Response(self.status)
 
 
 class MockBankProvider:

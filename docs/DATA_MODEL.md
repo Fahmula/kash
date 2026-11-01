@@ -68,6 +68,8 @@ CREATE TABLE user_settings (
     currency_symbol VARCHAR(5) NOT NULL DEFAULT '$',
     locale VARCHAR(20) NOT NULL DEFAULT 'en_US',
     dashboard_widgets JSONB NOT NULL DEFAULT '["net_worth", "cash_flow", "budget_summary", "upcoming_bills", "recent_transactions"]',
+    vapid_public_key VARCHAR(100),              -- push notification keys, made by the app
+    vapid_private_key_encrypted TEXT,           -- AES-256-GCM; never shown
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -310,6 +312,21 @@ CREATE TABLE balance_snapshots (
     CONSTRAINT uq_snapshot_account_date UNIQUE (account_id, date)
 );
 CREATE INDEX idx_snapshots_date ON balance_snapshots(date);
+```
+
+### 2.11b `push_subscriptions`
+One device that accepts push notifications (ADR-021). Belongs to the login that turned them on, not the household.
+```sql
+CREATE TABLE push_subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint VARCHAR(2048) NOT NULL UNIQUE,     -- secret address of this device
+    p256dh VARCHAR(128) NOT NULL,               -- the device's encryption key
+    auth VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_push_subscriptions_user ON push_subscriptions(user_id);
 ```
 
 ### 2.12 `budgets`

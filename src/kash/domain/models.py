@@ -495,6 +495,16 @@ class User(BaseDomainModel):
     invite_expires_at: datetime | None = None
 
 
+class PushSubscription(BaseDomainModel):
+    """One device that accepts push notifications (ADR-021)."""
+
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID  # the login that turned them on, not the household
+    endpoint: str  # secret: anyone holding it can address this device
+    p256dh: str
+    auth: str
+
+
 # --- Settings ---
 
 

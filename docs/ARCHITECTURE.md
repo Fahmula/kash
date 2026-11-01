@@ -209,6 +209,11 @@ class BankProvider(Protocol):
 
 ---
 
+## 7a. Push Notifications
+Web Push to the installed app (ADR-021). The service worker (`web/routes/pwa.py`) shows what arrives and opens the page a tap asks for; `static/js/kash.js` holds the browser's side of turning it on and off; `web/routes/notifications.py` stores devices in `push_subscriptions`; `services/notifications/push.py` holds the keys, encrypts for each device and sends through one `httpx` client. `deliver` never raises: a push service that's down counts as a failed send.
+
+---
+
 ## 8. Financial Precision & Calculations
 - **Monetary Types**: All monetary values are represented as Python `Decimal` and PostgreSQL `NUMERIC(18, 4)`. Floating-point arithmetic (`float`) is strictly prohibited.
 - **Transfer Neutrality**: Inter-account transfers and credit card payments are linked and tagged as `is_transfer=True`. All cash flow, income, expense, and budget calculations strictly exclude transactions where `is_transfer=True`.
