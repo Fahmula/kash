@@ -222,6 +222,8 @@ Comprehensive user and system configuration.
   - **Budget exceeded**, or past a chosen percentage, once a month per category.
   - **Transactions need a category**, only when new ones are waiting.
   - **Bank sync problems**, within the hour: a bank needs reconnecting, keeps failing, or has stopped updating.
+  - **Large transaction**, money out at or above a chosen amount, once it posts. Quiet from 10 PM to 7 AM.
+  - **Low balance**, with a limit per checking, savings or cash account, and again if it recovers and drops. Quiet from 10 PM to 7 AM.
 - **Data Backup & Restore**: One-click encrypted JSON backup export and database restore wizard.
 - **System Diagnostics**: Database connectivity status, sync worker health, and storage utilization.
 

@@ -16,8 +16,10 @@ from kash.services.notifications.prefs import (
     DUE_DAYS,
     OVERDUE_DAYS,
     NotificationPrefs,
+    parse_amount,
 )
-from kash.web.deps import Provider, redirect_to
+from kash.services.notifications.rules import BANKING_TYPES
+from kash.web.deps import OWNER_USER_ID, Provider, redirect_to
 
 router = APIRouter()
 
@@ -41,7 +43,9 @@ async def settings_context(request: Request, provider: DataProvider) -> dict[str
     except push.KeysUnreadable:
         public_key = ""
     user = await provider.users.get_user(request.state.user_id)
+    accounts = await provider.accounts.list_accounts(OWNER_USER_ID)
     return {
+        "alert_accounts": [a for a in accounts if a.account_type in BANKING_TYPES],
         "push_public_key": public_key,
         "push_devices": len(subscriptions),
         "alerts": notification_prefs.from_stored(user.notification_prefs if user else None),
@@ -71,6 +75,9 @@ async def save_alerts(
     sync: Annotated[str, Form()] = "",
     needs_category: Annotated[str, Form()] = "",
     budget: Annotated[str, Form()] = "",
+    large_tx: Annotated[str, Form()] = "",
+    large_amount: Annotated[str, Form()] = "",
+    low_balance: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     """Which alerts this person gets; everyone chooses their own (ADR-021)."""
     if (
@@ -80,6 +87,19 @@ async def save_alerts(
         or budget_percent not in BUDGET_PERCENTS
     ):
         return redirect_to(SECTION, error="Unknown alert setting.")
+    amount = parse_amount(large_amount)
+    if amount is None:
+        return redirect_to(SECTION, error="Enter an amount for large transactions.")
+    form = await request.form()
+    limits = {}
+    for account in await provider.accounts.list_accounts(OWNER_USER_ID):
+        text = str(form.get(f"limit_{account.id}", "")).strip()
+        if not text or account.account_type not in BANKING_TYPES:
+            continue  # blank: no limit for this account
+        limit = parse_amount(text)
+        if limit is None:
+            return redirect_to(SECTION, error=f"Enter a limit above zero for {account.name}.")
+        limits[str(account.id)] = limit
     chosen = NotificationPrefs(
         hour=hour,
         bill_overdue=bool(bill_overdue),
@@ -90,6 +110,10 @@ async def save_alerts(
         needs_category=bool(needs_category),
         budget=bool(budget),
         budget_percent=budget_percent,
+        large_tx=bool(large_tx),
+        large_amount=amount,
+        low_balance=bool(low_balance),
+        balance_limits=limits,
     )
     await provider.users.save_notification_prefs(
         request.state.user_id, notification_prefs.to_stored(chosen)

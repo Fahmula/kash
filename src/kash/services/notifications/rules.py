@@ -6,6 +6,7 @@ can fire again, so a rule never needs to remember anything. Text names a bill or
 but never an amount: notifications can appear on a locked phone (ADR-021).
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
@@ -15,17 +16,27 @@ from typing import Any
 from uuid import UUID
 
 from kash.domain.models import (
+    NO_DESCRIPTION,
     Account,
+    AccountType,
     BankConnection,
     BankConnectionStatus,
     Bill,
     BillOccurrence,
     BillOccurrenceStatus,
     BillStatus,
+    Transaction,
+    TransactionSource,
 )
 from kash.domain.protocols import DataProvider
 from kash.owner import OWNER_USER_ID
-from kash.services.ledger import as_counted, income_category_ids, needs_category
+from kash.services.ledger import (
+    as_counted,
+    balances_after_pending,
+    counts_as_cash_flow,
+    income_category_ids,
+    needs_category,
+)
 from kash.services.notifications.prefs import NotificationPrefs
 from kash.services.notifications.push import Message
 from kash.services.scheduler import Schedule
@@ -33,6 +44,10 @@ from kash.services.scheduler import Schedule
 BILL_LOOKBACK_DAYS = 60  # older missed bills stay quiet, so turning this on doesn't flood
 CATEGORY_LOOKBACK_DAYS = 30
 STALL_DAYS = 3  # a bank's data this old means it stopped updating (see stalled_banks)
+LARGE_TX_DAYS = 7  # matches how far back each sync re-reads, so late postings still count
+FIRST_IMPORT = timedelta(minutes=10)  # what a new account brings in is history, not news
+STALE_BALANCE_DAYS = 5
+BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 MIN_SYNC_GRACE = timedelta(hours=6)
 UNSCHEDULED_SYNC_GRACE = timedelta(hours=24)
 MAX_TRANSACTIONS = 100_000
@@ -82,6 +97,46 @@ class Facts:
             "connections",
             lambda: self.provider.bank_connections.list_connections(OWNER_USER_ID),
         )
+        return result
+
+    async def _category_ids(self) -> tuple[set[UUID], set[UUID]]:
+        async def load() -> tuple[set[UUID], set[UUID]]:
+            categories = await self.provider.categories.list_categories(
+                OWNER_USER_ID, include_hidden=True
+            )
+            groups = await self.provider.categories.list_groups(OWNER_USER_ID)
+            return income_category_ids(groups, categories), {
+                c.id for c in categories if c.is_transfer
+            }
+
+        result: tuple[set[UUID], set[UUID]] = await self._once("category_ids", load)
+        return result
+
+    async def counted_transactions(self) -> tuple[list[Transaction], set[UUID]]:
+        """Recent transactions that count toward income or spending, and the transfer
+        categories; every rule that looks at transactions looks at these."""
+
+        async def load() -> list[Transaction]:
+            income, _ = await self._category_ids()
+            accounts = {a.id: a for a in await self.accounts()}
+            found = await self.provider.transactions.list_transactions(
+                OWNER_USER_ID,
+                start_date=self.today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
+                limit=MAX_TRANSACTIONS,
+            )
+            return [t for t in found if as_counted(t, accounts.get(t.account_id), income)]
+
+        transactions: list[Transaction] = await self._once("transactions", load)
+        return transactions, (await self._category_ids())[1]
+
+    async def balances(self) -> dict[UUID, Decimal]:
+        """Each account's balance as the app shows it, pending transactions included."""
+
+        async def load() -> dict[UUID, Decimal]:
+            pending = await self.provider.transactions.pending_totals(OWNER_USER_ID)
+            return balances_after_pending(await self.accounts(), pending)
+
+        result: dict[UUID, Decimal] = await self._once("balances", load)
         return result
 
 
@@ -221,22 +276,8 @@ async def sync_problems(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
 
 async def transactions_needing_a_category(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
     """One key per transaction, so this only comes back when there's something new."""
-    provider = facts.provider
-    categories = await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
-    groups = await provider.categories.list_groups(OWNER_USER_ID)
-    income = income_category_ids(groups, categories)
-    transfers = {c.id for c in categories if c.is_transfer}
-    accounts: dict[UUID, Account] = {a.id: a for a in await facts.accounts()}
-    start = facts.today - timedelta(days=CATEGORY_LOOKBACK_DAYS)
-    transactions = await provider.transactions.list_transactions(
-        OWNER_USER_ID, start_date=start, limit=MAX_TRANSACTIONS
-    )
-    waiting = [
-        t
-        for t in transactions
-        if as_counted(t, accounts.get(t.account_id), income) is not None
-        and needs_category(t, transfers)
-    ]
+    transactions, transfers = await facts.counted_transactions()
+    waiting = [t for t in transactions if needs_category(t, transfers)]
     count = len(waiting)
     text = (
         "1 transaction needs a category" if count == 1 else f"{count} transactions need a category"
@@ -263,6 +304,87 @@ async def budgets_exceeded(facts: Facts, prefs: NotificationPrefs) -> list[Alert
     return alerts
 
 
+# --- Large transactions and low balances ----------------------------------------------
+
+
+def _payee(transaction: Transaction) -> str:
+    """Who it was to, without the digits banks mix into their text: they can be an amount."""
+    if transaction.merchant_name:
+        return transaction.merchant_name
+    if transaction.clean_description == NO_DESCRIPTION:
+        return ""
+    words = [w for w in transaction.clean_description.split() if not re.search(r"\d", w)]
+    return " ".join(words)[:40].strip()
+
+
+async def large_transactions(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
+    """Money out, once posted: a hold can post under a new id at a new amount, so alerting
+    on pending ones could say it twice. Only what a sync brought in after an account's
+    first import, which is history rather than news."""
+    accounts = {a.id: a for a in await facts.accounts()}
+    transactions, transfers = await facts.counted_transactions()
+    start = facts.today - timedelta(days=LARGE_TX_DAYS)
+    alerts = []
+    for tx in transactions:
+        account = accounts.get(tx.account_id)
+        if (
+            account is None
+            or tx.date < start
+            or tx.is_pending
+            or tx.amount >= 0
+            or abs(tx.amount) < prefs.large_amount
+            or tx.source != TransactionSource.SYNC
+            or not counts_as_cash_flow(tx, transfers)
+            or _aware(tx.created_at) <= _aware(account.created_at) + FIRST_IMPORT
+        ):
+            continue
+        payee = _payee(tx)
+        text = f"Large transaction at {payee}" if payee else f"Large transaction on {account.name}"
+        alerts.append(Alert(str(tx.id), payee or account.name, text))
+    return alerts
+
+
+async def _balances_to_watch(
+    facts: Facts, prefs: NotificationPrefs
+) -> list[tuple[Account, Decimal, Decimal]]:
+    """(account, balance, limit) for accounts with a limit whose balance can be trusted.
+    Cards and loans never: banks report what's owed with either sign. A stale balance
+    says nothing either way, so it neither alerts nor counts as recovered."""
+    connections = {c.id: c for c in await facts.connections()}
+    balances = await facts.balances()
+    watched = []
+    for account in await facts.accounts():
+        limit = prefs.balance_limits.get(str(account.id))
+        if limit is None or account.account_type not in BANKING_TYPES:
+            continue
+        if account.connection_id is not None:
+            connection = connections.get(account.connection_id)
+            if connection is None or connection.status != BankConnectionStatus.ACTIVE:
+                continue
+            reported = account.balance_as_of
+            if reported is None or (facts.now - _aware(reported)).days > STALE_BALANCE_DAYS:
+                continue
+        watched.append((account, balances[account.id], limit))
+    return watched
+
+
+async def low_balances(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
+    return [
+        Alert(str(account.id), account.name, f"{account.name} is below your limit")
+        for account, balance, limit in await _balances_to_watch(facts, prefs)
+        if balance < limit
+    ]
+
+
+async def recovered_balances(facts: Facts, prefs: NotificationPrefs) -> list[str]:
+    """Back above the limit: the next drop alerts again."""
+    return [
+        str(account.id)
+        for account, balance, limit in await _balances_to_watch(facts, prefs)
+        if balance >= limit
+    ]
+
+
 # --- Putting a message together ------------------------------------------------------
 
 
@@ -273,9 +395,11 @@ class Rule:
     enabled: Callable[[NotificationPrefs], bool]
     title: str  # for one thing
     grouped_title: str  # for several
-    url: str  # {start}: the first day a rule looks at
+    url: str  # {start}, {recent}: the first day the rule looks at
     daily: bool = True  # else: every hour, with the check
     ttl: int = TTL_DAILY
+    holds_overnight: bool = False  # an hourly alert that can wait for the morning
+    recovered: Callable[[Facts, NotificationPrefs], Awaitable[list[str]]] | None = None
 
 
 RULES = (
@@ -321,6 +445,27 @@ RULES = (
         daily=False,
         ttl=TTL_SYNC,
     ),
+    Rule(
+        "large_tx",
+        large_transactions,
+        lambda p: p.large_tx,
+        "Large transaction",
+        "{count} large transactions",
+        "/transactions?start={recent}",
+        daily=False,
+        holds_overnight=True,
+    ),
+    Rule(
+        "low_balance",
+        low_balances,
+        lambda p: p.low_balance,
+        "Low balance",
+        "{count} low balances",
+        "/accounts",
+        daily=False,
+        holds_overnight=True,
+        recovered=recovered_balances,
+    ),
 )
 
 
@@ -340,11 +485,13 @@ def build_message(rule: Rule, alerts: Iterable[Alert], today: date) -> Message:
         title, body = rule.title, new[0].text
     else:
         title, body = rule.grouped_title.format(count=len(names)), _list_names(names)
-    start = today - timedelta(days=CATEGORY_LOOKBACK_DAYS)
     return Message(
         title=title,
         body=body,
-        url=rule.url.format(start=start),
+        url=rule.url.format(
+            start=today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
+            recent=today - timedelta(days=LARGE_TX_DAYS),
+        ),
         tag=f"{rule.kind}-{today}",
         ttl=rule.ttl,
     )

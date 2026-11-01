@@ -3,17 +3,20 @@
 import base64
 import os
 import re
+from decimal import Decimal
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from kash.db.models import PushSubscriptionModel
+from kash.domain.models import AccountType
 from kash.owner import OWNER_USER_ID
 from kash.services.notifications import prefs as notification_prefs
 from kash.services.notifications import push
 from kash.services.notifications.prefs import NotificationPrefs
 from kash.web.routes.notifications import get_push_http
 from tests.fakes import FakePushService
+from tests.test_ui import _account
 
 ENDPOINT = "https://push.example.com/send/abc"
 _DEVICE_KEY = (
@@ -112,6 +115,7 @@ ALERTS = {
     "overdue_days": "7",
     "due_days": "2",
     "budget_percent": "80",
+    "large_amount": "250.50",
     "bill_overdue": "1",
     "needs_category": "1",
 }
@@ -130,12 +134,14 @@ def test_alert_choices_are_saved_and_shown(client, run, provider) -> None:
         bill_due=False,
         sync=False,
         budget=False,
+        large_amount=Decimal("250.50"),
     )
     html = client.get("/settings?section=notifications").text
     assert '<option value="21" selected>9 PM</option>' in html
     assert re.search(r'name="bill_overdue"[^>]*checked', html)
     assert not re.search(r'name="bill_due"[^>]*checked', html)
     assert '<option value="80" selected>' in html
+    assert 'name="large_amount" value="250.50"' in html
 
 
 def test_defaults_show_before_anything_is_saved(client) -> None:
@@ -166,6 +172,44 @@ def test_unknown_alert_values_are_refused(client, run, provider) -> None:
             "/settings/notifications", data={**ALERTS, **bad}, follow_redirects=False
         )
         assert "error=" in response.headers["location"]
+    assert run(provider.users.get_user, OWNER_USER_ID).notification_prefs == {}
+
+
+def test_each_account_gets_its_own_limit(client, run, provider) -> None:
+    checking = _account(run, provider, name="Checking")
+    savings = _account(run, provider, name="Savings", account_type=AccountType.SAVINGS)
+    card = _account(run, provider, name="Visa", account_type=AccountType.CREDIT_CARD)
+    html = client.get("/settings?section=notifications").text
+    assert f'name="limit_{checking.id}"' in html and f'name="limit_{savings.id}"' in html
+    assert f'name="limit_{card.id}"' not in html  # owed amounts have no fixed sign
+
+    data = {
+        **ALERTS,
+        "low_balance": "1",
+        f"limit_{checking.id}": "200",
+        f"limit_{savings.id}": "",
+        f"limit_{card.id}": "100",  # not offered, so not kept
+    }
+    client.post("/settings/notifications", data=data)
+    stored = run(provider.users.get_user, OWNER_USER_ID).notification_prefs
+    prefs = notification_prefs.from_stored(stored)
+    assert prefs.low_balance and prefs.balance_limits == {str(checking.id): Decimal("200")}
+    html = client.get("/settings?section=notifications").text
+    assert f'name="limit_{checking.id}" value="200"' in html
+
+
+def test_settings_without_accounts_says_how_to_set_a_limit(client) -> None:
+    assert "Add a checking, savings or cash account" in client.get("/settings").text
+
+
+def test_bad_amounts_are_refused(client, run, provider) -> None:
+    account = _account(run, provider)
+    for bad in ("0", "-5", "lots", "NaN", "Infinity"):
+        for field in ("large_amount", f"limit_{account.id}"):
+            response = client.post(
+                "/settings/notifications", data={**ALERTS, field: bad}, follow_redirects=False
+            )
+            assert "error=" in response.headers["location"], (field, bad)
     assert run(provider.users.get_user, OWNER_USER_ID).notification_prefs == {}
 
 
