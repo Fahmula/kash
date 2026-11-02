@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/Fahmula/kash/compare/v1.2.0...v1.3.0) (2026-11-01)
+
+
+### Features
+
+* **alerts:** get alerts for bills, budgets, categories and sync problems ([#67](https://github.com/Fahmula/kash/issues/67)) ([625c202](https://github.com/Fahmula/kash/commit/625c2029fc6ab6a58610509dfe9c663fe9aafc52))
+* **alerts:** get alerts for large transactions and low balances ([#68](https://github.com/Fahmula/kash/issues/68)) ([9fa54ec](https://github.com/Fahmula/kash/commit/9fa54ec613e94801f1f32a8aaebfb1098b9bd3db))
+
 ## [1.2.0](https://github.com/Fahmula/kash/compare/v1.1.0...v1.2.0) (2026-11-01)
 
 
