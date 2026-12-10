@@ -100,7 +100,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 | `POSTGRES_PASSWORD` (required) | Password of the database created on first start. |
 | `SETUP_TOKEN` | Strongly recommended if the instance is reachable from the internet: the first-run "create your account" page asks for it, so nobody else can claim the instance first. |
 | `SECURE_COOKIES` | `true` when you serve Kash over HTTPS. |
-| `FORWARDED_ALLOW_IPS` | The reverse proxy's IP when you use one (so the real client IP is used for the failed-login limit). |
+| `FORWARDED_ALLOW_IPS` | The reverse proxy's IP when you use one (so the real client IP is used for the failed-login and wrong-token limits). |
 | `SYNC_SCHEDULE_HOURS`, `SYNC_TIMEZONE` | Starting defaults for automatic bank sync: every 4 hours at 0, 4, 8, 12, 16, 20 America/New_York (6 syncs/day, under SimpleFIN's 24/day). Change it later in **Settings → Bank sync**, which then takes precedence. |
 | `KASH_PORT` | Host port (default 8000). |
 | `KASH_DB_PATH` | Folder for the database files (bind mount), e.g. `/srv/kash/postgres`. Default: the `kash_pgdata` Docker volume. |
@@ -140,6 +140,10 @@ Keep the `.env` file (especially `DATA_ENCRYPTION_KEY` and `SECRET_KEY`) with th
 - Forgot your password (or the login email)? See **Reset the password** below.
 - To reach Kash from outside your network, put it behind HTTPS (e.g. Caddy, Nginx Proxy
   Manager or a Cloudflare Tunnel), then set `SECURE_COOKIES=true` and `FORWARDED_ALLOW_IPS`.
+- **Connected apps** (Settings → Connected apps, `docs/API.md`) call `<Kash address>/api/v1`
+  with a token. Give them the HTTPS address, or, when the app runs on the same host, Kash's
+  address on a private Docker network (e.g. `http://kash:8000`). A proxy that only lets
+  logged-in browsers through must let `/api/` through too: the API checks its own tokens.
 - **Icon on an existing Unraid container:** the template now has an icon, but containers
   added before keep theirs. Docker → click `kash` → **Edit** → switch on **Advanced View** →
   *Icon URL*: `https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png`

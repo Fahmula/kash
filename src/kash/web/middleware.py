@@ -14,6 +14,8 @@ from kash.web.deps import OWNER_USER_ID, get_data_provider, safe_local_path
 # The PWA manifest and service worker are fetched without the login cookie
 PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz", "/manifest.webmanifest", "/sw.js"}
 PUBLIC_PREFIXES = ("/static/", "/join/")  # /join/<token>: invite links
+# The API checks its own bearer tokens and never reads the session cookie (ADR-025)
+API_PREFIX = "/api/"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 FLASH_PARAMS = {"notice", "error", "synced"}  # one-time messages (base.html)
 PROFILE_COOKIE = "kash_profile"  # which books this browser shows (ADR-022)
@@ -96,6 +98,8 @@ def _to(request: Request, path: str) -> Response:
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
+        if path.startswith(API_PREFIX):
+            return await call_next(request)
         if request.method in UNSAFE_METHODS and not _same_origin(request):
             return Response("Cross-site request refused.", status_code=403)
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):

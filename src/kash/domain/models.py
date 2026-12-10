@@ -718,6 +718,7 @@ class Receivable(BaseDomainModel):
     paid_by: PaidBy | None = None
     match_id: UUID | None = None
     void_reason: VoidReason | None = None
+    voided_at: datetime | None = None
     notes: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -746,3 +747,31 @@ class ReceivableMatch(BaseDomainModel):
     previous_category_id: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class ApiScope(StrEnum):
+    RECEIVABLES = "receivables"  # read and write its own receivables
+    REPORTS = "reports"  # read the profit and loss (not served yet)
+
+
+class ApiClient(BaseDomainModel):
+    """An app connected to a business profile through the API (ADR-025). The app, not
+    its token, owns the receivables it sends: a new token keeps them."""
+
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID  # the business profile
+    name: str
+    scopes: list[str] = Field(default_factory=list)
+    revenue_category_id: UUID | None = None  # its paid receivables' deposits go here
+    token_hash: str  # SHA-256 of the token, never the token
+    token_hint: str  # "kash_7Hq2…", to recognize it
+    token_created_at: datetime = Field(default_factory=_utc_now)
+    last_used_at: datetime | None = None
+    disabled_at: datetime | None = None
+    created_by: UUID | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return self.disabled_at is None

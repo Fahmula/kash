@@ -127,5 +127,13 @@ class LoginThrottle:
     def succeeded(self, client: str) -> None:
         self._failures.pop(client, None)
 
+    def retry_after(self, client: str, now: float | None = None) -> float:
+        """Seconds until a blocked client may try again (0 when it isn't blocked)."""
+        at = time.time() if now is None else now
+        failures = self._recent(client, at)
+        if len(failures) < self.limit:
+            return 0.0
+        return failures[len(failures) - self.limit] + self.window - at
+
 
 throttle = LoginThrottle()

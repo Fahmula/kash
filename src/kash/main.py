@@ -83,7 +83,7 @@ app = FastAPI(
     title=settings.app_name,
     description="Self-hosted personal finance and budgeting application",
     version=__version__,
-    docs_url="/api/docs" if settings.debug else None,
+    docs_url="/docs" if settings.debug else None,
     redoc_url=None,
     lifespan=lifespan,
 )
@@ -120,8 +120,11 @@ app.add_middleware(AuthMiddleware)
 # browser fetch pages with guessed text in them (what compression-size attacks need).
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+from kash.api.app import PREFIX as API_PREFIX  # noqa: E402
+from kash.api.app import api  # noqa: E402
 from kash.web.router import router as web_router  # noqa: E402
 
+app.mount(API_PREFIX, api)  # its own app: token auth, JSON errors (ADR-025)
 app.include_router(web_router)
 
 

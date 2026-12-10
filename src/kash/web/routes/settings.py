@@ -13,6 +13,7 @@ from kash.services import formatting, scheduler
 from kash.services.cron import CronError, validate_for_sync
 from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templates, redirect_to
 from kash.web.routes.ai import settings_context as ai_settings_context
+from kash.web.routes.connected_apps import TOKEN_COOKIE, apps_context
 from kash.web.routes.notifications import settings_context as push_settings_context
 from kash.web.routes.people import LINK_COOKIE, people_context
 from kash.web.routes.profiles import books_context
@@ -118,6 +119,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             **await push_settings_context(request, provider),
             **await people_context(request, provider),
             **await books_context(provider),
+            **await apps_context(request, provider),
             "sample": {
                 "money": formatting.money(-1234.56),
                 "income": formatting.money(1234.5, sign=True),
@@ -125,6 +127,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
         },
     )
     response.delete_cookie(LINK_COOKIE, path="/settings")  # a new link is shown only once
+    response.delete_cookie(TOKEN_COOKIE, path="/settings")  # and a new token
     return response
 
 
