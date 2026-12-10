@@ -9,11 +9,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md ./
-COPY src/ ./src/
+# uv installs the exact versions in uv.lock, the ones CI tested. (pip would take whatever
+# was newest on PyPI at build time.)
+COPY --from=ghcr.io/astral-sh/uv:0.12.1 /uv /bin/uv
+# Compile .pyc files now (the app user can't write them); copy files into the venv rather
+# than hard-link them from uv's cache; use this image's Python, never download one.
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
 
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+# Dependencies first, in their own layer, so a code change doesn't reinstall them.
+# --frozen: fail rather than build if uv.lock is out of date with pyproject.toml.
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
+
+COPY README.md ./
+COPY src/ ./src/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13-slim AS runner
 
@@ -36,9 +50,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Create non-root user
 RUN useradd -m -u 1000 kashuser
 
-COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
-COPY --from=builder /app /app
+# Kash and its dependencies, in a virtual environment that uses this image's Python
+COPY --from=builder /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
 
 USER kashuser
 
