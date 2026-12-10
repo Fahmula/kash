@@ -1,11 +1,11 @@
 # Business Profile and API v1 (design)
 
-**Status:** draft for review. Nothing here is built yet. The open questions are at the end.
+**Status:** approved 2026-12-10, with the decisions in section 13. Nothing here is built yet; section 10 gives the build order.
 
 Kash keeps one person's or household's money today. This design adds a **business profile**: a separate set of books for any small business, next to the personal one. It also adds a token-protected **API v1** that lets other apps send invoices to that profile and read back whether they've been paid.
 
 - **Profiles are separate books.** Each profile has its own accounts, transactions, categories, rules and reports. The personal profile stays on today's id, so no data moves and it looks the same as it does now.
-- **One bank connection feeds both.** Each SimpleFIN account belongs to one profile. Money moved between a personal and a business account is an owner draw or contribution, so it isn't income or spending in either profile.
+- **One bank connection feeds both.** Each SimpleFIN account belongs to one profile. Money moved between a personal and a business account is an owner draw or contribution, so it isn't income or spending in either profile. Wages paid to the owner still count on both sides.
 - **Business screens** show revenue, expenses and operating profit, a profit and loss report, and **receivables** (invoices waiting to be paid) in place of Bills.
 - **Kash matches deposits to receivables** using the bill matcher it already has. When it's sure, it marks the invoice paid. When it isn't, it asks you.
 - **The API is general.** A connected app pushes receivables with its own ids and polls for their status. A token sees only that app's receivables and their outcome, never transactions.
@@ -72,7 +72,7 @@ Profile settings live in `profiles.settings`: the dashboard layout (the personal
 
 ### Choosing the profile per request
 
-- A `kash_profile` cookie holds the chosen profile id. The middleware checks that the login may use it (the access question is open, see Q2) and falls back to personal. A `CurrentProfile` dependency replaces `OWNER_USER_ID` in routes.
+- A `kash_profile` cookie holds the chosen profile id. The middleware checks that the profile is one of the household's (every login sees every profile, decision 2) and falls back to personal. A `CurrentProfile` dependency replaces `OWNER_USER_ID` in routes.
 - **Two tabs, two profiles.** A cookie is shared between tabs, so a form in a tab still showing Business could save into Personal after you switch in another tab. So `<body>` carries `hx-headers='{"X-Kash-Profile": "<id>"}'`, and a POST whose header doesn't match the cookie gets "You switched to Personal in another tab" and a reload, with nothing saved. Forms already go through hx-boost (ADR-020), so the header goes with every save.
 - Any page accepts `?profile=<id>` to switch, so an alert tapped on a phone opens the right books.
 - Fetches by id check the profile. Routes today load `get_transaction(id)` and trust it, which is safe with one set of books. With two, a row from another profile answers 404. A test walks every route with both profiles seeded and fails if personal shows a business row, or the other way round.
@@ -82,7 +82,7 @@ Profile settings live in `profiles.settings`: the dashboard layout (the personal
 
 ### Relation to `TASK-P8-05`
 
-This is the groundwork P8-05 needs: data hangs off a profile, and the request decides which profile. P8-05 then becomes "each login gets their own personal profile, and a login sees the profiles it's been given". That needs a `profile_access(user_id, profile_id)` table, which this design leaves out unless Q2 asks for it.
+This is the groundwork P8-05 needs: data hangs off a profile, and the request decides which profile. P8-05 then becomes "each login gets their own personal profile, and a login sees the profiles it's been given". That needs a `profile_access(user_id, profile_id)` table, which this design leaves out (decision 2).
 
 ---
 
@@ -96,7 +96,7 @@ This is the groundwork P8-05 needs: data hangs off a profile, and the request de
   - Categories don't exist in the other profile, so they're cleared, and that profile's rules and AI run on the moved transactions. The confirmation says how many will need a category.
   - Bill payments matched to them come off (the due date reopens), and their AI suggestions are deleted. Receivable matches come off too, which reopens those receivables and bumps their `updated_at`, so clients see it.
   - Transfer pairs stay paired, and a pair that now crosses profiles becomes a draw or contribution (below).
-  - An account used for both before the business existed is open question Q4.
+  - The whole history moves, including from before the business existed (decision 4). Anything in it that was really personal can be recategorized or moved to Owner draws by hand.
 
 ### Owner draws and contributions
 
@@ -105,7 +105,18 @@ Money moved between a personal and a business account is the owner taking money 
 - Transfer pairing (`link_transfers`) runs per profile as it does now, plus one pass across all of the household's accounts. It uses the business profile's transfer matching rules, which default to the same exact-amount rule.
 - A cross-profile pair is marked `is_transfer` with `matched_transfer_id` on both legs, so `counts_as_cash_flow` already leaves it out of both profiles. If the business leg has no category, it gets **Owner draws** (money out) or **Owner contributions** (money in). The personal leg gets **Transfers**.
 - When only one leg is visible (cash, or an account Kash doesn't sync), you pick Owner draws or Owner contributions by hand. Both are "treat as transfer" categories (`categories.is_transfer`), so they never count.
+- A business deposit that the deposit default (section 3) already filed under Sales & services is still paired when the personal leg shows up in a later sync. Pairing then moves it to Owner contributions.
 - The business dashboard shows draws and contributions for the period on their own line, because "how much did I take out" is a question owners ask.
+
+### Paying yourself a salary
+
+A business taxed as an S corporation (or one with the owner on payroll) pays the owner wages. Wages are an expense to the business and income to the owner, so they must not be paired away as a draw:
+
+- Through a payroll service, the business pays the service (gross pay plus taxes) and the service deposits the net pay. The amounts differ and so do the names, so nothing pairs. The business side is **Wages & payroll** (by rule or by hand) and the personal side is income (**Salary & Income**).
+- If the business pays the owner straight from its account, give that payment **Wages & payroll**. Cross-profile pairing never pairs a business payment that's already in an expense or cost-of-goods category, so the personal deposit stays income.
+- Anything paired by mistake can be unpaired from the transaction pop-up, as today (`unlink_transfer`).
+
+So a draw (money the owner takes out of profit) is a transfer in both profiles, and a paycheck is an expense in the business and income at home. Every transaction can still be recategorized by hand.
 
 ---
 
@@ -116,18 +127,28 @@ The rules of ADR-011 carry over unchanged, so the engine is shared. Labels chang
 | Business word | Engine meaning |
 |---|---|
 | **Revenue** | Income: money in under a category in an income group. A debit there, such as a customer refund, reduces it. |
-| **Uncategorized deposits** | Money in with no category. Shown as its own revenue line with a nudge to categorize, as personal does with "Uncategorized". |
+| **Deposits default to revenue** | Money in that nothing else claimed gets **Sales & services** (below). With the default turned off, it counts as "Uncategorized deposits" in revenue, as personal does with "Uncategorized". |
 | **Cost of goods sold** | Spending in a group of kind `cost_of_sales`. Optional: with nothing in it, the P&L hides it and the gross profit line. |
 | **Operating expenses** | All other spending. A refund from a vendor reduces its category, as today. |
 | **Not counted** | Transfers, card payments, owner draws and contributions, loan principal and proceeds: "treat as transfer" categories and paired legs. |
 
 **Operating profit = revenue − cost of goods sold − operating expenses.** Without cost of goods sold, that's revenue − operating expenses. Cash basis: a sale counts when the money lands, not when you invoice. Receivables are tracked beside the P&L, not in it.
 
+**Deposits are revenue unless something says otherwise.** Almost every deposit into a business account is a sale, so a business profile files deposits under **Sales & services** by default (a profile setting, on by default, with the category to use). It's a step after the others, not a rule. Rules run as each transaction is imported, before transfer pairing, and the first rule to set a category wins (`apply_rules_to_transaction`), so a catch-all rule would file owner contributions as revenue. After every sync, for each business profile:
+
+1. **Rules** as each transaction is imported. A refund from a vendor your rules know (the fuel station, the software company) gets that vendor's expense category, so it reduces that expense.
+2. **Transfer pairing**, including across profiles. Owner contributions become transfers and aren't counted.
+3. **Receivable matching** (section 5). A paid invoice gets its app's revenue category.
+4. **The deposit default.** Every other posted deposit with no category, not a transfer and not ignored, gets Sales & services.
+5. **AI**, for what's still uncategorized, which in a business profile is spending.
+
+Anything it gets wrong (a loan, a tax refund, a contribution from an account Kash doesn't see) is fixed by recategorizing that deposit, or with a rule, which then runs first next time.
+
 **Group kinds instead of the "Income" name.** Today a category counts as income when its group is *named* "Income" (`income_category_ids`). Migration `0023` adds `category_groups.kind` (`income` | `cost_of_sales` | `expense`), set to `income` for a group named Income and `expense` for the rest. Personal behaves exactly the same, and renaming the Income group stops quietly breaking income. A business profile's Revenue group is kind `income`.
 
 ### Default business categories
 
-Generic, for any small business, and in the order of the US **Schedule C** lines so a year-end export lines up with the form. Every name can be edited or hidden. The tax line is an optional label (`categories.tax_line`), see Q8.
+Generic, for any small business. Every name can be edited or hidden. They follow the expense lines of the US **Schedule C**, which also cover the deductions of an S corporation's Form 1120-S. Kash doesn't store tax-form lines in v1 (decision 8): which form applies depends on how the business is taxed, and that can change. The column below only shows where each category comes from.
 
 | Group (kind) | Category | Schedule C line |
 |---|---|---|
@@ -138,10 +159,10 @@ Generic, for any small business, and in the order of the US **Schedule C** lines
 | | Vehicle & fuel | 9 |
 | | Commissions & fees | 10 |
 | | Contract labor | 11 |
-| | Equipment | 13 (see Q7) |
+| | Equipment (expensed when paid, decision 7) | 13 |
 | | Employee benefits | 14 |
 | | Insurance | 15 |
-| | Interest & loan fees | 16b (see Q7) |
+| | Interest & loan fees (an operating expense, decision 7) | 16b |
 | | Legal & professional | 17 |
 | | Office expenses | 18 |
 | | Retirement plans | 19 |
@@ -176,13 +197,13 @@ The default rules for a business profile are small and generic: transfer matchin
 |---|---|---|
 | Bottom nav (phone) | Dashboard, Bills, Budget, Accounts, More | Dashboard, **Receivables**, **Reports**, Accounts, More |
 | Sidebar | Dashboard, Bills, Budget, Accounts · Transactions, Categories, Rules, Reports, Goals, Settings | Dashboard, Receivables, Reports, Accounts · Transactions, Categories, Rules, Settings |
-| Not shown | none | Bills, Budget, Goals (Q9), bill detection |
+| Not shown | none | Bills, Budget, Goals (decision 9), bill detection |
 
 - **Dashboard** (customizable like today, its own layout): Revenue, Operating expenses and **Operating profit** with margin for the period; receivables (open total, overdue total, "3 payments need review"); owner draws and contributions; business cash (the profile's checking, savings and cash); expenses by category; recent transactions. It uses the same period selector as today.
-- **Reports → Profit and loss:** months, quarters or years as columns, for this year, last year, the last 12 months or a custom range, with a compare-to-previous column. Rows are Revenue by category, Uncategorized deposits, Total revenue, Cost of goods sold, Gross profit, Operating expenses by category, Total operating expenses, **Operating profit**, and below a rule, Owner draws and Owner contributions (not part of profit). Every number links to its transactions. CSV export, by category or by tax line.
+- **Reports → Profit and loss:** months, quarters or years as columns, for this year, last year, the last 12 months or a custom range, with a compare-to-previous column. Rows are Revenue by category (and Uncategorized deposits, only with the deposit default off), Total revenue, Cost of goods sold, Gross profit, Operating expenses by category, Total operating expenses, **Operating profit**, and below a rule, Owner draws and Owner contributions (not part of profit). Every number links to its transactions. CSV export by category.
 - **Receivables:** "Needs review" at the top, then Open (overdue first), then Paid and Void (collapsed, searchable). Add or edit by hand: customer, amount, issued, due, expected (optional), reference, link. Each receivable shows where it came from (by hand, or the app's name), its link back, and its payment. Covered in section 5.
 - **Transactions, Accounts, Categories, Rules:** the same screens with the profile's data. A deposit that pays a receivable shows "Pays INV-1013 · Northwind client" in its pop-up, linked to the receivable.
-- **Settings** is split into **This profile** (name, matching, connected apps, layout) and **Household** (people, bank connections, sync, AI provider, notifications, display), which are shared.
+- **Settings** is split into **This profile** (name, matching, the deposit default, connected apps, layout) and **Household** (people, bank connections, sync, AI provider, notifications, display), which are shared.
 - **Shared engines, data per profile:** the rules engine, AI categorization, merchant normalization, bank sync and alerts are one implementation, called with a profile id. Bill detection runs only for personal profiles, and receivable matching only for business ones.
 - **Alerts** (ADR-021), per person: new kinds `receivable_review` ("A payment needs review in Northwind Studio") and `receivable_overdue` (an invoice 7 days past due, once). Large transactions, low balances and uncategorized cover every profile, and say which profile when there are several. Still no amounts.
 
@@ -305,7 +326,7 @@ It reuses the bill matcher's pieces. `merchant_tokens`, `description_words`, `sa
 - **Suggested** (the receivable becomes `needs_review`) at 50 or more. Below 50 it's not worth asking about.
 - A suggestion is scored again on every run: it updates, or becomes `superseded` when something better or more certain takes its place.
 
-**Runs:** after every sync, once rules, transfer pairing and AI have settled the deposits; after an API `PUT` for that profile; after Confirm or Not this one; and from **Check now** on Receivables.
+**Runs:** after every sync, after rules and transfer pairing and before the deposit default and AI (section 3); after an API `PUT` for that profile; after Confirm or Not this one; and from **Check now** on Receivables.
 
 **What a match does:**
 
@@ -361,7 +382,7 @@ CREATE TABLE api_clients (
 
 - **The app, not the token, owns its receivables.** Rotating the token (new token, old one stops working at once) keeps them. Removing the app keeps its receivables in Kash as if added by hand (`client_id` becomes NULL).
 - **Token:** `kash_` followed by 32 random bytes in base64url. The prefix lets secret scanners spot a leaked token. It's random enough that SHA-256 is the right hash (as for invite links, ADR-019). Lookup is by hash, so there's no comparison to time.
-- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Q13 asks whether to split read and write.
+- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Read and write stay together (decision 13).
 - `Authorization: Bearer <token>` on every request. The session cookie never works on `/api/`, so the API needs no CSRF protection, and the middleware skips its login redirect and same-origin check there.
 - **Limits** (in memory, one worker, ADR-016): 60 requests a minute per app, then `429` with `Retry-After`. Failed tokens are limited per address like failed logins. Request bodies are capped at 64 KB.
 - `last_used_at` is updated at most once a minute and shown in Settings.
@@ -476,14 +497,14 @@ A receivable can go from `paid` back to `open` (Mark unpaid in Kash, or its acco
 
 #### Later: `GET /api/v1/reports/profit-and-loss`
 
-`?from=2026-01-01&to=2026-12-31&period=month|quarter|year` returns `basis: "cash"`, one column per period (revenue, cost of goods sold, gross profit, operating expenses, operating profit) and the lines by category (name, kind, tax line, amount per period). Owner draws and contributions come separately. The scope is `reports`; the category names are the user's own, and they chose to share them by granting that scope.
+`?from=2026-01-01&to=2026-12-31&period=month|quarter|year` returns `basis: "cash"`, one column per period (revenue, cost of goods sold, gross profit, operating expenses, operating profit) and the lines by category (name, kind, amount per period). Owner draws and contributions come separately. The scope is `reports`; the category names are the user's own, and they chose to share them by granting that scope.
 
 ---
 
 ## 7. Security and privacy
 
 - **This adds a way in.** An earlier idea had Kash only call out to other apps, so it opened no API at all. That made every app integration Kash's code, so this design opens a small, general API instead. It accepts only invoices and answers only about them. The rest of Kash, transactions included, stays behind the login.
-- With no connected app, every `/api/` request is `401`, so the API does nothing. Whether to also add a switch that turns it off is Q14.
+- With no connected app, every `/api/` request is `401`, so the API does nothing. There's no separate on/off switch (decision 14).
 - Tokens are stored as SHA-256 hashes and shown once. Each is scoped and tied to one profile, can be rotated and disabled, and shows when it was last used.
 - **Data that leaves Kash:** only what the app sent in, plus each payment's date, amount, how it matched, its score and fixed reasons. No bank text, accounts or other transactions.
 - Use HTTPS, or a private Docker network when both apps run on one host. Settings warns when the token is shown on a page that isn't HTTPS.
@@ -502,7 +523,7 @@ A receivable can go from `paid` back to `open` (Mark unpaid in Kash, or its acco
 | # | Change |
 |---|---|
 | 0022 | `profiles`; the personal row (id `OWNER_USER_ID`, "Personal") when the owner exists; the data tables' `user_id` foreign keys moved from `users` to `profiles` (SQLite batch mode rebuilds those tables; PostgreSQL drops and adds the constraints). No rows change. |
-| 0023 | `category_groups.kind` (backfilled from the name), `categories.tax_line` |
+| 0023 | `category_groups.kind` (backfilled from the name); the deposit default lives in `profiles.settings` |
 | 0024 | `receivables`, `receivable_matches`, `receivable_match_items`, `customer_payer_names` |
 | 0025 | `api_clients` |
 
@@ -513,7 +534,7 @@ Fresh installs: `seed_initial_defaults` creates the personal profile next to the
 Each step is a PR into `main` and leaves Kash working:
 
 1. `refactor: profiles hold the books` (0022). `CurrentProfile` replaces `OWNER_USER_ID` in routes, by-id fetches check the profile, and background work loops over profiles. Nothing visible changes. Includes the test that walks every route with two profiles.
-2. `feat: a business profile with its own accounts, categories and dashboard` (0023). Creating a profile, the switcher and the tab guard, account → profile and moving accounts, sync per account profile, draws and contributions, business categories and rules, the business dashboard and nav.
+2. `feat: a business profile with its own accounts, categories and dashboard` (0023). Creating a profile, the switcher and the tab guard, account → profile and moving accounts, sync per account profile, draws and contributions (with wages left unpaired), the deposit default, business categories and rules, the business dashboard and nav.
 3. `feat: profit and loss report by month, quarter and year`.
 4. `feat: receivables, with deposits matched to them` (0024). Adding by hand, `services/matching.py` taken out of bills, scoring, review, undo, alerts.
 5. `feat: an API for other apps to send receivables` (0025). Connected apps, tokens, `/api/v1`, `docs/API.md`.
@@ -533,20 +554,24 @@ ADR-022 (profiles as books: the key, the cookie and the tab guard), ADR-023 (wha
 
 ---
 
-## 13. Open questions
+## 13. Decisions (2026-12-10)
 
-1. **Profile key.** Approve option A: a `profiles` table, the existing `user_id` key as the profile id, and foreign keys repointed (no data moves)? B (the business as a second `users` row) saves the foreign key migration but muddies what a user is.
-2. **Who sees the business profile?** Every household login, as with personal data today (simplest), or only the owner and people the owner picks (adds `profile_access`, which is most of `TASK-P8-05`)?
-3. **More than one business?** The design handles any number. Allow several from the start, or one business profile for now?
-4. **Moving an account with history:** move all of it (recommended), or only from a date onward, for an account that was used for both before the business existed? And clear the moved transactions' categories and let business rules and AI redo them (recommended), or map them by category name?
-5. **Profile per request:** the cookie plus the header guard (recommended), or a `/b/<id>/…` URL prefix?
-6. **Cost of goods sold:** keep it as an optional section with gross profit (recommended; hidden when empty), or one expense list?
-7. **Interest and equipment:** count loan interest as an operating expense (Schedule C does) or below operating profit? Count equipment purchases as an expense when paid (simple cash basis; recommended) or leave them out of profit as assets?
-8. **Tax lines:** put Schedule C line labels on categories and the CSV export in v1, or names only for now?
-9. **Budget and goals in a business profile:** hidden in v1 (recommended), or available?
-10. **Payments:** besides batches (one deposit, several invoices, exact total), should v1 handle partial payments (several deposits for one invoice)? Should batches be paid without asking, or always go to review?
-11. **Auto-match:** a threshold per business profile (default 90, or "always ask"), with an exact amount always required. Is that right, or do you want a per-app threshold too?
-12. **Review place:** review only in Kash (as specified), or also let an app confirm or reject a suggestion through the API later?
-13. **Scopes:** `receivables` and `reports` (recommended), or split each into read and write?
-14. **API switch:** is "no connected app means no API" enough, or do you want Settings → "Allow connected apps" off by default as well?
-15. **Void:** final for that id (recommended; the app sends a new id for a reissued invoice), or can a `PUT` reopen a voided receivable?
+The owner approved the recommendations. Where the draft had none, the choice below is the simpler one, and the reason is given.
+
+1. **Profile key:** option A. A `profiles` table, with the existing `user_id` key as the profile id and the foreign keys moved to it. No data moves.
+2. **Who sees a business profile:** every household login, as with personal data today. Limiting it to chosen people is left for `TASK-P8-05` (`profile_access`).
+3. **How many businesses:** any number. The design handles several anyway, and the switcher is the same.
+4. **Moving an account:** its whole history moves. The moved transactions' categories are cleared, and the new profile's rules, deposit default and AI redo them.
+5. **Choosing the profile:** the cookie plus the `X-Kash-Profile` guard, not a URL prefix.
+6. **Cost of goods sold:** an optional section with gross profit, hidden when empty.
+7. **Interest and equipment:** loan interest is an operating expense (as on Schedule C). Equipment is an expense when paid (cash basis).
+8. **Tax lines:** not stored in v1. The owner may move to S corporation taxation (Form 1120-S instead of Schedule C), so the line numbers depend on the entity. The categories fit either, and a per-form mapping can come later.
+9. **Budget and Goals** are hidden in business profiles in v1.
+10. **Payments:** batches (one deposit, 2 to 4 invoices, exact total) are in v1, under the same rules as a single invoice: paid without asking at the threshold with an exact total, otherwise reviewed. Partial payments (several deposits for one invoice) are not in v1; mark those paid by hand.
+11. **Auto-match:** one threshold per business profile (default 90, or "always ask"), and an exact amount is always required. No per-app threshold.
+12. **Review** happens in Kash only. An API to confirm or reject can come later without breaking v1.
+13. **Scopes:** `receivables` and `reports`, not split into read and write.
+14. **API switch:** none. With no connected app every `/api/` request is refused, and removing an app turns it off.
+15. **Void** is final for that id. A reissued invoice gets a new id.
+16. **Owner draws and wages** (added from the review): money moved between business and personal is a draw or contribution, counted in neither profile. Wages paid to the owner are an expense in the business and income at home (section 2, "Paying yourself a salary").
+17. **Deposits default to revenue** (added from the review): business deposits that rules, transfer pairing and matching didn't claim go to Sales & services (section 3).
