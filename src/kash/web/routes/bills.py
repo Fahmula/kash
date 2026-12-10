@@ -27,7 +27,14 @@ from kash.services.bills.service import (
     refresh_bills,
     scan_for_bills,
 )
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to, safe_local_path
+from kash.web.deps import (
+    CurrentProfile,
+    Provider,
+    get_templates,
+    in_profile,
+    redirect_to,
+    safe_local_path,
+)
 
 router = APIRouter()
 
@@ -58,9 +65,9 @@ def _date(value: str) -> date | None:
 
 
 @router.get("/bills", response_class=HTMLResponse)
-async def bills(request: Request, provider: Provider) -> HTMLResponse:
+async def bills(request: Request, provider: Provider, profile_id: CurrentProfile) -> HTMLResponse:
     """Upcoming bills, all recurring bills, and bills detected for review."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     today = date.today()
     await refresh_bills(provider, user_id, today)  # record payments, roll due dates
 
@@ -118,10 +125,10 @@ async def bills(request: Request, provider: Provider) -> HTMLResponse:
 
 
 @router.post("/bills/scan")
-async def scan_history(provider: Provider) -> RedirectResponse:
+async def scan_history(provider: Provider, profile_id: CurrentProfile) -> RedirectResponse:
     """Look through transaction history for recurring bills now."""
-    result = await scan_for_bills(provider, OWNER_USER_ID)
-    await refresh_bills(provider, OWNER_USER_ID)
+    result = await scan_for_bills(provider, profile_id)
+    await refresh_bills(provider, profile_id)
     if result.new:
         notice = f"Found {result.new} possible bill{'s' if result.new != 1 else ''} to review."
     elif result.updated:
@@ -135,34 +142,45 @@ async def scan_history(provider: Provider) -> RedirectResponse:
 async def accept_bill_candidate(
     candidate_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()] = "",
     amount: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     """Add a detected bill (optionally renamed / with a different amount)."""
-    bill = await accept_candidate(provider, candidate_id, name=name, amount=_money(amount))
+    bill = None
+    if in_profile(await provider.bills.get_candidate(candidate_id), profile_id):
+        bill = await accept_candidate(provider, candidate_id, name=name, amount=_money(amount))
     if bill is None:
         return redirect_to("/bills", error="That suggestion is no longer available.")
     return redirect_to("/bills", notice=f"Added {bill.name}.")
 
 
 @router.post("/bills/candidates/{candidate_id}/dismiss")
-async def dismiss_bill_candidate(candidate_id: UUID, provider: Provider) -> RedirectResponse:
+async def dismiss_bill_candidate(
+    candidate_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Not a bill: hide it and don't suggest it again."""
-    await dismiss_candidate(provider, candidate_id)
+    if in_profile(await provider.bills.get_candidate(candidate_id), profile_id):
+        await dismiss_candidate(provider, candidate_id)
     return redirect_to("/bills")
 
 
 @router.post("/bills/occurrences/{occurrence_id}/paid")
-async def mark_paid(occurrence_id: UUID, provider: Provider) -> RedirectResponse:
+async def mark_paid(
+    occurrence_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Mark a due date as paid by hand, then move the bill to its next due date."""
-    await mark_occurrence_paid(provider, occurrence_id)
-    await refresh_bills(provider, OWNER_USER_ID)
+    occurrence = await provider.bills.get_occurrence(occurrence_id)
+    if occurrence and in_profile(await provider.bills.get_bill(occurrence.bill_id), profile_id):
+        await mark_occurrence_paid(provider, occurrence_id)
+    await refresh_bills(provider, profile_id)
     return redirect_to("/bills")
 
 
 @router.post("/bills/new")
 async def create_bill(
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     expected_amount: Annotated[str, Form()],
     frequency: Annotated[str, Form()] = "monthly",
@@ -184,8 +202,8 @@ async def create_bill(
     await provider.bills.create_bill(
         Bill(
             id=uuid4(),
-            user_id=OWNER_USER_ID,
-            category_id=_uuid(category_id),
+            user_id=profile_id,
+            category_id=await _own_category(provider, profile_id, category_id),
             name=name.strip(),
             merchant_name=merchant.strip() or name.strip(),
             expected_amount=amount,
@@ -205,10 +223,20 @@ def _uuid(value: str) -> UUID | None:
         return None
 
 
+async def _own_category(provider: Provider, profile_id: UUID, value: str) -> UUID | None:
+    """The form's category if it is one of this profile's, else none."""
+    category_id = _uuid(value)
+    if category_id is None:
+        return None
+    found = in_profile(await provider.categories.get_category(category_id), profile_id)
+    return found.id if found else None
+
+
 @router.post("/bills/{bill_id}/edit")
 async def edit_bill(
     bill_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     expected_amount: Annotated[str, Form()],
     frequency: Annotated[str, Form()] = "monthly",
@@ -219,7 +247,7 @@ async def edit_bill(
     status: Annotated[str, Form()] = "active",
 ) -> RedirectResponse:
     """Change a bill. A new next due date replaces the open due date."""
-    bill = await provider.bills.get_bill(bill_id)
+    bill = in_profile(await provider.bills.get_bill(bill_id), profile_id)
     if bill is None:
         return redirect_to("/bills", error="Bill not found.")
     amount = _money(expected_amount)
@@ -234,7 +262,7 @@ async def edit_bill(
     bill.merchant_name = merchant.strip() or bill.merchant_name
     bill.expected_amount = amount
     bill.is_variable_amount = bool(is_variable)
-    bill.category_id = _uuid(category_id)
+    bill.category_id = await _own_category(provider, profile_id, category_id)
 
     new_due = _date(next_due_date)
     open_occurrences = [
@@ -255,9 +283,12 @@ async def edit_bill(
 
 
 @router.post("/bills/{bill_id}/delete")
-async def delete_bill(bill_id: UUID, provider: Provider) -> RedirectResponse:
+async def delete_bill(
+    bill_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Delete a bill and its due dates (transactions are not touched)."""
-    await provider.bills.delete_bill(bill_id)
+    if in_profile(await provider.bills.get_bill(bill_id), profile_id):
+        await provider.bills.delete_bill(bill_id)
     return redirect_to("/bills", notice="Bill deleted.")
 
 
@@ -268,11 +299,15 @@ async def delete_bill(bill_id: UUID, provider: Provider) -> RedirectResponse:
 
 @router.get("/transactions/{transaction_id}/bill-draft", response_class=HTMLResponse)
 async def transaction_bill_draft(
-    request: Request, transaction_id: UUID, provider: Provider, next: str = "/transactions"
+    request: Request,
+    transaction_id: UUID,
+    provider: Provider,
+    profile_id: CurrentProfile,
+    next: str = "/transactions",
 ) -> HTMLResponse:
     """The pre-filled "Make this a bill" form (or a link to the merchant's existing bill)."""
-    bill_draft = await from_transaction.draft(provider, OWNER_USER_ID, transaction_id)
-    categories = await provider.categories.list_categories(OWNER_USER_ID)
+    bill_draft = await from_transaction.draft(provider, profile_id, transaction_id)
+    categories = await provider.categories.list_categories(profile_id)
     return get_templates(request).TemplateResponse(
         request=request,
         name="components/tx_bill_form.html",
@@ -290,6 +325,7 @@ async def transaction_bill_draft(
 async def make_bill_from_transaction(
     transaction_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     expected_amount: Annotated[str, Form()],
     frequency: Annotated[str, Form()] = "monthly",
@@ -310,19 +346,19 @@ async def make_bill_from_transaction(
         return redirect_to(target, error="Enter the amount and the next due date.")
     result = await from_transaction.create(
         provider,
-        OWNER_USER_ID,
+        profile_id,
         transaction_id,
         name=name,
         amount=amount,
         frequency=parsed_frequency,
         due=due,
         merchant=merchant,
-        category_id=_uuid(category_id),
+        category_id=await _own_category(provider, profile_id, category_id),
         variable=bool(is_variable),
     )
     if isinstance(result, str):
         return redirect_to(target, error=result)
-    await refresh_bills(provider, OWNER_USER_ID)
+    await refresh_bills(provider, profile_id)
     due_text = formatting.fulldate(result.next_due_date)
     return redirect_to(
         target,

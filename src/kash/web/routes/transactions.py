@@ -37,10 +37,11 @@ from kash.services.rules.engine import (
 )
 from kash.services.transfers import unlink_transfer
 from kash.web.deps import (
-    OWNER_USER_ID,
+    CurrentProfile,
     MonthWindow,
     Provider,
     get_templates,
+    in_profile,
     month_window,
     redirect_to,
     rule_choices,
@@ -71,6 +72,21 @@ def _uuid_or_none(value: str | None) -> UUID | None:
         return None
 
 
+async def _own_transaction(provider: Provider, profile_id: UUID, transaction_id: UUID) -> bool:
+    found = await provider.transactions.get_transaction(transaction_id)
+    return in_profile(found, profile_id) is not None
+
+
+async def _own_category(
+    provider: Provider, profile_id: UUID, category_id: UUID | None
+) -> UUID | None:
+    """``category_id`` if it is one of this profile's categories, else None."""
+    if category_id is None:
+        return None
+    found = in_profile(await provider.categories.get_category(category_id), profile_id)
+    return found.id if found else None
+
+
 def _date_or_none(value: str | None) -> date | None:
     try:
         return date.fromisoformat(value) if value else None
@@ -98,6 +114,7 @@ async def _month_options(
 async def transactions(
     request: Request,
     provider: Provider,
+    profile_id: CurrentProfile,
     search: str | None = None,
     account_id: str | None = None,
     category_id: str | None = None,
@@ -112,7 +129,7 @@ async def transactions(
 
     ``start``/``end`` (YYYY-MM-DD) take precedence over ``month``.
     """
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     templates = get_templates(request)
     uncategorized = category_id == UNCATEGORIZED
 
@@ -215,7 +232,7 @@ async def transactions(
         context={
             **context,
             "active_page": "transactions",
-            "rule_choices": await rule_choices(provider, all_categories),
+            "rule_choices": await rule_choices(provider, user_id, all_categories),
             "search_query": search,
             "selected_account_id": account_id,
             "selected_category_id": category_id,
@@ -237,18 +254,19 @@ async def transactions(
 async def update_transaction_category(
     transaction_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     category_id: Annotated[str, Form()] = "",
     is_transfer: Annotated[str, Form()] = "",
     next: Annotated[str, Form()] = "/transactions",
 ) -> RedirectResponse:
     """Set a transaction's category and whether it is a transfer (not income/spending)."""
     target = safe_local_path(next, "/transactions")
-    tx = await provider.transactions.get_transaction(transaction_id)
+    tx = in_profile(await provider.transactions.get_transaction(transaction_id), profile_id)
     if tx is None:
         return redirect_to(target)
 
-    tx.category_id = _uuid_or_none(category_id)
-    await record_user_category(provider, OWNER_USER_ID, tx.id, tx.category_id)
+    tx.category_id = await _own_category(provider, profile_id, _uuid_or_none(category_id))
+    await record_user_category(provider, profile_id, tx.id, tx.category_id)
     wants_transfer = is_transfer in ("true", "1", "on")
     if wants_transfer:
         tx.is_transfer = True
@@ -258,7 +276,7 @@ async def update_transaction_category(
     else:
         await provider.transactions.update_transaction(tx)
     if tx.category_id is not None and not wants_transfer:
-        added = await auto_apply(provider, OWNER_USER_ID, {tx.id})
+        added = await auto_apply(provider, profile_id, {tx.id})
         if added:
             return redirect_to(target, notice=added_notice(added))
     return redirect_to(target)
@@ -268,6 +286,7 @@ async def update_transaction_category(
 async def create_rule_from_transaction(
     transaction_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     category_id: Annotated[UUID, Form()],
     field: Annotated[str, Form()] = "description",
@@ -282,10 +301,14 @@ async def create_rule_from_transaction(
     ``apply_to_existing``, every existing match is re-categorized too, even if it
     already had a category (that is what the user is asking for here).
     """
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     target = safe_local_path(next, "/transactions")
+    if not await _own_transaction(provider, profile_id, transaction_id):
+        return redirect_to(target, error="This transaction no longer exists.")
     if not value.strip():
         return redirect_to(target, error="A rule needs something to match.")
+    if await _own_category(provider, profile_id, category_id) is None:
+        return redirect_to(target, error="That category no longer exists.")
     rule = await provider.rules.create_rule(
         Rule(
             id=uuid4(),
@@ -301,7 +324,12 @@ async def create_rule_from_transaction(
     )
 
     await _categorize_and_apply(
-        provider, transaction_id, rule, category_id, apply_to_existing in ("true", "1", "on")
+        provider,
+        profile_id,
+        transaction_id,
+        rule,
+        category_id,
+        apply_to_existing in ("true", "1", "on"),
     )
     return redirect_to(target)
 
@@ -310,6 +338,7 @@ async def create_rule_from_transaction(
 async def add_transaction_to_rule(
     transaction_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     rule_id: Annotated[UUID, Form()],
     field: Annotated[str, Form()] = "description",
     op: Annotated[str, Form()] = "contains",
@@ -324,7 +353,9 @@ async def add_transaction_to_rule(
     other transaction matching the new text is re-categorized too.
     """
     target = safe_local_path(next, "/transactions")
-    rule = await provider.rules.get_rule(rule_id)
+    if not await _own_transaction(provider, profile_id, transaction_id):
+        return redirect_to(target, error="This transaction no longer exists.")
+    rule = in_profile(await provider.rules.get_rule(rule_id), profile_id)
     if rule is None or rule.rule_type != "categorization":
         return redirect_to(target, error="That rule no longer exists.")
     category = rule_category_id(rule)
@@ -340,33 +371,39 @@ async def add_transaction_to_rule(
     # Only the new alternative is applied to history, so older matches of the
     # rule that you re-categorized by hand are left alone.
     just_new = Rule(
-        user_id=OWNER_USER_ID,
+        user_id=profile_id,
         name=rule.name,
         conditions=[RuleCondition(**condition)],
         actions=[RuleAction(op="set_category", value=category)],
     )
     await _categorize_and_apply(
-        provider, transaction_id, just_new, UUID(category), apply_to_existing in ("true", "1", "on")
+        provider,
+        profile_id,
+        transaction_id,
+        just_new,
+        UUID(category),
+        apply_to_existing in ("true", "1", "on"),
     )
     return redirect_to(target)
 
 
 async def _categorize_and_apply(
     provider: Provider,
+    profile_id: UUID,
     transaction_id: UUID,
     rule: Rule,
     category_id: UUID,
     apply_to_existing: bool,
 ) -> None:
     """Give the transaction ``category_id``; optionally run ``rule`` over all history."""
-    tx = await provider.transactions.get_transaction(transaction_id)
+    tx = in_profile(await provider.transactions.get_transaction(transaction_id), profile_id)
     if tx is not None and tx.category_id != category_id:
         tx.category_id = category_id
         await provider.transactions.update_transaction(tx)
-        await record_user_category(provider, OWNER_USER_ID, tx.id, category_id)
+        await record_user_category(provider, profile_id, tx.id, category_id)
 
     if apply_to_existing:
-        for other in await provider.transactions.list_transactions(OWNER_USER_ID, limit=1_000_000):
+        for other in await provider.transactions.list_transactions(profile_id, limit=1_000_000):
             before = other.category_id
             apply_rules_to_transaction([rule], other, overwrite_existing_category=True)
             if other.category_id != before:
@@ -377,6 +414,7 @@ async def _categorize_and_apply(
 async def create_transaction(
     request: Request,
     provider: Provider,
+    profile_id: CurrentProfile,
     date: Annotated[str, Form()],
     description: Annotated[str, Form()],
     amount: Annotated[Decimal, Form()],
@@ -384,11 +422,14 @@ async def create_transaction(
     category_id: Annotated[UUID | None, Form()] = None,
 ) -> Response:
     """Add a manual transaction (negative amount = money out)."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     try:
         parsed_date = datetime.strptime(date, "%Y-%m-%d").date()
     except ValueError:
         return redirect_to("/transactions", error="Invalid date.")
+    if in_profile(await provider.accounts.get_account(account_id), profile_id) is None:
+        return redirect_to("/transactions", error="That account no longer exists.")
+    category_id = await _own_category(provider, profile_id, category_id)
 
     await provider.transactions.create_transaction(
         Transaction(
@@ -420,9 +461,9 @@ async def create_transaction(
 
 
 @router.get("/transactions/export.csv")
-async def export_transactions_csv(provider: Provider) -> Response:
+async def export_transactions_csv(provider: Provider, profile_id: CurrentProfile) -> Response:
     """Download every transaction as CSV."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     accounts = {
         a.id: a.name for a in await provider.accounts.list_accounts(user_id, include_inactive=True)
     }

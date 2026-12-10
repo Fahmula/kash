@@ -247,3 +247,17 @@ This document records the foundational architectural and design decisions made f
   11. Sync problems include a bank that stopped updating, which SimpleFIN reports as no error at all (see `TASK-P7-14`). A bank counts when all its accounts' balance dates are 3+ days old, so one dormant account at a working bank doesn't. An overdue alert waits while the bank's data is that stale, because "no payment yet" means nothing then.
 - **Consequences**: Needs HTTPS, plus iOS 16.4+ from the Home Screen; the page explains which applies. The server must reach the push services (Apple, Google, Mozilla) over outbound HTTPS. They see only encrypted bytes and which device to wake. Changing keys ends every subscription.
 
+
+
+---
+
+## ADR-022: Profiles Hold the Books
+- **Status**: Accepted (2026-12-10)
+- **Context**: A household wants a business's books kept apart from its personal ones: their own accounts, categories, rules, bills and reports, in the same Kash (docs/BUSINESS_PROFILE.md). Every data table has a `user_id` that always held `OWNER_USER_ID` (ADR-010), and its foreign key points at `users`, so a second set of books needs something else for `user_id` to point at.
+- **Decision**:
+  1. A `profiles` table holds the sets of books: `kind` (personal or business), `name`, `owner_user_id` (the household's login), `settings`, `sort_order`, `archived_at`. The personal profile's id is `OWNER_USER_ID`, so every existing row already belongs to it and migration 0022 changes no rows.
+  2. The 13 tables of books (accounts, ai_runs, ai_suggestions, bill_detection_candidates, bill_dismissals, bills, budgets, categories, category_groups, goals, recurring_transactions, rules, transactions) keep the column name `user_id`, which now means the profile, and its foreign key points at `profiles`. The household's tables (`user_settings`, `bank_connections`, `merchant_icons`) and each login's (`users`, `push_subscriptions`, `notifications_sent`) still point at `users`.
+  3. Routes take the profile from `CurrentProfile` (`web/deps.py`), which the middleware sets; until there's a switcher it is always the personal profile. `OWNER_USER_ID` in code now means only the household. A row fetched by id from a URL or form is used only if it belongs to the current profile (`in_profile`); another profile's id behaves as if it didn't exist.
+  4. Work no page starts (after a sync, the scheduler's snapshots and AI, bill refreshes, alerts) runs for every profile of the household (`services/profiles.py`). Bank connections stay the household's; alerts stay per person and cover every profile.
+  5. SQLite can't alter a foreign key, so 0022 rebuilds each table from its own stored `CREATE TABLE` text with only the `user_id` reference changed, keeping every other column, default and `ON DELETE` exactly. It runs with foreign keys off (as on Alembic's connection), checks row counts per table, and fails if the rebuild broke a link that wasn't already broken.
+- **Consequences**: Nothing visible changes yet. A business profile, a switcher and moving accounts between profiles come next (docs/BUSINESS_PROFILE.md). `tests/test_profiles.py` seeds a second profile with one row of every kind and checks every page and every action that takes an id; a new action of that kind must be added there. `TASK-P8-05` (separate logins with separate data) can build on profiles: a login gets access to some of them.

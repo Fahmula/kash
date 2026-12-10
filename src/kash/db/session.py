@@ -222,12 +222,14 @@ async def seed_initial_defaults(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     user_id: uuid.UUID = OWNER_USER_ID,
 ) -> None:
-    """Seed the owner user, default categories, and default rules if the database is fresh."""
+    """Seed the owner user, their personal profile (same id, ADR-022), default categories,
+    and default rules if the database is fresh."""
     from sqlalchemy import select
 
     from kash.db.models import (
         CategoryGroupModel,
         CategoryModel,
+        ProfileModel,
         RuleModel,
         UserModel,
         UserSettingsModel,
@@ -259,6 +261,11 @@ async def seed_initial_defaults(
                     currency_symbol="$",
                     locale="en_US",
                 )
+            )
+            await session.flush()
+        if await session.get(ProfileModel, user_id) is None:
+            session.add(
+                ProfileModel(id=user_id, kind="personal", name="Personal", owner_user_id=user_id)
             )
             await session.flush()
 

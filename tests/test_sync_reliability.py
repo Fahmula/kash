@@ -14,7 +14,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from kash.db.models import UserModel
+from kash.db.models import ProfileModel, UserModel
 from kash.db.repositories.provider import DatabaseDataProvider
 from kash.db.session import create_engine_and_factory, init_db
 from kash.domain.models import (
@@ -99,6 +99,9 @@ async def env():
     user_id = uuid4()
     async with factory() as session:
         session.add(UserModel(id=user_id, email="sync@example.test", hashed_password="pw"))
+        session.add(
+            ProfileModel(id=user_id, kind="personal", name="Personal", owner_user_id=user_id)
+        )
         await session.commit()
     provider = DatabaseDataProvider(session_factory=factory)
     bank = ScriptedBankProvider()

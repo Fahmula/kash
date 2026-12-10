@@ -185,3 +185,114 @@ def test_empty_descriptions_are_filled(tmp_path) -> None:
         ("No description from bank", "No description from bank", None),
         ("Rent", "POS 123", "Landlord"),
     ]
+
+
+# --- 0022: the books belong to profiles (ADR-022) ---
+
+BEFORE_PROFILES = "e2b8f4a60c17"
+PROFILES = "f3c5a9d2e817"
+OWNER_HEX = "00000000000000000000000000000001"
+BOOKS = (
+    "accounts",
+    "ai_runs",
+    "ai_suggestions",
+    "bill_detection_candidates",
+    "bill_dismissals",
+    "bills",
+    "budgets",
+    "categories",
+    "category_groups",
+    "goals",
+    "recurring_transactions",
+    "rules",
+    "transactions",
+)
+
+
+def _foreign_keys(con: sqlite3.Connection, table: str) -> set[tuple[str, str, str]]:
+    """(column, referenced table, on delete) for each of ``table``'s foreign keys."""
+    return {(r[3], r[2], r[6]) for r in con.execute(f"PRAGMA foreign_key_list({table})")}
+
+
+def _seed_books(con: sqlite3.Connection) -> None:
+    con.execute(
+        "INSERT INTO users (id, email, hashed_password, is_active) VALUES (?, 'me@x.test', '!', 1)",
+        (OWNER_HEX,),
+    )
+    con.execute(
+        "INSERT INTO category_groups (id, user_id, name, sort_order) VALUES ('g1', ?, 'Food', 0)",
+        (OWNER_HEX,),
+    )
+    con.execute(
+        "INSERT INTO categories (id, user_id, group_id, name, icon, color, is_system, is_hidden,"
+        " sort_order) VALUES ('c1', ?, 'g1', 'Groceries', 'tag', '#000', 0, 0, 0)",
+        (OWNER_HEX,),
+    )
+    con.execute(
+        "INSERT INTO accounts (id, user_id, name, account_type, currency, current_balance,"
+        " is_active, include_in_net_worth) VALUES ('a1', ?, 'Checking', 'checking', 'USD', 10,"
+        " 1, 1)",
+        (OWNER_HEX,),
+    )
+    for tx_id, account in (("t1", "a1"), ("t2", "gone")):  # t2: a link broken long ago
+        con.execute(
+            "INSERT INTO transactions (id, user_id, account_id, category_id, date, amount, type,"
+            " original_description, clean_description, is_pending, is_transfer, is_ignored,"
+            " source) VALUES (?, ?, ?, 'c1', '2026-12-01', -5, 'debit', 'Shop', 'Shop', 0, 0, 0,"
+            " 'manual')",
+            (tx_id, OWNER_HEX, account),
+        )
+    con.commit()
+
+
+def test_0022_gives_the_books_to_a_personal_profile(tmp_path) -> None:
+    """Every row stays where it was; user_id now points at the owner's personal profile,
+    whose id is the owner's; every other foreign key keeps its ON DELETE."""
+    db = tmp_path / "profiles.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db}")
+    command.upgrade(config, BEFORE_PROFILES)
+    con = sqlite3.connect(db)
+    _seed_books(con)
+    keys_before = {t: _foreign_keys(con, t) for t in BOOKS}
+    rows_before = {t: con.execute(f"SELECT * FROM {t} ORDER BY id").fetchall() for t in BOOKS}
+    indexes_before = set(con.execute("SELECT name FROM sqlite_master WHERE type = 'index'"))
+    con.close()
+
+    command.upgrade(config, PROFILES)
+
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT id, kind, name, owner_user_id FROM profiles").fetchall() == [
+        (OWNER_HEX, "personal", "Personal", OWNER_HEX)
+    ]
+    for table in BOOKS:
+        expected = {
+            (col, "profiles" if col == "user_id" else ref, on_delete)
+            for col, ref, on_delete in keys_before[table]
+        }
+        assert _foreign_keys(con, table) == expected, table
+        assert con.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == rows_before[table]
+    assert indexes_before <= set(con.execute("SELECT name FROM sqlite_master WHERE type='index'"))
+    # Only the link that was already broken is still broken.
+    broken = con.execute("PRAGMA foreign_key_check").fetchall()
+    assert [(table, parent) for table, _, parent, _ in broken] == [("transactions", "accounts")]
+    con.close()
+
+    command.downgrade(config, BEFORE_PROFILES)
+
+    con = sqlite3.connect(db)
+    assert "profiles" not in {
+        r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    for table in BOOKS:
+        assert _foreign_keys(con, table) == keys_before[table], table
+        assert con.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == rows_before[table]
+    con.close()
+
+
+def test_0022_on_a_new_install_has_no_profile_until_setup(tmp_path) -> None:
+    """No login yet: no profile either; first-run setup makes both (seed_initial_defaults)."""
+    db = tmp_path / "new.db"
+    command.upgrade(alembic_config(f"sqlite+aiosqlite:///{db}"), PROFILES)
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT COUNT(*) FROM profiles").fetchone() == (0,)
+    con.close()

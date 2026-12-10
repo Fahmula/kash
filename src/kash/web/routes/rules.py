@@ -12,7 +12,7 @@ from kash.db.session import reset_rules_to_defaults
 from kash.domain.models import Category, CategoryGroup, Rule, RuleAction, RuleCondition
 from kash.services.rules import portability, preview_rule
 from kash.services.transfers import link_transfers
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
 
 router = APIRouter()
 
@@ -49,6 +49,26 @@ def _actions_from_form(form: FormData) -> list[dict[str, str]]:
     return [{"op": o, "value": v} for o, v in rows if v.strip()]
 
 
+async def _own_actions(
+    provider: Provider, profile_id: UUID, form: FormData
+) -> list[dict[str, str]]:
+    """The form's actions, less any that would file into another profile's category."""
+    mine = {
+        str(c.id)
+        for c in await provider.categories.list_categories(profile_id, include_hidden=True)
+    }
+
+    def allowed(action: dict[str, str]) -> bool:
+        if action["op"] != "set_category":
+            return True
+        try:
+            return str(UUID(action["value"])) in mine
+        except ValueError:
+            return False
+
+    return [a for a in _actions_from_form(form) if allowed(a)]
+
+
 def _int_field(form: FormData, key: str, default: int) -> int:
     try:
         return int(str(form.get(key) or default))
@@ -80,6 +100,7 @@ def _condition_value(condition: Any) -> str:
 async def rules(
     request: Request,
     provider: Provider,
+    profile_id: CurrentProfile,
     cat_id: str | None = None,
     status: str | None = None,
     action: str | None = None,
@@ -87,7 +108,7 @@ async def rules(
     q: str | None = None,
 ) -> HTMLResponse:
     """Rule lists with search, filters, and sorting for categorization rules."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     all_rules = await provider.rules.list_rules(user_id)
     all_cats = await provider.categories.list_categories(user_id)
     # Names for the rule list, hidden categories too (pickers only offer visible ones)
@@ -156,9 +177,11 @@ async def rules(
 
 
 @router.post("/rules/preview", response_class=HTMLResponse)
-async def live_preview_rule(request: Request, provider: Provider) -> HTMLResponse:
+async def live_preview_rule(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> HTMLResponse:
     """Dry-run an unsaved rule against recent transactions."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     form = await request.form()
     result = preview_rule(
         transactions=await provider.transactions.list_transactions(
@@ -184,9 +207,11 @@ async def live_preview_rule(request: Request, provider: Provider) -> HTMLRespons
 
 
 @router.post("/rules/new")
-async def create_rule(request: Request, provider: Provider) -> RedirectResponse:
+async def create_rule(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Create a categorization rule and optionally re-run all rules."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     form = await request.form()
     conditions = _conditions_from_form(form)
     if not conditions:
@@ -203,7 +228,7 @@ async def create_rule(request: Request, provider: Provider) -> RedirectResponse:
             action_mode="links",
             conditions_op=_joiner(form.get("conditions_op")),  # type: ignore[arg-type]
             conditions=[RuleCondition(**c) for c in conditions],
-            actions=[RuleAction(**a) for a in _actions_from_form(form)],
+            actions=[RuleAction(**a) for a in await _own_actions(provider, user_id, form)],
         )
     )
     if form.get("apply_to_existing"):
@@ -212,9 +237,11 @@ async def create_rule(request: Request, provider: Provider) -> RedirectResponse:
 
 
 @router.post("/rules/{rule_id}/update")
-async def update_rule(request: Request, rule_id: UUID, provider: Provider) -> RedirectResponse:
+async def update_rule(
+    request: Request, rule_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Edit a categorization rule."""
-    rule = await provider.rules.get_rule(rule_id)
+    rule = in_profile(await provider.rules.get_rule(rule_id), profile_id)
     if not rule:
         return redirect_to("/rules")
 
@@ -225,13 +252,13 @@ async def update_rule(request: Request, rule_id: UUID, provider: Provider) -> Re
     conditions = _conditions_from_form(form)
     if conditions:
         rule.conditions = [RuleCondition(**c) for c in conditions]
-    actions = _actions_from_form(form)
+    actions = await _own_actions(provider, profile_id, form)
     if actions:
         rule.actions = [RuleAction(**a) for a in actions]
 
     await provider.rules.update_rule(rule)
     if form.get("apply_to_existing"):
-        await provider.rules.apply_all_rules(OWNER_USER_ID)
+        await provider.rules.apply_all_rules(profile_id)
     return redirect_to("/rules")
 
 
@@ -241,9 +268,11 @@ async def update_rule(request: Request, rule_id: UUID, provider: Provider) -> Re
 
 
 @router.post("/rules/matching/new")
-async def create_matching_rule(request: Request, provider: Provider) -> RedirectResponse:
+async def create_matching_rule(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Create a transfer or recurring matching rule."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     form = await request.form()
     rule_type = str(form.get("rule_type") or "transfer")
     if rule_type not in MATCHING_RULE_TYPES:
@@ -283,10 +312,10 @@ async def create_matching_rule(request: Request, provider: Provider) -> Redirect
 
 @router.post("/rules/{rule_id}/matching/update")
 async def update_matching_rule(
-    request: Request, rule_id: UUID, provider: Provider
+    request: Request, rule_id: UUID, provider: Provider, profile_id: CurrentProfile
 ) -> RedirectResponse:
     """Edit a transfer or recurring matching rule."""
-    rule = await provider.rules.get_rule(rule_id)
+    rule = in_profile(await provider.rules.get_rule(rule_id), profile_id)
     if not rule:
         return redirect_to("/rules")
 
@@ -321,15 +350,17 @@ async def update_matching_rule(
 
 
 @router.post("/rules/{rule_id}/reorder")
-async def reorder_rule(request: Request, rule_id: UUID, provider: Provider) -> RedirectResponse:
+async def reorder_rule(
+    request: Request, rule_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Swap a rule's priority with its neighbour (direction=up|down)."""
     form = await request.form()
-    rule = await provider.rules.get_rule(rule_id)
+    rule = in_profile(await provider.rules.get_rule(rule_id), profile_id)
     if not rule:
         return redirect_to("/rules")
 
     section = sorted(
-        await provider.rules.list_rules(OWNER_USER_ID, rule_type=rule.rule_type),
+        await provider.rules.list_rules(profile_id, rule_type=rule.rule_type),
         key=lambda r: (r.priority, str(r.id)),
     )
     idx = next((i for i, r in enumerate(section) if r.id == rule.id), -1)
@@ -350,12 +381,12 @@ async def reorder_rule(request: Request, rule_id: UUID, provider: Provider) -> R
 
 
 @router.get("/rules/export")
-async def export_rules(provider: Provider) -> Response:
+async def export_rules(provider: Provider, profile_id: CurrentProfile) -> Response:
     """Download all rules as JSON (with category names, so they import anywhere)."""
     data = portability.export_rules(
-        await provider.rules.list_rules(OWNER_USER_ID),
-        await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True),
-        await provider.categories.list_groups(OWNER_USER_ID),
+        await provider.rules.list_rules(profile_id),
+        await provider.categories.list_categories(profile_id, include_hidden=True),
+        await provider.categories.list_groups(profile_id),
     )
     return Response(
         content=json.dumps(data, indent=2),
@@ -364,13 +395,15 @@ async def export_rules(provider: Provider) -> Response:
     )
 
 
-async def _plan_import(provider: Provider, raw: list[dict[str, Any]]) -> portability.ImportPlan:
+async def _plan_import(
+    provider: Provider, profile_id: UUID, raw: list[dict[str, Any]]
+) -> portability.ImportPlan:
     return portability.plan_import(
         raw,
-        OWNER_USER_ID,
-        await provider.rules.list_rules(OWNER_USER_ID),
-        await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True),
-        await provider.accounts.list_accounts(OWNER_USER_ID, include_inactive=True),
+        profile_id,
+        await provider.rules.list_rules(profile_id),
+        await provider.categories.list_categories(profile_id, include_hidden=True),
+        await provider.accounts.list_accounts(profile_id, include_inactive=True),
     )
 
 
@@ -378,6 +411,7 @@ async def _plan_import(provider: Provider, raw: list[dict[str, Any]]) -> portabi
 async def import_preview(
     request: Request,
     provider: Provider,
+    profile_id: CurrentProfile,
     file: UploadFile | None = File(None),
     text: str = Form(""),
 ) -> HTMLResponse | RedirectResponse:
@@ -389,14 +423,14 @@ async def import_preview(
         raw = portability.parse_file(content)
     except portability.ImportFileError as exc:
         return redirect_to("/rules", error=str(exc))
-    plan = await _plan_import(provider, raw)
+    plan = await _plan_import(provider, profile_id, raw)
     if not plan.rules:
         return redirect_to("/rules", error="None of the rules in that file could be read.")
-    existing = await provider.rules.list_rules(OWNER_USER_ID)
+    existing = await provider.rules.list_rules(profile_id)
     preview = portability.resolve(
         plan, {u.key: u.suggestion for u in plan.unknown if u.suggestion}, existing
     )
-    categories = await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+    categories = await provider.categories.list_categories(profile_id, include_hidden=True)
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/rules_import.html",
@@ -413,17 +447,18 @@ async def import_preview(
 
 
 @router.post("/rules/import")
-async def import_rules(request: Request, provider: Provider) -> RedirectResponse:
+async def import_rules(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Import the previewed rules, with the user's choice for each unknown category."""
     form = await request.form()
     try:
         raw = portability.parse_file(str(form.get("payload") or ""))
     except portability.ImportFileError as exc:
         return redirect_to("/rules", error=str(exc))
-    plan = await _plan_import(provider, raw)
+    plan = await _plan_import(provider, profile_id, raw)
     categories = {
-        c.id: c
-        for c in await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+        c.id: c for c in await provider.categories.list_categories(profile_id, include_hidden=True)
     }
     choices: dict[str, UUID | None] = {}
     created: list[str] = []
@@ -432,7 +467,7 @@ async def import_rules(request: Request, provider: Provider) -> RedirectResponse
         if picked == portability.NO_CATEGORY:
             choices[ref.key] = None
         elif picked == portability.CREATE and ref.name:
-            category = await _create_category(provider, ref.name, ref.group)
+            category = await _create_category(provider, profile_id, ref.name, ref.group)
             choices[ref.key] = category.id
             created.append(category.name)
         else:
@@ -445,7 +480,7 @@ async def import_rules(request: Request, provider: Provider) -> RedirectResponse
             if choices[ref.key] not in categories:
                 return redirect_to("/rules", error="That category no longer exists.")
 
-    existing = await provider.rules.list_rules(OWNER_USER_ID)
+    existing = await provider.rules.list_rules(profile_id)
     changes = portability.resolve(plan, choices, existing)
     for rule in changes.add:
         await provider.rules.create_rule(rule)
@@ -465,38 +500,42 @@ async def import_rules(request: Request, provider: Provider) -> RedirectResponse
     return redirect_to("/rules", notice=notice)
 
 
-async def _create_category(provider: Provider, name: str, group_name: str | None) -> Category:
+async def _create_category(
+    provider: Provider, profile_id: UUID, name: str, group_name: str | None
+) -> Category:
     """A category from an imported file, in its group (made if missing) or "Imported"."""
     wanted = (group_name or "Imported").strip()
-    groups = await provider.categories.list_groups(OWNER_USER_ID)
+    groups = await provider.categories.list_groups(profile_id)
     group = next((g for g in groups if g.name.strip().lower() == wanted.lower()), None)
     if group is None:
         group = await provider.categories.create_group(
             CategoryGroup(
                 id=uuid4(),
-                user_id=OWNER_USER_ID,
+                user_id=profile_id,
                 name=wanted,
                 sort_order=max((g.sort_order for g in groups), default=0) + 1,
             )
         )
     return await provider.categories.create_category(
-        Category(id=uuid4(), user_id=OWNER_USER_ID, group_id=group.id, name=name.strip())
+        Category(id=uuid4(), user_id=profile_id, group_id=group.id, name=name.strip())
     )
 
 
 @router.post("/rules/reset-defaults")
-async def reset_to_defaults(provider: Provider) -> RedirectResponse:
+async def reset_to_defaults(provider: Provider, profile_id: CurrentProfile) -> RedirectResponse:
     """Replace all rules with the built-in defaults, then re-run them."""
-    await reset_rules_to_defaults(user_id=OWNER_USER_ID)
-    await provider.rules.apply_all_rules(OWNER_USER_ID)
-    await link_transfers(provider, OWNER_USER_ID)
+    await reset_rules_to_defaults(user_id=profile_id)
+    await provider.rules.apply_all_rules(profile_id)
+    await link_transfers(provider, profile_id)
     return redirect_to("/rules")
 
 
 @router.post("/rules/{rule_id}/toggle")
-async def toggle_rule(rule_id: UUID, provider: Provider) -> RedirectResponse:
+async def toggle_rule(
+    rule_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Pause or resume a rule."""
-    rule = await provider.rules.get_rule(rule_id)
+    rule = in_profile(await provider.rules.get_rule(rule_id), profile_id)
     if rule:
         rule.is_active = not rule.is_active
         await provider.rules.update_rule(rule)
@@ -504,19 +543,24 @@ async def toggle_rule(rule_id: UUID, provider: Provider) -> RedirectResponse:
 
 
 @router.post("/rules/{rule_id}/delete")
-async def delete_rule(request: Request, rule_id: UUID, provider: Provider) -> Response:
+async def delete_rule(
+    request: Request, rule_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> Response:
     """Delete a rule."""
-    await provider.rules.delete_rule(rule_id)
+    if in_profile(await provider.rules.get_rule(rule_id), profile_id):
+        await provider.rules.delete_rule(rule_id)
     if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return Response(content="", status_code=200)
     return redirect_to("/rules")
 
 
 @router.post("/rules/apply-all", response_class=HTMLResponse)
-async def run_all_rules(request: Request, provider: Provider) -> Response:
+async def run_all_rules(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> Response:
     """Re-run all active rules over existing transactions."""
-    changed = await provider.rules.apply_all_rules(OWNER_USER_ID)
-    linked = await link_transfers(provider, OWNER_USER_ID)
+    changed = await provider.rules.apply_all_rules(profile_id)
+    linked = await link_transfers(provider, profile_id)
     if request.headers.get("hx-request") and not request.headers.get("hx-boosted"):
         return HTMLResponse(
             '<div class="alert alert-success bg-emerald-500/10 text-emerald-700 text-xs py-2 px-3 '

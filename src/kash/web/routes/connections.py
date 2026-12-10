@@ -11,6 +11,7 @@ from kash.domain.models import BankConnection, BankConnectionStatus, BankSyncRes
 from kash.services.ai.categorize import run_after_sync
 from kash.services.bank import BankProviderError, BankSyncService
 from kash.services.bills.service import after_import_hook
+from kash.services.profiles import household_profile_ids
 from kash.services.reports import record_snapshots
 from kash.services.security import encrypt_credentials
 from kash.web.deps import (
@@ -76,8 +77,7 @@ async def create_connection(
     result = await BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
     ).sync_connection(saved.id, OWNER_USER_ID, trigger="initial")
-    await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
-    background.add_task(run_after_sync, provider, OWNER_USER_ID)  # after the redirect
+    await _follow_up(provider, background)
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
@@ -99,8 +99,7 @@ async def sync_connection(
         ).sync_connection(connection_id, OWNER_USER_ID, trigger="manual")
     except ValueError as exc:
         return redirect_to(target, error=str(exc))
-    await record_snapshots(provider, OWNER_USER_ID)  # balances just came from the bank
-    background.add_task(run_after_sync, provider, OWNER_USER_ID)  # after the redirect
+    await _follow_up(provider, background)
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))
     return redirect_to(target, synced="1")
@@ -148,11 +147,18 @@ async def add_held_account(
     return await _after_answer(provider, background, result)
 
 
+async def _follow_up(provider: Provider, background: BackgroundTasks) -> None:
+    """After a sync, for every profile: balances just came from the bank, so snapshot
+    them now; AI categorization runs after the redirect."""
+    for profile_id in await household_profile_ids(provider):
+        await record_snapshots(provider, profile_id)
+        background.add_task(run_after_sync, provider, profile_id)
+
+
 async def _after_answer(
     provider: Provider, background: BackgroundTasks, result: BankSyncResult
 ) -> RedirectResponse:
-    await record_snapshots(provider, OWNER_USER_ID)
-    background.add_task(run_after_sync, provider, OWNER_USER_ID)
+    await _follow_up(provider, background)
     if result.errors:
         return redirect_to(
             ACCOUNTS_PAGE,

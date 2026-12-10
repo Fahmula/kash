@@ -26,7 +26,7 @@ from kash.services.reports import (
     series_dates,
 )
 from kash.web.deps import (
-    OWNER_USER_ID,
+    CurrentProfile,
     MonthWindow,
     Provider,
     get_templates,
@@ -167,6 +167,7 @@ def _spending_rows(
 async def reports(
     request: Request,
     provider: Provider,
+    profile_id: CurrentProfile,
     period: str | None = None,
     range: str | None = None,  # noqa: A002 - query parameter name
     start: str | None = None,
@@ -174,7 +175,7 @@ async def reports(
 ) -> HTMLResponse:
     """Income, expenses, savings rate, category breakdowns, monthly trend and net worth
     for one month or a date range."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     today = date.today()
     await record_snapshots(provider, user_id, today)
 

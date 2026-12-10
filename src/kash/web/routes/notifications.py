@@ -19,7 +19,8 @@ from kash.services.notifications.prefs import (
     parse_amount,
 )
 from kash.services.notifications.rules import BANKING_TYPES
-from kash.web.deps import OWNER_USER_ID, Provider, redirect_to
+from kash.services.profiles import household_accounts
+from kash.web.deps import Provider, redirect_to
 
 router = APIRouter()
 
@@ -43,7 +44,7 @@ async def settings_context(request: Request, provider: DataProvider) -> dict[str
     except push.KeysUnreadable:
         public_key = ""
     user = await provider.users.get_user(request.state.user_id)
-    accounts = await provider.accounts.list_accounts(OWNER_USER_ID)
+    accounts = await household_accounts(provider)
     return {
         "alert_accounts": [a for a in accounts if a.account_type in BANKING_TYPES],
         "push_public_key": public_key,
@@ -92,7 +93,7 @@ async def save_alerts(
         return redirect_to(SECTION, error="Enter an amount for large transactions.")
     form = await request.form()
     limits = {}
-    for account in await provider.accounts.list_accounts(OWNER_USER_ID):
+    for account in await household_accounts(provider):
         text = str(form.get(f"limit_{account.id}", "")).strip()
         if not text or account.account_type not in BANKING_TYPES:
             continue  # blank: no limit for this account

@@ -28,6 +28,7 @@ from kash.services.notifications import prefs as notification_prefs
 from kash.services.notifications import push
 from kash.services.notifications.prefs import NotificationPrefs
 from kash.services.notifications.rules import RULES, Facts, Rule, build_message
+from kash.services.profiles import household_profile_ids
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +143,8 @@ async def check(
         user_id: local.hour >= prefs.hour and not done[user_id] for user_id, prefs in people.items()
     }
     if any(daily[u] and (p.bill_overdue or p.bill_due) for u, p in people.items()):
-        await refresh_bills(provider, OWNER_USER_ID, local.date())
+        for profile_id in await household_profile_ids(provider):
+            await refresh_bills(provider, profile_id, local.date())
 
     facts = Facts(provider, schedule, local)
     for user_id, prefs in people.items():

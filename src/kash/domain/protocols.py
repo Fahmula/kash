@@ -31,6 +31,7 @@ from kash.domain.models import (
     ExternalTransaction,
     Goal,
     MerchantIcon,
+    Profile,
     PushSubscription,
     Rule,
     Transaction,
@@ -260,6 +261,16 @@ class MerchantIconRepository(Protocol):
     async def delete_icon(self, icon_id: UUID) -> bool: ...
 
 
+class ProfileRepository(Protocol):
+    """Sets of books (ADR-022)."""
+
+    async def get_profile(self, profile_id: UUID) -> Profile | None: ...
+    async def list_profiles(
+        self, owner_user_id: UUID, include_archived: bool = False
+    ) -> list[Profile]: ...
+    async def create_profile(self, profile: Profile) -> Profile: ...
+
+
 class UserRepository(Protocol):
     """Protocol for login accounts."""
 
@@ -366,6 +377,9 @@ class DataProvider(Protocol):
 
     @property
     def users(self) -> UserRepository: ...
+
+    @property
+    def profiles(self) -> ProfileRepository: ...
 
     @property
     def ai(self) -> AIRepository: ...

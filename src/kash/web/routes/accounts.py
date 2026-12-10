@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from kash.domain.models import Account, AccountCashFlow, AccountType
 from kash.services.ledger import balances_after_pending
 from kash.services.transfers import mark_debt_payments
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
 
 router = APIRouter()
 
@@ -26,9 +26,11 @@ def _parse_account_type(value: str) -> AccountType | None:
 
 
 @router.get("/accounts", response_class=HTMLResponse)
-async def accounts(request: Request, provider: Provider) -> HTMLResponse:
+async def accounts(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> HTMLResponse:
     """Net worth, account groups, and bank connections."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     account_list = await provider.accounts.list_accounts(user_id, include_inactive=True)
     conns = await provider.bank_connections.list_connections(user_id)
     # Shown balances include pending transactions; the bank's own (posted) balance
@@ -77,6 +79,7 @@ async def accounts(request: Request, provider: Provider) -> HTMLResponse:
 @router.post("/accounts/new")
 async def create_account(
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     account_type: Annotated[str, Form()],
     starting_balance: Annotated[Decimal, Form()] = Decimal("0.00"),
@@ -88,7 +91,7 @@ async def create_account(
     await provider.accounts.create_account(
         Account(
             id=uuid4(),
-            user_id=OWNER_USER_ID,
+            user_id=profile_id,
             name=name.strip(),
             account_type=parsed_type,
             current_balance=starting_balance,
@@ -98,13 +101,15 @@ async def create_account(
 
 
 @router.post("/accounts/{account_id}/toggle-sync")
-async def toggle_account_sync(account_id: UUID, provider: Provider) -> RedirectResponse:
+async def toggle_account_sync(
+    account_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Include or exclude an account.
 
     Excluded accounts are skipped by bank sync and hidden from totals and lists.
     Their transaction history is kept, so re-enabling an account restores it.
     """
-    acc = await provider.accounts.get_account(account_id)
+    acc = in_profile(await provider.accounts.get_account(account_id), profile_id)
     if acc:
         acc.is_active = not acc.is_active
         await provider.accounts.update_account(acc)
@@ -115,6 +120,7 @@ async def toggle_account_sync(account_id: UUID, provider: Provider) -> RedirectR
 async def update_account(
     account_id: UUID,
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     account_type: Annotated[str, Form()],
     balance_option: Annotated[str, Form()] = "",
@@ -123,7 +129,7 @@ async def update_account(
 ) -> RedirectResponse:
     """Rename an account, change its type, hide it from the dashboard balance, or set
     what it adds to income and spending."""
-    acc = await provider.accounts.get_account(account_id)
+    acc = in_profile(await provider.accounts.get_account(account_id), profile_id)
     parsed_type = _parse_account_type(account_type)
     if acc and parsed_type is not None:
         became_debt = acc.account_type not in LIABILITY_TYPES and parsed_type in LIABILITY_TYPES
@@ -135,7 +141,7 @@ async def update_account(
             acc.cash_flow = AccountCashFlow(cash_flow)
         await provider.accounts.update_account(acc)
         if became_debt:  # its payments were counted as income until now
-            marked = await mark_debt_payments(provider, OWNER_USER_ID, acc.id)
+            marked = await mark_debt_payments(provider, profile_id, acc.id)
             if marked:
                 noun = "payment" if marked == 1 else "payments"
                 return redirect_to(
@@ -146,7 +152,10 @@ async def update_account(
 
 
 @router.post("/accounts/{account_id}/delete")
-async def delete_account(account_id: UUID, provider: Provider) -> RedirectResponse:
+async def delete_account(
+    account_id: UUID, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Delete an account and its transactions."""
-    await provider.accounts.delete_account(account_id)
+    if in_profile(await provider.accounts.get_account(account_id), profile_id):
+        await provider.accounts.delete_account(account_id)
     return redirect_to("/accounts")
