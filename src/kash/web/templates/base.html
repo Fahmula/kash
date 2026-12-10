@@ -52,7 +52,7 @@
     ("/categories", "categories", "categories", "Categories", true),
     ("/rules", "rules", "rules", "Rules", true),
     ("/ai/review", "ai_review", "sparkles", "AI activity", request.state.ai_enabled | default(false)),
-    ("/reports", "reports", "reports", "Reports", true),
+    ("/reports/profit-and-loss" if business else "/reports", "reports", "reports", "Reports", true),
     ("/goals", "goals", "goals", "Goals", not business),
     ("/settings", "settings", "settings", "Settings", true),
   ] %}
@@ -203,7 +203,7 @@
   {% set bottom_items = [
     ("/", "dashboard", "dashboard", "Dashboard"),
     ("/transactions", "transactions", "transactions", "Transactions"),
-    ("/reports", "reports", "reports", "Reports"),
+    ("/reports/profit-and-loss", "reports", "reports", "Reports"),
     ("/accounts", "accounts", "credit-card", "Accounts"),
   ] if business else [
     ("/", "dashboard", "dashboard", "Dashboard"),

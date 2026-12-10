@@ -185,6 +185,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - Accounts can move to other books, taking their history; the new books' rules file what they can. A held bank account can be added straight to a business. Sync saves each transaction in its account's books.
 - Money from a business account to a personal one (or back) is paired as an owner draw (or contribution), counted in neither; wages and a Salary paycheck are never paired. A business's unclaimed deposits go to Sales & services (can be turned off per business).
 - Migration 0023 (`category_groups.kind`: income, cost of goods sold or spending, backfilled from the Income name); Categories → "Counts as" per group.
+- Reports → Profit and loss (a business's Reports opens on it; "Cash flow & net worth" is the other tab). Revenue by category with uncategorized deposits, cost of goods sold and gross profit (only when there's any), operating expenses by category net of refunds, operating profit and margin, then owner draws and contributions apart. Columns by month, quarter or year (more than 24 columns become the next longer period) for this year, last year, the last 12 months or a custom range, with a total and "Compare with previous" (a year back for the presets, the same days before for a custom range). Every category amount opens its transactions; `/reports/profit-and-loss.csv` exports the same table. Personal books are sent to Reports.
 
 ---
 

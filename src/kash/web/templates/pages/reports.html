@@ -1,10 +1,13 @@
 {% extends "base.html" %}
+{% from "components/report_tabs.html" import report_tabs %}
 
 {% block title %}Reports - Kash{% endblock %}
 {% block header_title %}Reports{% endblock %}
 
 {% block content %}
+{% set business = request.state.profile is defined and request.state.profile and request.state.profile.kind == "business" %}
 <div class="space-y-6 max-w-5xl mx-auto">
+  {% if business %}{{ report_tabs("overview") }}{% endif %}
 
   <!-- Header with Month Navigation and Period Selector -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

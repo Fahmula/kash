@@ -1,0 +1,8 @@
+{# A business's two reports (docs/BUSINESS_PROFILE.md, section 4). #}
+{% macro report_tabs(active) %}
+<nav aria-label="Reports" class="inline-flex gap-1 p-1 bg-base-200/60 rounded-2xl border border-base-300 text-sm font-semibold">
+  {% for href, key, label in [("/reports/profit-and-loss", "pl", "Profit and loss"), ("/reports", "overview", "Cash flow & net worth")] %}
+  <a href="{{ href }}" class="px-3 py-1.5 rounded-xl whitespace-nowrap {% if key == active %}bg-base-100 shadow-sm text-base-content{% else %}text-base-content/60 hover:text-base-content{% endif %}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
