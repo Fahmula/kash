@@ -316,6 +316,33 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 </div>
 {%- endmacro %}
 
+{% macro card_receivables(cls="") -%}
+{# What customers owe this business (ADR-024) #}
+{% set owed = biz.receivables if biz else none %}
+<div class="{{ cls }} kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col gap-3">
+  <a href="/receivables" class="flex items-center justify-between gap-2 group">
+    <span class="min-w-0">
+      <span class="block font-bold text-sm text-slate-900">Receivables</span>
+      <span class="block text-[0.6875rem] text-slate-400">What customers owe today</span>
+    </span>
+    <span class="shrink-0 text-[0.625rem] text-slate-400 group-hover:text-emerald-600 font-semibold">Open ›</span>
+  </a>
+  {% if owed and owed.review_count %}
+  <a href="/receivables#review" class="flex items-center gap-2 rounded-xl px-3 py-2 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition-colors">
+    {{ icon("bell", "w-4 h-4 shrink-0") }}<span>{{ owed.review_count }} payment{{ "s" if owed.review_count != 1 }} need{{ "s" if owed.review_count == 1 }} review</span>
+  </a>
+  {% endif %}
+  <a href="/receivables#open" class="flex items-center justify-between gap-2 text-sm rounded-xl px-3 py-2 bg-slate-50 hover:bg-slate-100 transition-colors">
+    <span class="min-w-0 text-slate-600">Open{% if owed and owed.open_count %} · {{ owed.open_count }}{% endif %}</span>
+    <span class="font-bold text-slate-900">{{ (owed.open_total if owed else 0) | money }}</span>
+  </a>
+  <a href="/receivables#open" class="flex items-center justify-between gap-2 text-sm rounded-xl px-3 py-2 bg-slate-50 hover:bg-slate-100 transition-colors">
+    <span class="min-w-0 text-slate-600">Overdue{% if owed and owed.overdue_count %} · {{ owed.overdue_count }}{% endif %}</span>
+    <span class="font-bold {{ 'text-rose-600' if owed and owed.overdue_count else 'text-slate-900' }}">{{ (owed.overdue_total if owed else 0) | money }}</span>
+  </a>
+</div>
+{%- endmacro %}
+
 {% macro card_stats(cls="") -%}
 <div class="{{ cls }} grid grid-cols-4 gap-4">
   <!-- Banking balance card (excludes investments) -->
@@ -537,6 +564,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif id == "bills" %}{{ card_bills() }}
 {% elif id == "cash_flow" %}{{ card_cash_flow() }}
 {% elif id == "owner" %}{{ card_owner() }}
+{% elif id == "receivables" %}{{ card_receivables() }}
 {% endif %}
 {%- endmacro %}
 
@@ -551,6 +579,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif placed.id == "budget" %}{{ card_budget_desktop(cls) }}
 {% elif placed.id == "cash_flow" %}{{ card_cash_flow(cls) }}
 {% elif placed.id == "owner" %}{{ card_owner(cls) }}
+{% elif placed.id == "receivables" %}{{ card_receivables(cls) }}
 {% endif %}
 {%- endmacro %}
 

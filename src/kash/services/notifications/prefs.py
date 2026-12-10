@@ -30,6 +30,8 @@ class NotificationPrefs:
     large_amount: Decimal = DEFAULT_LARGE_AMOUNT
     low_balance: bool = False
     balance_limits: dict[str, Decimal] = field(default_factory=dict)  # account id -> limit
+    receivable_review: bool = True  # a business's payment waits for review
+    receivable_overdue: bool = True  # a business's invoice is a week late
 
 
 def parse_amount(value: Any) -> Decimal | None:
@@ -81,6 +83,8 @@ def from_stored(data: Any) -> NotificationPrefs:
         large_amount=parse_amount(large.get("amount")) or default.large_amount,
         low_balance=_on(low, default.low_balance),
         balance_limits={key: limit for key, limit in limits.items() if limit is not None},
+        receivable_review=_on(_section(data, "receivable_review"), default.receivable_review),
+        receivable_overdue=_on(_section(data, "receivable_overdue"), default.receivable_overdue),
     )
 
 
@@ -97,4 +101,6 @@ def to_stored(prefs: NotificationPrefs) -> dict[str, Any]:
             "on": prefs.low_balance,
             "limits": {key: str(limit) for key, limit in prefs.balance_limits.items()},
         },
+        "receivable_review": {"on": prefs.receivable_review},
+        "receivable_overdue": {"on": prefs.receivable_overdue},
     }

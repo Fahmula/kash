@@ -663,3 +663,86 @@ class MerchantIcon(BaseDomainModel):
     content_type: str
     data: bytes = b""
     updated_at: datetime = Field(default_factory=_utc_now)
+
+
+class ReceivableStatus(StrEnum):
+    OPEN = "open"
+    NEEDS_REVIEW = "needs_review"  # a likely deposit was found
+    PAID = "paid"
+    VOID = "void"
+
+
+class PaidBy(StrEnum):
+    AUTO = "auto"  # matched without asking
+    CONFIRMED = "confirmed"  # a suggestion you confirmed
+    MANUAL = "manual"  # marked paid by hand
+
+
+class VoidReason(StrEnum):
+    CANCELLED = "cancelled"
+    PAID_ELSEWHERE = "paid_elsewhere"
+    WRITTEN_OFF = "written_off"
+
+
+class MatchStatus(StrEnum):
+    SUGGESTED = "suggested"
+    APPLIED = "applied"
+    REJECTED = "rejected"  # Not this one, or undone: never suggested again
+    SUPERSEDED = "superseded"  # something better took its place
+
+
+class DecidedBy(StrEnum):
+    AUTO = "auto"
+    YOU = "you"
+
+
+class Receivable(BaseDomainModel):
+    """Money a customer owes a business: an invoice sent and not yet paid (ADR-024)."""
+
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID  # the business profile
+    client_id: UUID | None = None  # None = added in Kash
+    external_id: str | None = None  # the app's own id
+    customer_name: str
+    customer_ref: str | None = None
+    reference: str | None = None  # the invoice number people recognize
+    source_url: str | None = None
+    amount: Decimal
+    issued_on: date
+    due_on: date
+    expected_on: date | None = None
+    payer_hints: list[str] = Field(default_factory=list)
+    status: ReceivableStatus = ReceivableStatus.OPEN
+    paid_on: date | None = None
+    paid_amount: Decimal | None = None
+    paid_by: PaidBy | None = None
+    match_id: UUID | None = None
+    void_reason: VoidReason | None = None
+    notes: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    @property
+    def expected(self) -> date:
+        """When the money should land: the expected date if known, else the due date."""
+        return self.expected_on or self.due_on
+
+    @property
+    def is_unpaid(self) -> bool:
+        return self.status in (ReceivableStatus.OPEN, ReceivableStatus.NEEDS_REVIEW)
+
+
+class ReceivableMatch(BaseDomainModel):
+    """One deposit paying one or more receivables; a suggestion until applied."""
+
+    id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    transaction_id: UUID
+    receivable_ids: list[UUID] = Field(default_factory=list)
+    score: int
+    reasons: list[str] = Field(default_factory=list)
+    status: MatchStatus = MatchStatus.SUGGESTED
+    decided_by: DecidedBy | None = None
+    previous_category_id: UUID | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None

@@ -57,6 +57,11 @@ async def books_context(provider: DataProvider) -> dict[str, object]:
         "books_deposit_on": {
             p.id: bool(p.settings.get(profile_service.DEPOSIT_DEFAULT, True)) for p in profiles
         },
+        "books_threshold": {
+            p.id: str(profile_service.match_threshold(p) or profile_service.ALWAYS_ASK)
+            for p in profiles
+        },
+        "match_thresholds": profile_service.MATCH_THRESHOLDS,
         "can_add_books": len(profiles) < MAX_PROFILES,
     }
 
@@ -80,8 +85,10 @@ async def update_profile(
     name: Annotated[str, Form()] = "",
     deposit_default: Annotated[str, Form()] = "",
     deposit_category_id: Annotated[str, Form()] = "",
+    match_threshold: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Rename a profile; for a business, where deposits go when nothing else claims them."""
+    """Rename a profile; for a business, where deposits go when nothing else claims them
+    and how sure a payment match must be to mark a receivable paid without asking."""
     profile = await provider.profiles.get_profile(profile_id)
     if profile is None or profile.owner_user_id != OWNER_USER_ID:
         return redirect_to(SECTION, error="Those books no longer exist.")
@@ -91,6 +98,10 @@ async def update_profile(
         settings[profile_service.DEPOSIT_DEFAULT] = bool(deposit_default)
         if deposit_category_id in await _revenue_category_ids(provider, profile.id):
             settings[profile_service.DEPOSIT_CATEGORY] = deposit_category_id
+        if match_threshold == profile_service.ALWAYS_ASK:
+            settings[profile_service.MATCH_THRESHOLD] = profile_service.ALWAYS_ASK
+        elif match_threshold.isdigit() and int(match_threshold) in profile_service.MATCH_THRESHOLDS:
+            settings[profile_service.MATCH_THRESHOLD] = int(match_threshold)
         profile.settings = settings
     await provider.profiles.update_profile(profile)
     return redirect_to(SECTION, notice=f"Saved {profile.name}.")

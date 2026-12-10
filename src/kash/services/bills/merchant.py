@@ -14,7 +14,13 @@ from kash.domain.models import Transaction
 # Bank/processor boilerplate in front of the merchant name
 _PREFIXES = re.compile(
     r"^(?:"
-    r"POINT OF SALE (?:WITHDRAWAL|PURCHASE|DEBIT)|POS (?:PURCHASE|DEBIT|WITHDRAWAL)|POS"
+    # Money in: the payer's name comes after these (receivables match on it; ADR-024)
+    r"(?:ACH (?:CREDIT|DEPOSIT)"
+    r"|(?:MOBILE|REMOTE|ATM|BRANCH|DIRECT|ONLINE|EXTERNAL|ELECTRONIC) DEPOSIT(?: FROM)?"
+    r"|DEPOSIT(?: FROM)?"
+    r"|(?:INCOMING |DOMESTIC |INTERNATIONAL |INTL )?WIRE(?: TRANSFER)?(?: (?:FROM|IN|CREDIT))?"
+    r"|ZELLE (?:PAYMENT )?FROM|(?:ONLINE |EXTERNAL |INSTANT )?TRANSFER FROM)\b"
+    r"|POINT OF SALE (?:WITHDRAWAL|PURCHASE|DEBIT)|POS (?:PURCHASE|DEBIT|WITHDRAWAL)|POS"
     r"|DEBIT CARD (?:PURCHASE|PAYMENT)|DEBIT CARD|CHECK ?CARD(?: \d+)?|VISA DDA PUR|DBT CRD \d+"
     r"|(?:PURCHASE )?AUTHORIZED ON \d+/\d+|PURCHASE(?: RETURN)?"
     r"|RECURRING (?:PAYMENT|DEBIT|CHARGE|PURCHASE)|PREAUTHORIZED (?:DEBIT|PAYMENT)"

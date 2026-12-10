@@ -2,7 +2,8 @@
   Transaction detail modal: set the category, mark as transfer, create a rule,
   or add the transaction to an existing rule.
   Needs `categories` and `rule_choices` in the template context. Open with openTxModal(...);
-  the optional last argument is transaction_icon_info(tx) for the merchant icon section.
+  the optional arguments are transaction_icon_info(tx) for the merchant icon section, then
+  what the deposit paid ({label, href}, from routes/receivables.receivable_links).
 #}
 {% from "components/icons.html" import icon as tx_icon_svg %}
 <dialog id="tx_modal" class="modal">
@@ -20,6 +21,10 @@
       <div class="text-3xl font-black text-slate-900 tracking-tight" id="tx_modal_amount">$0.00</div>
       <div class="font-bold text-sm text-slate-800 mt-1.5" id="tx_modal_description">Description</div>
       <div class="text-[0.6875rem] text-slate-400 mt-0.5 truncate max-w-sm mx-auto" id="tx_modal_raw_desc"></div>
+      <!-- A business deposit that paid a receivable -->
+      <a id="tx_pays" class="hidden mt-2.5 items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 max-w-full">
+        {{ tx_icon_svg("receivables", "w-3.5 h-3.5 flex-shrink-0") }}<span id="tx_pays_text" class="truncate"></span>
+      </a>
     </div>
 
     <!-- Merchant icon: belongs to the merchant, so it changes every transaction and bill from it -->
@@ -210,8 +215,15 @@ function txIconRemove() {
   }
 }
 
-function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName, isTransfer, merchant) {
+function openTxModal(id, cleanDesc, rawDesc, amount, dateStr, catId, accName, isTransfer, merchant, pays) {
   const modal = document.getElementById('tx_modal');
+  const paysLink = document.getElementById('tx_pays');
+  paysLink.classList.toggle('hidden', !pays);
+  paysLink.classList.toggle('inline-flex', !!pays);
+  if (pays) {
+    paysLink.href = pays.href;
+    document.getElementById('tx_pays_text').textContent = `Pays ${pays.label}`;
+  }
   txShowIcon(merchant, amount);
   const billSection = document.getElementById('tx_bill_section');
   billSection.open = false;

@@ -550,7 +550,7 @@ Each step is a PR into `main` and leaves Kash working:
 
 ## 12. Docs to update once approved
 
-ADR-022 (profiles as books: the key, the cookie and the tab guard), ADR-023 (what counts in a business profile: group kinds, draws), ADR-024 (API v1 and tokens). Update notes on ADR-010 and ADR-019, `DATA_MODEL.md`, `ARCHITECTURE.md` (the API tier, profiles), a Phase 10 in `PROJECT_PLAN.md`, and `TASK-P8-05`'s count of 175 uses. `docs/API.md` with step 5.
+ADR-022 (profiles as books: the key, the cookie and the tab guard), ADR-023 (what counts in a business profile: group kinds, draws), ADR-024 (receivables and the deposits that pay them), ADR-025 (API v1 and tokens). Update notes on ADR-010 and ADR-019, `DATA_MODEL.md`, `ARCHITECTURE.md` (the API tier, profiles), a Phase 10 in `PROJECT_PLAN.md`, and `TASK-P8-05`'s count of 175 uses. `docs/API.md` with step 5.
 
 ---
 

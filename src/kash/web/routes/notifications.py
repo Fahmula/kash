@@ -79,6 +79,8 @@ async def save_alerts(
     large_tx: Annotated[str, Form()] = "",
     large_amount: Annotated[str, Form()] = "",
     low_balance: Annotated[str, Form()] = "",
+    receivable_review: Annotated[str, Form()] = "",
+    receivable_overdue: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     """Which alerts this person gets; everyone chooses their own (ADR-021)."""
     if (
@@ -115,6 +117,8 @@ async def save_alerts(
         large_amount=amount,
         low_balance=bool(low_balance),
         balance_limits=limits,
+        receivable_review=bool(receivable_review),
+        receivable_overdue=bool(receivable_overdue),
     )
     await provider.users.save_notification_prefs(
         request.state.user_id, notification_prefs.to_stored(chosen)

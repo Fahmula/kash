@@ -13,6 +13,7 @@ from kash.db.repositories.goal_repo import SqlGoalRepository
 from kash.db.repositories.merchant_icon_repo import SqlMerchantIconRepository
 from kash.db.repositories.notification_repo import SqlNotificationRepository
 from kash.db.repositories.profile_repo import SqlProfileRepository
+from kash.db.repositories.receivable_repo import SqlReceivableRepository
 from kash.db.repositories.rule_repo import SqlRuleRepository
 from kash.db.repositories.settings_repo import SqlSettingsRepository
 from kash.db.repositories.transaction_repo import SqlTransactionRepository
@@ -31,6 +32,7 @@ from kash.domain.protocols import (
     MerchantIconRepository,
     NotificationRepository,
     ProfileRepository,
+    ReceivableRepository,
     RuleRepository,
     SettingsRepository,
     TransactionRepository,
@@ -58,6 +60,7 @@ class DatabaseDataProvider(DataProvider):
         self._ai = SqlAIRepository(self._session_factory)
         self._merchant_icons = SqlMerchantIconRepository(self._session_factory)
         self._notifications = SqlNotificationRepository(self._session_factory)
+        self._receivables = SqlReceivableRepository(self._session_factory)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -118,3 +121,7 @@ class DatabaseDataProvider(DataProvider):
     @property
     def notifications(self) -> NotificationRepository:
         return self._notifications
+
+    @property
+    def receivables(self) -> ReceivableRepository:
+        return self._receivables

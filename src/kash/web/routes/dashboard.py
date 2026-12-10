@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from kash.domain.models import AccountCashFlow, AccountType, Category, Transaction
-from kash.services import dashboard_layout, sankey
+from kash.services import dashboard_layout, receivables, sankey
 from kash.services.ai.categorize import guesses_for
 from kash.services.bills.service import refresh_bills
 from kash.services.dashboard_layout import DEVICES
@@ -304,6 +304,8 @@ async def dashboard(
     if business:
         biz = _business_figures(profile, posted, spending, groups, all_categories, summary)
         words = {**BUSINESS_WORDS, **({"expenses": "Costs & expenses"} if biz["cogs"] else {})}
+        unpaid = await provider.receivables.list_receivables(user_id, receivables.UNPAID)
+        biz["receivables"] = receivables.summarize(unpaid, date.today())
     layouts = {d: dashboard_layout.layout(stored_layout, d, business) for d in DEVICES}
     flow_args = (period_txs, spending, categories, transfer_cats, income_cats, rng)
     desktop_span = next((p.span for p in layouts["desktop"] if p.id == "sankey"), 12)

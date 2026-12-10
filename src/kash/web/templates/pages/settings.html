@@ -371,6 +371,13 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         </select>
         {% endcall %}
 
+        {% if books | selectattr("kind", "equalto", "business") | list %}
+        {{ alert_row("receivable_review", "Payment to review", "A deposit may pay an invoice, and Kash wants you to confirm it. Quiet from 10 PM to 7 AM.", alerts.receivable_review) }}
+        {{ alert_row("receivable_overdue", "Invoice overdue", "Once, when an invoice is a week past due and no payment has arrived.", alerts.receivable_overdue) }}
+        {% else %}{# No business: keep the choice for when there is one #}
+        {% if alerts.receivable_review %}<input type="hidden" name="receivable_review" value="1" />{% endif %}
+        {% if alerts.receivable_overdue %}<input type="hidden" name="receivable_overdue" value="1" />{% endif %}
+        {% endif %}
         {{ alert_row("needs_category", "Transactions need a category", "When new ones are waiting for a category.", alerts.needs_category) }}
         {{ alert_row("sync", "Bank sync problems", "A bank needs reconnecting, keeps failing, or has stopped updating.", alerts.sync) }}
 
@@ -544,6 +551,15 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
                 {% endfor %}
               </select>
             </span>
+          </label>
+          <label class="flex flex-wrap items-center gap-2 text-xs">
+            <span>Mark a receivable paid without asking when a deposit's match is</span>
+            <select name="match_threshold" aria-label="How sure a payment match must be" class="select select-xs select-bordered rounded-lg bg-base-100">
+              {% for value in match_thresholds %}
+              <option value="{{ value }}" {% if books_threshold[book.id] == value | string %}selected{% endif %}>{% if value == 100 %}100 out of 100 only{% else %}{{ value }} or more out of 100{% endif %}{% if loop.first %} (recommended){% endif %}</option>
+              {% endfor %}
+              <option value="ask" {% if books_threshold[book.id] == "ask" %}selected{% endif %}>Never: always ask me</option>
+            </select>
           </label>
           {% endif %}
           <div class="flex justify-end">

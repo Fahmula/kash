@@ -118,6 +118,9 @@ ALERTS = {
     "large_amount": "250.50",
     "bill_overdue": "1",
     "needs_category": "1",
+    # With no business these are hidden fields, so saving keeps them for when there is one
+    "receivable_review": "1",
+    "receivable_overdue": "1",
 }
 
 
@@ -142,6 +145,7 @@ def test_alert_choices_are_saved_and_shown(client, run, provider) -> None:
     assert not re.search(r'name="bill_due"[^>]*checked', html)
     assert '<option value="80" selected>' in html
     assert 'name="large_amount" value="250.50"' in html
+    assert '<input type="hidden" name="receivable_review" value="1" />' in html
 
 
 def test_defaults_show_before_anything_is_saved(client) -> None:

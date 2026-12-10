@@ -25,8 +25,12 @@ from kash.domain.models import (
     Category,
     CategoryGroup,
     Goal,
+    PaidBy,
     Profile,
     ProfileKind,
+    Receivable,
+    ReceivableMatch,
+    ReceivableStatus,
     Rule,
     RuleAction,
     RuleCondition,
@@ -65,6 +69,9 @@ class Books:
     candidate: UUID
     goal: UUID
     suggestion: UUID
+    receivable: UUID
+    paid_receivable: UUID
+    match: UUID
 
 
 async def _seed(provider: Any, profile_id: UUID, mark: str) -> Books:
@@ -146,6 +153,49 @@ async def _seed(provider: Any, profile_id: UUID, mark: str) -> Books:
         model="test",
     )
     await provider.ai.save_suggestions([suggestion])
+    deposit = await provider.transactions.create_transaction(
+        Transaction(
+            user_id=profile_id,
+            account_id=account.id,
+            date=TODAY - timedelta(days=1),
+            amount=Decimal("900.00"),
+            type=TransactionType.CREDIT,
+            original_description=f"{mark} Deposit",
+            clean_description=f"{mark} Deposit",
+        )
+    )
+    owed = await provider.receivables.create_receivable(
+        Receivable(
+            user_id=profile_id,
+            customer_name=f"{mark} Customer",
+            reference=f"{mark}-INV",
+            amount=Decimal("900.00"),
+            issued_on=TODAY - timedelta(days=30),
+            due_on=TODAY - timedelta(days=10),
+            status=ReceivableStatus.NEEDS_REVIEW,
+        )
+    )
+    paid = await provider.receivables.create_receivable(
+        Receivable(
+            user_id=profile_id,
+            customer_name=f"{mark} Customer",
+            amount=Decimal("50.00"),
+            issued_on=TODAY - timedelta(days=30),
+            due_on=TODAY - timedelta(days=10),
+            status=ReceivableStatus.PAID,
+            paid_on=TODAY - timedelta(days=9),
+            paid_by=PaidBy.MANUAL,
+        )
+    )
+    match = await provider.receivables.save_match(
+        ReceivableMatch(
+            user_id=profile_id,
+            transaction_id=deposit.id,
+            receivable_ids=[owed.id],
+            score=70,
+            reasons=[f"{mark} reason"],
+        )
+    )
     return Books(
         profile=profile_id,
         group=group.id,
@@ -158,6 +208,9 @@ async def _seed(provider: Any, profile_id: UUID, mark: str) -> Books:
         candidate=candidate.id,
         goal=goal.id,
         suggestion=suggestion.id,
+        receivable=owed.id,
+        paid_receivable=paid.id,
+        match=match.id,
     )
 
 
@@ -202,6 +255,12 @@ async def _snapshot(provider: Any, profile_id: UUID) -> dict[str, list[dict[str,
         "budgets": rows(await provider.budgets.get_budget(profile_id, PERIOD)),
         "goals": rows(await provider.goals.list_goals(profile_id)),
         "suggestions": rows(await provider.ai.list_suggestions(profile_id)),
+        "receivables": rows(await provider.receivables.list_receivables(profile_id)),
+        "matches": rows(await provider.receivables.list_matches(profile_id)),
+        "payer_names": sorted(
+            (k, sorted(v))
+            for k, v in (await provider.receivables.list_payer_names(profile_id)).items()
+        ),
     }
 
 
@@ -284,6 +343,22 @@ def _foreign_posts(other: Books, mine: Books) -> dict[str, tuple[str, dict[str, 
             f"/ai/rules/{o.rule}/conditions/0/remove",
             {},
         ),
+        "/receivables/{receivable_id}/edit": (
+            f"/receivables/{o.receivable}/edit",
+            {"customer_name": "Changed", "amount": "1", "due_on": later},
+        ),
+        "/receivables/{receivable_id}/delete": (f"/receivables/{o.receivable}/delete", {}),
+        "/receivables/{receivable_id}/paid": (
+            f"/receivables/{o.receivable}/paid",
+            {"transaction_id": "none"},
+        ),
+        "/receivables/{receivable_id}/unpaid": (f"/receivables/{o.paid_receivable}/unpaid", {}),
+        "/receivables/{receivable_id}/void": (
+            f"/receivables/{o.receivable}/void",
+            {"reason": "cancelled"},
+        ),
+        "/receivables/matches/{match_id}/confirm": (f"/receivables/matches/{o.match}/confirm", {}),
+        "/receivables/matches/{match_id}/reject": (f"/receivables/matches/{o.match}/reject", {}),
         "/ai/proposals/{key}/apply": ("/ai/proposals/x/apply", {}),
         "/ai/proposals/{key}/dismiss": ("/ai/proposals/x/dismiss", {}),
     }

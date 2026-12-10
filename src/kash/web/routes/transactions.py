@@ -48,6 +48,7 @@ from kash.web.deps import (
     safe_local_path,
     transfer_category_ids,
 )
+from kash.web.routes.receivables import receivable_links
 
 router = APIRouter()
 
@@ -220,6 +221,10 @@ async def transactions(
         "ai_guesses": await guesses_for(provider, user_id, [tx.id for tx in tx_list])
         if uncategorized
         else {},
+        # A business's deposits that paid a receivable say so in the pop-up
+        "pays": await receivable_links(
+            provider, user_id, [tx.id for tx in tx_list if tx.amount > 0]
+        ),
     }
     if request.headers.get("hx-target") == "tx-table-container":
         return templates.TemplateResponse(

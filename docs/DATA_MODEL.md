@@ -380,3 +380,66 @@ CREATE TABLE budgets (
 );
 CREATE INDEX idx_budgets_user_period ON budgets(user_id, period);
 ```
+
+### 2.13 `receivables`, `receivable_matches`, `receivable_match_items` & `customer_payer_names`
+What customers owe a business and the deposits that pay it (ADR-024, migration 0024). Only business profiles have rows.
+```sql
+CREATE TABLE receivable_matches (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    transaction_id UUID NOT NULL REFERENCES transactions(id) ON DELETE CASCADE, -- the deposit
+    score INTEGER NOT NULL, -- out of 100
+    reasons JSON NOT NULL, -- ["Exactly the invoice amount", ...]
+    status VARCHAR(20) NOT NULL, -- suggested | applied | rejected | superseded
+    decided_by VARCHAR(10), -- auto | you
+    previous_category_id UUID REFERENCES categories(id) ON DELETE SET NULL, -- restored on undo
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_receivable_matches_user_status ON receivable_matches(user_id, status);
+CREATE INDEX idx_receivable_matches_transaction ON receivable_matches(transaction_id);
+
+CREATE TABLE receivables (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- a business profile
+    client_id UUID, -- the app that sent it; NULL = added in Kash (FK with the API, 0025)
+    external_id VARCHAR(200), -- the app's own id
+    customer_name VARCHAR(255) NOT NULL,
+    customer_ref VARCHAR(200), -- the app's customer id; groups payer names when given
+    reference VARCHAR(100), -- the invoice number people recognize
+    source_url VARCHAR(2048), -- http(s) only
+    amount NUMERIC(18, 4) NOT NULL,
+    issued_on DATE NOT NULL,
+    due_on DATE NOT NULL,
+    expected_on DATE, -- when payment is expected, if not the due date
+    payer_hints JSON NOT NULL, -- names the customer pays under
+    status VARCHAR(20) NOT NULL DEFAULT 'open', -- open | needs_review | paid | void
+    paid_on DATE,
+    paid_amount NUMERIC(18, 4), -- the deposit, when it paid this one alone
+    paid_by VARCHAR(10), -- auto | confirmed | manual
+    match_id UUID REFERENCES receivable_matches(id) ON DELETE SET NULL,
+    void_reason VARCHAR(20), -- cancelled | paid_elsewhere | written_off
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_receivable_external UNIQUE (client_id, external_id)
+);
+CREATE INDEX idx_receivables_user_status ON receivables(user_id, status);
+CREATE INDEX idx_receivables_client_updated ON receivables(client_id, updated_at);
+
+CREATE TABLE receivable_match_items ( -- the receivables one deposit pays (up to 4)
+    match_id UUID NOT NULL REFERENCES receivable_matches(id) ON DELETE CASCADE,
+    receivable_id UUID NOT NULL REFERENCES receivables(id) ON DELETE CASCADE,
+    PRIMARY KEY (match_id, receivable_id)
+);
+
+CREATE TABLE customer_payer_names ( -- learned when a match is applied or confirmed
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    customer_key VARCHAR(255) NOT NULL, -- 'ref:' + customer_ref, else the normalized name
+    payer_key VARCHAR(255) NOT NULL, -- the deposit's normalized merchant name
+    learned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_customer_payer UNIQUE (user_id, customer_key, payer_key)
+);
+```
+A business's `profiles.settings.match_threshold` is the score at which a match is applied without asking: 90 (the default), 95, 100, or `"ask"`.

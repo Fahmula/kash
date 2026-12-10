@@ -24,6 +24,7 @@ from kash.domain.models import Account, Category, CategoryGroup, Profile, Transa
 from kash.domain.protocols import DataProvider
 from kash.owner import OWNER_USER_ID
 from kash.services import profiles as profile_service
+from kash.services import receivables
 from kash.services.rules.engine import RuleEngine
 from kash.services.rules.matching import evaluate_transfer_rules
 from kash.services.transfers import MAX_SCAN
@@ -248,8 +249,10 @@ class MoveResult:
 
 async def move_account(provider: DataProvider, account: Account, profile: Profile) -> MoveResult:
     """Move ``account`` with its whole history to ``profile``, then let that profile's
-    rules, owner pairing and deposit default file what they can. The AI runs after
-    (the caller schedules it)."""
+    rules, owner pairing, receivable matching and deposit default file what they can.
+    The AI runs after (the caller schedules it). Receivables its deposits paid in the
+    old books reopen there."""
+    await receivables.release_account(provider, account.user_id, account.id)
     result = MoveResult(moved=await provider.accounts.move_account(account.id, profile.id))
     if not result.moved:
         return result
@@ -265,5 +268,6 @@ async def move_account(provider: DataProvider, account: Account, profile: Profil
             await provider.transactions.update_transaction(filed)
             result.categorized += 1
     result.categorized += await file_moved_pairs(provider, moved)
+    result.categorized += (await receivables.run_matching(provider, profile)).applied
     result.categorized += await apply_deposit_default(provider, profile, (t.id for t in moved))
     return result

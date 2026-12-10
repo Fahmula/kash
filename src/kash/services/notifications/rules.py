@@ -25,6 +25,10 @@ from kash.domain.models import (
     BillOccurrence,
     BillOccurrenceStatus,
     BillStatus,
+    MatchStatus,
+    Profile,
+    ProfileKind,
+    Receivable,
     Transaction,
     TransactionSource,
 )
@@ -40,6 +44,7 @@ from kash.services.ledger import (
 from kash.services.notifications.prefs import NotificationPrefs
 from kash.services.notifications.push import Message
 from kash.services.profiles import household_profile_ids
+from kash.services.receivables import DEPOSIT_ACCOUNTS, UNPAID
 from kash.services.scheduler import Schedule
 
 BILL_LOOKBACK_DAYS = 60  # older missed bills stay quiet, so turning this on doesn't flood
@@ -48,6 +53,7 @@ STALL_DAYS = 3  # a bank's data this old means it stopped updating (see stalled_
 LARGE_TX_DAYS = 7  # matches how far back each sync re-reads, so late postings still count
 FIRST_IMPORT = timedelta(minutes=10)  # what a new account brings in is history, not news
 STALE_BALANCE_DAYS = 5
+RECEIVABLE_OVERDUE_DAYS = 7  # an invoice this late is worth a nudge, once
 BANKING_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 MIN_SYNC_GRACE = timedelta(hours=6)
 UNSCHEDULED_SYNC_GRACE = timedelta(hours=24)
@@ -62,6 +68,7 @@ class Alert:
     key: str  # told once per key (see Rule)
     name: str  # what a grouped message lists
     text: str  # the message when this is the only one
+    profile: UUID | None = None  # the books it opens, when it's about one business
 
 
 class Facts:
@@ -85,6 +92,26 @@ class Facts:
         result: list[UUID] = await self._once(
             "profiles", lambda: household_profile_ids(self.provider)
         )
+        return result
+
+    async def businesses(self) -> list[Profile]:
+        async def load() -> list[Profile]:
+            books = await self.provider.profiles.list_profiles(OWNER_USER_ID)
+            return [p for p in books if p.kind == ProfileKind.BUSINESS]
+
+        result: list[Profile] = await self._once("businesses", load)
+        return result
+
+    async def receivables(self) -> list[tuple[Profile, list[Receivable]]]:
+        """Each business's unpaid receivables (ADR-024)."""
+
+        async def load() -> list[tuple[Profile, list[Receivable]]]:
+            return [
+                (p, await self.provider.receivables.list_receivables(p.id, UNPAID))
+                for p in await self.businesses()
+            ]
+
+        result: list[tuple[Profile, list[Receivable]]] = await self._once("receivables", load)
         return result
 
     async def bills(self) -> list[tuple[Bill, list[BillOccurrence]]]:
@@ -197,6 +224,10 @@ async def _bank_data_reaches(facts: Facts, bill: Bill, day: date) -> bool:
         if account is None or account.connection_id is None:
             return True  # kept by hand, so there's nothing to wait for
         linked = [account]
+    return await _accounts_reach(facts, linked, day)
+
+
+async def _accounts_reach(facts: Facts, linked: list[Account], day: date) -> bool:
     connections = {c.id: c for c in await facts.connections()}
     for account in linked:
         reported = _reported_on(account, connections.get(account.connection_id))  # type: ignore[arg-type]
@@ -232,6 +263,51 @@ async def bills_due(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
             alerts.append(
                 Alert(f"{bill.id}:{occ.due_date}", bill.name, f"{bill.name} is due {when}")
             )
+    return alerts
+
+
+# --- Receivables (a business's invoices, ADR-024) ---------------------------------------
+
+
+async def receivables_to_review(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
+    """A deposit may pay an invoice, and Kash wasn't sure enough to mark it paid. Once
+    per suggestion; no amounts."""
+    alerts = []
+    for profile in await facts.businesses():
+        waiting = await facts.provider.receivables.list_matches(profile.id, [MatchStatus.SUGGESTED])
+        many = len(waiting) > 1
+        text = (
+            f"{len(waiting)} payments need review in {profile.name}"
+            if many
+            else f"A payment needs review in {profile.name}"
+        )
+        alerts += [Alert(str(m.id), profile.name, text, profile.id) for m in waiting]
+    return alerts
+
+
+async def receivables_overdue(facts: Facts, prefs: NotificationPrefs) -> list[Alert]:
+    """An invoice a week past due with no payment seen, once. Waits while the business's
+    banks are behind, since the payment may be there already."""
+    alerts = []
+    for profile, unpaid in await facts.receivables():
+        linked = [
+            a
+            for a in await facts.accounts()
+            if a.user_id == profile.id
+            and a.connection_id is not None
+            and a.account_type in DEPOSIT_ACCOUNTS
+        ]
+        for r in sorted(unpaid, key=lambda r: r.due_on, reverse=True):
+            late = (facts.today - r.due_on).days
+            if not RECEIVABLE_OVERDUE_DAYS <= late <= BILL_LOOKBACK_DAYS:
+                continue
+            if not await _accounts_reach(
+                facts, linked, r.due_on + timedelta(RECEIVABLE_OVERDUE_DAYS)
+            ):
+                continue
+            what = f"{r.reference} from {r.customer_name}" if r.reference else r.customer_name
+            text = f"{what} is {_days(late)} overdue"
+            alerts.append(Alert(str(r.id), what, text, profile.id))
     return alerts
 
 
@@ -455,6 +531,24 @@ RULES = (
         "/bills",
     ),
     Rule(
+        "receivable_review",
+        receivables_to_review,
+        lambda p: p.receivable_review,
+        "Payment to review",
+        "Payments to review",
+        "/receivables",
+        daily=False,
+        holds_overnight=True,
+    ),
+    Rule(
+        "receivable_overdue",
+        receivables_overdue,
+        lambda p: p.receivable_overdue,
+        "Invoice overdue",
+        "{count} invoices overdue",
+        "/receivables",
+    ),
+    Rule(
         "needs_category",
         transactions_needing_a_category,
         lambda p: p.needs_category,
@@ -520,13 +614,17 @@ def build_message(rule: Rule, alerts: Iterable[Alert], today: date) -> Message:
         title, body = rule.title, new[0].text
     else:
         title, body = rule.grouped_title.format(count=len(names)), _list_names(names)
+    url = rule.url.format(
+        start=today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
+        recent=today - timedelta(days=LARGE_TX_DAYS),
+    )
+    books = {a.profile for a in new}
+    if len(books) == 1 and None not in books:  # tapped, it opens those books
+        url += f"{'&' if '?' in url else '?'}profile={books.pop()}"
     return Message(
         title=title,
         body=body,
-        url=rule.url.format(
-            start=today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
-            recent=today - timedelta(days=LARGE_TX_DAYS),
-        ),
+        url=url,
         tag=f"{rule.kind}-{today}",
         ttl=rule.ttl,
     )
