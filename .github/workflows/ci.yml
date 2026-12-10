@@ -1,6 +1,6 @@
-# CI: lint and tests (SQLite and PostgreSQL) on every pull request and push to main.
-# Releases: when the tests pass on main, release-please keeps a release PR open with the
-# next version and changelog, worked out from the commit subjects (fix: patch, feat: minor,
+# CI: lint, tests (SQLite and PostgreSQL) and an image check on every pull request and push to main.
+# Releases: when all of them pass on main, release-please keeps a release PR open with the next
+# version and changelog, worked out from the commit subjects (fix: patch, feat: minor,
 # feat!: major). Merging that PR makes the tag (e.g. v1.2.0) and GitHub Release, and the same
 # run publishes ghcr.io/fahmula/kash:1.2.0, :1.2, :1 and :latest. Merging anything else
 # publishes nothing. "Run workflow" on a tag rebuilds that release's image.
@@ -24,13 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.2.0  # this action publishes exact tags only
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes exact tags only
         with:
           python-version: "3.13"
           enable-cache: true
 
       - name: Install
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen
 
       - name: Lint
         run: |
@@ -63,19 +63,66 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.2.0  # this action publishes exact tags only
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes exact tags only
         with:
           python-version: "3.13"
           enable-cache: true
 
       - name: Install
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen
 
       - name: Tests (PostgreSQL)
         run: uv run pytest -q
 
+  # Builds the image the way publish does and starts it, so a broken Dockerfile fails here
+  # and not in a release.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: kash:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Every package in the image is the version in uv.lock
+        run: |
+          docker run --rm -i -v "$PWD/uv.lock:/tmp/uv.lock:ro" kash:ci python - <<'EOF'
+          import importlib.metadata, re, tomllib
+          locked = {p["name"]: p.get("version") for p in tomllib.load(open("/tmp/uv.lock", "rb"))["package"]}
+          wrong = []
+          for dist in importlib.metadata.distributions():
+              name = re.sub(r"[-_.]+", "-", dist.metadata["Name"]).lower()
+              if locked.get(name) != dist.version:
+                  wrong.append(f"{name} {dist.version}, uv.lock has {locked.get(name)}")
+          print("\n".join(wrong) or "All packages match uv.lock")
+          raise SystemExit(1 if wrong else 0)
+          EOF
+
+      - name: Start it and check /healthz and /readyz
+        run: |
+          docker run -d --name kash -p 8000:8000 \
+            -e SECRET_KEY="$(openssl rand -base64 48)" \
+            -e DATABASE_URL=sqlite+aiosqlite:////tmp/kash.db \
+            kash:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/healthz; then break; fi
+            sleep 1
+          done
+          echo
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          curl -fsS http://localhost:8000/healthz | grep -q "\"version\":\"$version\"" \
+            && curl -fsS http://localhost:8000/readyz \
+            || { docker logs kash; exit 1; }
+
   release-please:
-    needs: [test, test-postgres]
+    needs: [test, test-postgres, docker]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -91,10 +138,11 @@ jobs:
 
   # In this workflow, not on a tag push: tags made with GITHUB_TOKEN don't start workflows.
   publish:
-    needs: [test, test-postgres, release-please]
+    needs: [test, test-postgres, docker, release-please]
     # A release made in this run, or a manual run on a tag (release-please is skipped there).
     if: >-
       !cancelled() && needs.test.result == 'success' && needs.test-postgres.result == 'success' &&
+      needs.docker.result == 'success' &&
       (needs.release-please.outputs.release_created == 'true' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
