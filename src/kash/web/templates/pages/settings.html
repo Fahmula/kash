@@ -25,13 +25,14 @@
   "sync": ("refresh-cw", "bg-blue-50 text-blue-600", "Bank sync"),
   "notifications": ("bell", "bg-rose-50 text-rose-600", "Notifications"),
   "ai": ("sparkles", "bg-emerald-50 text-emerald-600", "AI categorization"),
+  "books": ("building", "bg-indigo-50 text-indigo-600", "Books"),
   "people": ("users", "bg-purple-50 text-purple-600", "People"),
   "data": ("database", "bg-slate-100 text-slate-600", "Data & backup"),
 } %}
 {% set groups = [
   ("Preferences", ["display", "sync", "notifications"]),
   ("Automation", ["ai"]),
-  ("Household", ["people", "data"]),
+  ("Household", ["books", "people", "data"]),
 ] %}
 
 {# Phones and tablets: a menu of the sections, then one section per screen (?section=, so
@@ -56,6 +57,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
   "sync": sync_summary,
   "notifications": ("On · " ~ push_devices ~ (" device" if push_devices == 1 else " devices")) if push_devices else "Off",
   "ai": ("On · " ~ ai_presets[ai_provider].label) if ai.ai_enabled else "Off",
+  "books": "Personal only" if books | length < 2 else (books | map(attribute="name") | join(" · ")),
   "people": "Just you" if people | length == 1 else (people | length) ~ " people",
   "data": "Export your data",
 } %}
@@ -518,6 +520,47 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         document.getElementById("ai-test-result").innerHTML = "";
       }
     </script>
+
+    <!-- Books: the household's profiles (ADR-022). Everyone here sees all of them. -->
+    <div id="books" class="{{ shown('books') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+      {% call section_head("building", "bg-indigo-50 text-indigo-600", "Books") %}Keep a business's money apart from your own: its own accounts, categories, rules and reports. Switch between them from the menu at the top.{% endcall %}
+
+      <div class="rounded-xl border border-base-300 divide-y divide-base-200">
+        {% for book in books %}
+        {% set is_business = book.kind == "business" %}
+        <form method="post" action="/settings/profiles/{{ book.id }}/update" class="px-3.5 py-3 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="{{ 'text-indigo-600' if is_business else 'text-emerald-600' }}">{{ icon("building" if is_business else "wallet", "w-4 h-4") }}</span>
+            <input type="text" name="name" value="{{ book.name }}" maxlength="100" required aria-label="Name" class="input input-sm input-bordered rounded-xl bg-base-100 flex-1 min-w-[10rem] font-semibold" />
+            <span class="text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 {{ 'text-indigo-700 bg-indigo-50' if is_business else 'text-emerald-700 bg-emerald-50' }}">{{ "Business" if is_business else "Personal" }}</span>
+          </div>
+          {% if is_business %}
+          <label class="flex items-start gap-2.5 text-xs">
+            <input type="checkbox" name="deposit_default" value="1" class="checkbox checkbox-sm mt-0.5" {% if books_deposit_on[book.id] %}checked{% endif %} />
+            <span>Deposits are revenue: money in that no rule, transfer or owner contribution claimed goes to
+              <select name="deposit_category_id" aria-label="Revenue category" class="select select-xs select-bordered rounded-lg bg-base-100 ml-1">
+                {% for cat_id, cat_name in books_revenue[book.id] %}
+                <option value="{{ cat_id }}" {% if cat_id == books_deposit_category[book.id] %}selected{% endif %}>{{ cat_name }}</option>
+                {% endfor %}
+              </select>
+            </span>
+          </label>
+          {% endif %}
+          <div class="flex justify-end">
+            <button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline">Save</button>
+          </div>
+        </form>
+        {% endfor %}
+      </div>
+
+      {% if can_add_books %}
+      <form method="post" action="/settings/profiles" class="flex flex-wrap items-center gap-2">
+        <input type="text" name="name" maxlength="100" required placeholder="Business name" aria-label="Business name" class="input input-sm input-bordered rounded-xl bg-base-100 flex-1 min-w-[12rem]" />
+        <button type="submit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl">Add a business</button>
+      </form>
+      <p class="text-[0.6875rem] text-base-content/50">A business starts with categories for revenue, costs and owner draws, and a few rules. Move an account into it from its editor on the Accounts page.</p>
+      {% endif %}
+    </div>
 
     <!-- People: everyone who can log in to this household -->
     <div id="people" class="{{ shown('people') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">

@@ -15,6 +15,7 @@ from kash.web.deps import OWNER_USER_ID, Provider, get_data_provider, get_templa
 from kash.web.routes.ai import settings_context as ai_settings_context
 from kash.web.routes.notifications import settings_context as push_settings_context
 from kash.web.routes.people import LINK_COOKIE, people_context
+from kash.web.routes.profiles import books_context
 
 router = APIRouter()
 
@@ -116,6 +117,7 @@ async def settings_page(request: Request, provider: Provider) -> HTMLResponse:
             **ai_settings_context(saved),
             **await push_settings_context(request, provider),
             **await people_context(request, provider),
+            **await books_context(provider),
             "sample": {
                 "money": formatting.money(-1234.56),
                 "income": formatting.money(1234.5, sign=True),

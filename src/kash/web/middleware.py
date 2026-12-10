@@ -7,14 +7,21 @@ from fastapi.responses import RedirectResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from kash.config import get_settings
+from kash.domain.models import Profile, ProfileKind
 from kash.services import auth, formatting
-from kash.web.deps import OWNER_USER_ID, get_data_provider
+from kash.web.deps import OWNER_USER_ID, get_data_provider, safe_local_path
 
 # The PWA manifest and service worker are fetched without the login cookie
 PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/readyz", "/manifest.webmanifest", "/sw.js"}
 PUBLIC_PREFIXES = ("/static/", "/join/")  # /join/<token>: invite links
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 FLASH_PARAMS = {"notice", "error", "synced"}  # one-time messages (base.html)
+PROFILE_COOKIE = "kash_profile"  # which books this browser shows (ADR-022)
+PROFILE_PARAM = "profile"  # ?profile=<id> on any page switches to it (alert links)
+PROFILE_HEADER = "x-kash-profile"  # the profile the page that sent a save showed
+PROFILE_COOKIE_SECONDS = 400 * 24 * 3600
+# Pages a business profile doesn't have (decision 9): they open its dashboard instead.
+PERSONAL_ONLY_PAGES = ("/bills", "/budget", "/goals")
 
 
 def _same_origin(request: Request) -> bool:
@@ -58,6 +65,27 @@ def _stay_on_page(request: Request, response: Response) -> Response:
     return response
 
 
+def _choose_profile(request: Request, profiles: list[Profile]) -> tuple[Profile | None, bool]:
+    """The profile this request is for, and whether ``?profile=`` just switched to it.
+    Anything unknown (a deleted or archived profile, a stale cookie) means personal."""
+    by_id = {str(p.id): p for p in profiles}
+    wanted = request.query_params.get(PROFILE_PARAM) if request.method == "GET" else None
+    if wanted in by_id:
+        return by_id[wanted], wanted != request.cookies.get(PROFILE_COOKIE)
+    chosen = by_id.get(request.cookies.get(PROFILE_COOKIE, ""))
+    return chosen or (profiles[0] if profiles else None), False
+
+
+def _saved_elsewhere(request: Request, profile: Profile | None) -> bool:
+    """A save from a page showing other books than this browser has chosen since, in
+    another tab: saving it would put it in the wrong books."""
+    shown = request.headers.get(PROFILE_HEADER)
+    current = str(profile.id) if profile else str(OWNER_USER_ID)
+    if request.url.path == "/logout":  # logging out is never in the wrong books
+        return False
+    return request.method in UNSAFE_METHODS and bool(shown) and shown != current
+
+
 def _to(request: Request, path: str) -> Response:
     """Redirect, or tell HTMX to navigate (it would otherwise swap the login page in)."""
     if request.headers.get("hx-request"):
@@ -91,10 +119,27 @@ class AuthMiddleware(BaseHTTPMiddleware):
             target = path + (f"?{request.url.query}" if request.url.query else "")
             next_part = "" if target == "/" else f"?next={quote(target, safe='')}"
             return _to(request, f"/login{next_part}")
-        # Who is logged in (ADR-019), and whose books they see: the personal profile, the
-        # only one for now (ADR-022; routes read it through deps.CurrentProfile).
+        # Who is logged in (ADR-019), and whose books they see (ADR-022): every login
+        # sees every profile; routes read the chosen one through deps.CurrentProfile.
         request.state.user_id = user.id
-        request.state.profile_id = OWNER_USER_ID
+        profiles = await get_data_provider().profiles.list_profiles(OWNER_USER_ID)
+        profile, switched = _choose_profile(request, profiles)
+        request.state.profiles = profiles
+        request.state.profile = profile
+        request.state.profile_id = profile.id if profile else OWNER_USER_ID
+        if _saved_elsewhere(request, profile):
+            name = profile.name if profile else "Personal"
+            here = request.headers.get("hx-current-url") or request.headers.get("referer") or "/"
+            message = f"You switched to {name} in another tab, so nothing was saved here."
+            target = safe_local_path(urlsplit(here).path, "/")
+            return _to(request, f"{target}?{urlencode({'error': message})}")
+        if (
+            request.method == "GET"
+            and profile is not None
+            and profile.kind == ProfileKind.BUSINESS
+            and any(path == p or path.startswith(p + "/") for p in PERSONAL_ONLY_PAGES)
+        ):
+            return _to(request, "/")
         request.state.is_owner = user.id == OWNER_USER_ID
         request.state.user_name = user.display_name  # greeting and sidebar
         saved = await get_data_provider().settings.get_settings(OWNER_USER_ID)
@@ -104,4 +149,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
         request.state.font_scale = (
             user.font_scale if user.font_scale in formatting.FONT_SCALES else saved.font_scale
         )
-        return _stay_on_page(request, await call_next(request))
+        response = _stay_on_page(request, await call_next(request))
+        if switched and profile is not None:
+            response.set_cookie(
+                PROFILE_COOKIE,
+                str(profile.id),
+                max_age=PROFILE_COOKIE_SECONDS,
+                httponly=True,
+                samesite="lax",
+                secure=settings.secure_cookies,
+            )
+        return response

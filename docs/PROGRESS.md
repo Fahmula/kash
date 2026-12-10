@@ -178,6 +178,14 @@ Removed everything fake and fixed bugs found in a full code review.
 - Large transaction and low balance alerts: hourly, held overnight, no migration (the choices live in `users.notification_prefs`).
 - The uncategorized list now leaves out pending transactions, like the dashboard (`ledger.needs_category`), so the two counts agree.
 
+## Business profile (2026-12-10)
+- Profiles hold the books (ADR-022, migration 0022): every data table's `user_id` is a profile; the personal profile keeps the owner's id. Nothing visible changed.
+- Settings → Books → Add a business makes a second set of books with its own categories (Revenue, Cost of goods sold, Operating expenses, Owner & financing) and rules (ADR-023). A switcher (sidebar; a pill on a phone) changes books; a save from a tab still showing the other books is refused.
+- A business's menu has no Bills, Budget or Goals. Its dashboard shows Revenue, Operating expenses, Operating profit with the margin, Business cash and an Owner draws card, with its own layout.
+- Accounts can move to other books, taking their history; the new books' rules file what they can. A held bank account can be added straight to a business. Sync saves each transaction in its account's books.
+- Money from a business account to a personal one (or back) is paired as an owner draw (or contribution), counted in neither; wages and a Salary paycheck are never paired. A business's unclaimed deposits go to Sales & services (can be turned off per business).
+- Migration 0023 (`category_groups.kind`: income, cost of goods sold or spending, backfilled from the Income name); Categories → "Counts as" per group.
+
 ---
 
 ## Decision Log
@@ -200,6 +208,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-10-05 | Several logins per household share one set of data; owner invites by one-time link. | ADR-019 |
 | 2026-11-01 | Push notifications per person, through one httpx client; the app makes its own keys. | ADR-021 |
 | 2026-12-10 | Profiles hold the books: data tables point at `profiles`; the personal profile keeps the owner's id. | ADR-022 |
+| 2026-12-10 | A business's books: group kinds, owner draws and contributions paired across profiles, the deposit default, moving accounts. | ADR-023 |
 
 ---
 

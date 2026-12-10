@@ -22,6 +22,7 @@ from kash.domain.models import (
     BillOccurrenceStatus,
     BillStatus,
     CandidateStatus,
+    ProfileKind,
     Transaction,
 )
 from kash.domain.protocols import DataProvider
@@ -592,6 +593,9 @@ def after_import_hook(
     """Bank-sync callback: record bill payments, roll due dates, look for new bills."""
 
     async def _hook(user_id: UUID, _imported: list[Transaction]) -> None:
+        profile = await provider.profiles.get_profile(user_id)
+        if profile is not None and profile.kind == ProfileKind.BUSINESS:
+            return  # a business has no bills (decision 9)
         await refresh_bills(provider, user_id)
         await scan_for_bills(provider, user_id)
 

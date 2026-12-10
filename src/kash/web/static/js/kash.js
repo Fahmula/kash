@@ -239,6 +239,22 @@
     if (action) e.detail.path = action;
   });
 
+  // --- Which books a save is for (ADR-022) ----------------------------------------------
+
+  // Each page says which profile it shows. The server refuses a save from a page showing
+  // other books than the ones chosen since in another tab, so it can't land in the wrong ones.
+  document.addEventListener("htmx:configRequest", (e) => {
+    const page = document.querySelector("[data-kash-profile]");
+    if (page) e.detail.headers["X-Kash-Profile"] = page.dataset.kashProfile;
+  });
+
+  // The profile switcher (base.html) closes when you tap anywhere else.
+  document.addEventListener("click", (e) => {
+    document.querySelectorAll("details.kash-profile-menu[open]").forEach((menu) => {
+      if (!menu.contains(e.target)) menu.removeAttribute("open");
+    });
+  });
+
   // --- No double submits ---------------------------------------------------------------
 
   document.addEventListener("htmx:beforeRequest", (e) => {

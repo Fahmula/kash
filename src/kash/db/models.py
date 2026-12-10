@@ -329,6 +329,10 @@ class CategoryGroupModel(Base):
     icon: Mapped[str] = mapped_column(String(50), default="folder", nullable=False)
     color: Mapped[str] = mapped_column(String(20), default="#64748b", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # income | cost_of_sales | expense (0023, ADR-023)
+    kind: Mapped[str] = mapped_column(
+        String(20), default="expense", server_default="expense", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

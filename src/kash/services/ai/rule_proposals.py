@@ -42,6 +42,7 @@ from kash.domain.models import (
 from kash.domain.protocols import DataProvider
 from kash.services.ai import options as ai_options
 from kash.services.bills.merchant import common_prefix, normalize_merchant, transaction_merchant
+from kash.services.profiles import household_of
 from kash.services.rules.engine import (
     add_alternative_condition,
     conditions_match,
@@ -146,7 +147,7 @@ def _category_rules(rules: list[Rule]) -> dict[str, list[Rule]]:
 
 async def find_proposals(provider: DataProvider, user_id: UUID) -> list[Proposal]:
     """Current proposals (dismissed ones left out), most evidence first."""
-    saved = await provider.settings.get_settings(user_id)
+    saved = await provider.settings.get_settings(await household_of(provider, user_id))
     dismissed = set(ai_options.from_stored(saved.ai_options).dismissed_proposals)
     categories = {
         c.id: c
@@ -279,7 +280,7 @@ def added_notice(applied: list[Proposal]) -> str:
 
 
 async def dismiss_proposal(provider: DataProvider, user_id: UUID, key: str) -> None:
-    saved = await provider.settings.get_settings(user_id)
+    saved = await provider.settings.get_settings(await household_of(provider, user_id))
     opts = ai_options.from_stored(saved.ai_options)
     if key in opts.dismissed_proposals:
         return

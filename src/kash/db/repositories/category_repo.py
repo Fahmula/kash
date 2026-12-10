@@ -42,6 +42,7 @@ class SqlCategoryRepository:
                 icon=group.icon,
                 color=group.color,
                 sort_order=group.sort_order,
+                kind=group.kind.value,
             )
             session.add(model)
             await session.commit()
@@ -58,6 +59,7 @@ class SqlCategoryRepository:
             model.icon = group.icon
             model.color = group.color
             model.sort_order = group.sort_order
+            model.kind = group.kind.value
 
             await session.commit()
             await session.refresh(model)

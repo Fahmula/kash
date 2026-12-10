@@ -3,12 +3,21 @@
 {% block title %}More - Kash{% endblock %}
 
 {% block content %}
+{% set business = request.state.profile is defined and request.state.profile and request.state.profile.kind == "business" %}
+{% if business %}
+{# A business has Reports and Transactions in its bottom bar, and no goals (decision 9) #}
+{% set tiles = [
+  ("/categories", "categories", "bg-blue-50 text-blue-600", "Categories", "Organize spending"),
+  ("/rules", "rules", "bg-emerald-50 text-emerald-600", "Rules", "Automations"),
+] %}
+{% else %}
 {% set tiles = [
   ("/reports", "reports", "bg-purple-50 text-purple-600", "Reports", "Financial insights"),
   ("/goals", "goals", "bg-teal-50 text-teal-600", "Goals", "Track your savings"),
   ("/categories", "categories", "bg-blue-50 text-blue-600", "Categories", "Organize spending"),
   ("/rules", "rules", "bg-emerald-50 text-emerald-600", "Rules", "Automations"),
 ] %}
+{% endif %}
 {% set tools = [
   ("/ai/review", "sparkles", "text-emerald-600", "AI activity", "Suggestions & categorizations"),
   ("/settings?section=data#data", "database", "text-blue-600", "Data & backup", "Export your data"),

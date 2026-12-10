@@ -228,6 +228,10 @@ def _foreign_posts(other: Books, mine: Books) -> dict[str, tuple[str, dict[str, 
             {"name": "Changed", "account_type": "savings", "balance_option": "1"},
         ),
         "/accounts/{account_id}/delete": (f"/accounts/{o.account}/delete", {}),
+        "/accounts/{account_id}/move": (
+            f"/accounts/{o.account}/move",
+            {"to_profile": str(mine.profile)},
+        ),
         "/categories/{cat_id}/update": (
             f"/categories/{o.category}/update",
             {"name": "Changed", "group_id": str(mine.group), "is_hidden": "1"},

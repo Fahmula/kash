@@ -164,9 +164,18 @@ OUTPUT_FORMAT = """Answer only with JSON in this form, with one result per item:
 "category" is a code from "categories" or "unknown"."""
 
 
-def system_prompt(custom: str | None = None) -> str:
-    """The instructions in use (the user's, if set) followed by the fixed output format."""
-    return f"{(custom or DEFAULT_INSTRUCTIONS).strip()}\n\n{OUTPUT_FORMAT}"
+BUSINESS_NOTE = (
+    "These are the books of a small business, not a household. Choose categories as its "
+    "bookkeeper would: money in from customers is revenue, and money moved between the "
+    "business and its owner is an owner draw or contribution, not income or an expense."
+)
+
+
+def system_prompt(custom: str | None = None, business: bool = False) -> str:
+    """The instructions in use (the user's, if set), a note when the books are a
+    business's, then the fixed output format."""
+    note = f"\n\n{BUSINESS_NOTE}" if business else ""
+    return f"{(custom or DEFAULT_INSTRUCTIONS).strip()}{note}\n\n{OUTPUT_FORMAT}"
 
 
 def mask(text: str | None) -> str:

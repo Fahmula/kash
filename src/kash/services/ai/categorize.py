@@ -37,6 +37,7 @@ from kash.services.ai.prompt import Group, build_request, parse_reply, system_pr
 from kash.services.ai.providers import AIClient, AIProviderError, Connection
 from kash.services.bills.merchant import normalize_merchant, transaction_merchant
 from kash.services.ledger import income_category_ids
+from kash.services.profiles import household_of, is_business
 from kash.services.rules.engine import normalize_text
 from kash.services.security import decrypt_credentials
 
@@ -233,7 +234,7 @@ async def _run(
     since: date | None,
     only: set[UUID] | None = None,
 ) -> RunSummary:
-    saved = await provider.settings.get_settings(user_id)
+    saved = await provider.settings.get_settings(await household_of(provider, user_id))
     opts = ai_options.from_stored(saved.ai_options)
     threshold = ai_options.threshold(saved.ai_auto_apply_threshold)
     summary = RunSummary()
@@ -243,7 +244,9 @@ async def _run(
         return summary
 
     conn = client.conn
-    system = system_prompt(opts.system_prompt)
+    system = system_prompt(
+        opts.system_prompt, is_business(await provider.profiles.get_profile(user_id))
+    )
     examples = candidates.examples if opts.send_examples else []
     ai_run = AIRun(user_id=user_id, trigger=trigger, provider=conn.provider, model=conn.model)
     for start in range(0, len(groups), opts.batch_size):
@@ -304,7 +307,7 @@ async def run_after_sync(provider: DataProvider, user_id: UUID) -> RunSummary | 
     """After a bank sync: categorize what the rules missed, if the user turned that
     on. Never raises (a sync must not fail because of the AI)."""
     try:
-        saved = await provider.settings.get_settings(user_id)
+        saved = await provider.settings.get_settings(await household_of(provider, user_id))
         conn = connection_for(saved)
         if conn is None or not saved.ai_run_after_sync:
             return None

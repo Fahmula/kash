@@ -4,10 +4,13 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import Account, AccountCashFlow, AccountType
+from kash.owner import OWNER_USER_ID
+from kash.services import business
+from kash.services.ai.categorize import run_after_sync
 from kash.services.ledger import balances_after_pending
 from kash.services.transfers import mark_debt_payments
 from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
@@ -53,6 +56,7 @@ async def accounts(
     total_liabilities = total(liabilities, absolute=True)
     # for the "replacing which account?" choice on a new bank account (excluded ones too)
     by_name = sorted(account_list, key=lambda a: a.name.lower())
+    books = list(getattr(request.state, "profiles", None) or [])
 
     return get_templates(request).TemplateResponse(
         request=request,
@@ -72,6 +76,14 @@ async def accounts(
             "connections": conns,
             "all_accounts": by_name,
             "accounts_by_id": {a.id: a for a in by_name},
+            # "Move to other books" in the editor, and which books a new bank account
+            # goes to: shown once there is more than one profile
+            "book_list": books,
+            "tx_counts": {
+                str(a.id): await provider.accounts.count_transactions(a.id)
+                for a in account_list
+                if len(books) > 1
+            },
         },
     )
 
@@ -149,6 +161,31 @@ async def update_account(
                     notice=f"{marked} {noun} into this account no longer count as income.",
                 )
     return redirect_to("/accounts")
+
+
+@router.post("/accounts/{account_id}/move")
+async def move_account(
+    account_id: UUID,
+    provider: Provider,
+    profile_id: CurrentProfile,
+    background: BackgroundTasks,
+    to_profile: Annotated[UUID, Form()],
+) -> RedirectResponse:
+    """Move an account and its whole history to other books (ADR-023)."""
+    acc = in_profile(await provider.accounts.get_account(account_id), profile_id)
+    target = await provider.profiles.get_profile(to_profile)
+    if acc is None or target is None or target.owner_user_id != OWNER_USER_ID:
+        return redirect_to("/accounts", error="That account or those books no longer exist.")
+    if target.id == profile_id or target.archived_at is not None:
+        return redirect_to("/accounts")
+    result = await business.move_account(provider, acc, target)
+    background.add_task(run_after_sync, provider, target.id)
+    left = result.moved - result.categorized
+    noun = "transaction" if result.moved == 1 else "transactions"
+    notice = f"Moved {acc.name} and its {result.moved} {noun} to {target.name}."
+    if result.moved:
+        notice += f" {left} need a category there." if left > 0 else " Its rules filed all of them."
+    return redirect_to("/accounts", notice=notice)
 
 
 @router.post("/accounts/{account_id}/delete")

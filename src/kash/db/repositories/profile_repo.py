@@ -62,3 +62,17 @@ class SqlProfileRepository:
             await session.commit()
             await session.refresh(model)
             return _to_domain(model)
+
+    async def update_profile(self, profile: Profile) -> Profile:
+        """Save the name, settings, order and archive date (the kind never changes)."""
+        async with self._session_factory() as session:
+            model = await session.get(ProfileModel, profile.id)
+            if model is None:
+                raise ValueError(f"Profile {profile.id} not found")
+            model.name = profile.name
+            model.settings = profile.settings or None
+            model.sort_order = profile.sort_order
+            model.archived_at = profile.archived_at
+            await session.commit()
+            await session.refresh(model)
+            return _to_domain(model)

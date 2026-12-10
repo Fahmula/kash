@@ -195,6 +195,14 @@ class BankSyncResult(BaseDomainModel):
 # --- Categories ---
 
 
+class GroupKind(StrEnum):
+    """What the money in a group's categories counts as (ADR-023)."""
+
+    INCOME = "income"  # income; a business's revenue
+    COST_OF_SALES = "cost_of_sales"  # spending: a business's cost of goods sold
+    EXPENSE = "expense"  # spending
+
+
 class CategoryGroup(BaseDomainModel):
     id: UUID = Field(default_factory=uuid4)
     user_id: UUID
@@ -202,6 +210,7 @@ class CategoryGroup(BaseDomainModel):
     icon: str = "folder"
     color: str = "#64748b"
     sort_order: int = 0
+    kind: GroupKind = GroupKind.EXPENSE
     created_at: datetime = Field(default_factory=_utc_now)
 
 

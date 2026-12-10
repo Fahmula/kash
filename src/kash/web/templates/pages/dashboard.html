@@ -267,8 +267,8 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     <div class="flex items-center justify-between mb-4">
       <h3 class="font-bold text-sm text-slate-900">Cash Flow</h3>
       <div class="flex items-center gap-3 text-[0.625rem] font-medium">
-        <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Income</span>
-        <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Expenses</span>
+        <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> {{ words.income }}</span>
+        <span class="flex items-center gap-1 text-slate-600"><span class="w-2 h-2 rounded-full bg-rose-500"></span> {{ words.expenses }}</span>
       </div>
     </div>
 
@@ -290,22 +290,38 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 
   <div class="flex items-center justify-between text-xs pt-3">
     {% if summary.monthly_surplus >= 0 %}
-    <span class="text-slate-400 font-medium">Net surplus</span>
+    <span class="text-slate-400 font-medium">{{ words.net_surplus }}</span>
     <span class="font-bold text-emerald-600">{{ summary.monthly_surplus | money(sign=True) }}</span>
     {% else %}
-    <span class="text-slate-400 font-medium">Net deficit</span>
+    <span class="text-slate-400 font-medium">{{ words.net_deficit }}</span>
     <span class="font-bold text-rose-500">{{ summary.monthly_surplus | abs | money }}</span>
     {% endif %}
   </div>
 </div>
 {%- endmacro %}
 
+{% macro card_owner(cls="") -%}
+{# A business's money to and from its owner: transfers, not profit (ADR-023) #}
+<div class="{{ cls }} kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col gap-3">
+  <div>
+    <h3 class="font-bold text-sm text-slate-900">Owner draws &amp; contributions</h3>
+    <p class="text-[0.6875rem] text-slate-400">Money you took out and put in {{ period_phrase }}. Not part of profit.</p>
+  </div>
+  {% for label, amount, category, tint in [("Draws", biz.draws if biz else 0, biz.draw_category if biz else none, "text-slate-900"), ("Contributions", biz.contributions if biz else 0, biz.contribution_category if biz else none, "text-slate-900")] %}
+  <a {% if category %}href="/transactions?category_id={{ category }}&{{ range_query }}"{% endif %} class="flex items-center justify-between gap-2 text-sm rounded-xl px-3 py-2 bg-slate-50 hover:bg-slate-100 transition-colors">
+    <span class="text-slate-600">{{ label }}</span>
+    <span class="font-bold {{ tint }}">{{ amount | money }}</span>
+  </a>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
 {% macro card_stats(cls="") -%}
 <div class="{{ cls }} grid grid-cols-4 gap-4">
-  <!-- Total Banking Balance Card (Excludes Investments) -->
+  <!-- Banking balance card (excludes investments) -->
   <a href="/accounts" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-slate-300 hover:shadow-md transition-all cursor-pointer block group">
     <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">Total Banking Balance{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
+      <span class="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">{{ words.balance }}{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
       <span class="text-[0.625rem] text-slate-400 group-hover:text-emerald-600 font-semibold transition-colors">Accounts ›</span>
     </div>
     <div class="flex items-end justify-between gap-2">
@@ -323,9 +339,9 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 
   <!-- Income Card (Filterable) -->
   <a href="/transactions?type=income&{{ range_query }}" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer block group">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-500 group-hover:text-emerald-700 transition-colors">Income</span>
-      <span class="text-[0.625rem] text-slate-400 group-hover:text-emerald-600 font-semibold transition-colors">Filter ›</span>
+    <div class="flex items-center justify-between gap-2">
+      <span class="min-w-0 leading-tight text-xs font-medium text-slate-500 group-hover:text-emerald-700 transition-colors">{{ words.income }}</span>
+      <span class="shrink-0 text-[0.625rem] text-slate-400 group-hover:text-emerald-600 font-semibold transition-colors">Filter ›</span>
     </div>
     <div class="text-2xl font-extrabold tracking-tight text-emerald-600 mt-1.5 mb-1">
       {{ summary.monthly_income | money }}
@@ -338,9 +354,9 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 
   <!-- Expenses Card (Filterable) -->
   <a href="/transactions?type=expense&{{ range_query }}" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl hover:border-rose-300 hover:shadow-md transition-all cursor-pointer block group">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-500 group-hover:text-rose-700 transition-colors">Expenses</span>
-      <span class="text-[0.625rem] text-slate-400 group-hover:text-rose-600 font-semibold transition-colors">Filter ›</span>
+    <div class="flex items-center justify-between gap-2">
+      <span class="min-w-0 leading-tight text-xs font-medium text-slate-500 group-hover:text-rose-700 transition-colors">{{ words.expenses }}</span>
+      <span class="shrink-0 text-[0.625rem] text-slate-400 group-hover:text-rose-600 font-semibold transition-colors">Filter ›</span>
     </div>
     <div class="text-2xl font-extrabold tracking-tight text-rose-600 mt-1.5 mb-1">
       {{ summary.monthly_expenses | money }}
@@ -348,21 +364,22 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
     <div class="text-xs font-semibold">
       {{ delta(summary.monthly_expenses_delta_pct, false) }}
     </div>
+    {% if biz and biz.cogs %}<div class="text-[0.6875rem] text-slate-400 mt-0.5">{{ biz.cogs | money }} cost of goods · {{ biz.operating_expenses | money }} operating</div>{% endif %}
     {{ refund_note() }}
   </a>
 
   <!-- Surplus / Deficit Card (Filterable) -->
   {% set surplus = summary.monthly_surplus >= 0 %}
   <a href="/transactions?{{ range_query }}" class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl {% if surplus %}hover:border-blue-300{% else %}hover:border-rose-300{% endif %} hover:shadow-md transition-all cursor-pointer block group">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-medium text-slate-500 {% if surplus %}group-hover:text-blue-700{% else %}group-hover:text-rose-700{% endif %} transition-colors">{{ "Surplus" if surplus else "Deficit" }}</span>
-      <span class="text-[0.625rem] text-slate-400 {% if surplus %}group-hover:text-blue-600{% else %}group-hover:text-rose-600{% endif %} font-semibold transition-colors">Filter ›</span>
+    <div class="flex items-center justify-between gap-2">
+      <span class="min-w-0 leading-tight text-xs font-medium text-slate-500 {% if surplus %}group-hover:text-blue-700{% else %}group-hover:text-rose-700{% endif %} transition-colors">{{ words.surplus if surplus else words.deficit }}</span>
+      <span class="shrink-0 text-[0.625rem] text-slate-400 {% if surplus %}group-hover:text-blue-600{% else %}group-hover:text-rose-600{% endif %} font-semibold transition-colors">Filter ›</span>
     </div>
     <div class="text-2xl font-extrabold tracking-tight {% if surplus %}text-blue-600{% else %}text-rose-600{% endif %} mt-1.5 mb-1">
       {% if surplus %}{{ summary.monthly_surplus | money(sign=True) }}{% else %}{{ summary.monthly_surplus | abs | money }}{% endif %}
     </div>
     <div class="text-xs font-medium text-slate-400">
-      Cash available: {{ summary.available_funds | money }}
+      {% if biz %}{% if biz.margin is not none %}{{ "%.0f" | format(biz.margin) }}% margin{% else %}No revenue yet{% endif %}{% else %}Cash available: {{ summary.available_funds | money }}{% endif %}
     </div>
   </a>
 </div>
@@ -372,7 +389,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% if id == "balance" %}
 <a href="/accounts" class="block kash-hero-card relative overflow-hidden rounded-2xl p-5 hover:ring-2 hover:ring-white/20 transition-all cursor-pointer group">
   <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400 group-hover:text-white transition-colors">
-    <span>Total Banking Balance{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
+    <span>{{ words.balance }}{% if not range.is_current %} · {{ balance_as_of | day }}{% endif %}</span>
     <span class="text-[0.625rem] text-slate-500 group-hover:text-slate-300">View Accounts ›</span>
   </div>
   <div class="flex items-end justify-between gap-3">
@@ -391,14 +408,14 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
   <!-- Income Card -->
   <div class="kash-card rounded-2xl bg-white border border-slate-100 shadow-sm">
     <a href="/transactions?type=income&{{ range_query }}" class="block px-4 pt-4 group">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center">
-          <span class="kash-circle-badge bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition-colors">
+      <div class="flex items-center justify-between gap-1">
+        <div class="flex items-center min-w-0">
+          <span class="kash-circle-badge shrink-0 bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition-colors">
             {{ icon("arrow-up-right", "w-3.5 h-3.5") }}
           </span>
-          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-emerald-700">Income</span>
+          <span class="min-w-0 leading-tight text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-emerald-700">{{ words.income }}</span>
         </div>
-        <span class="text-[0.625rem] text-slate-400 group-hover:text-emerald-600">Filter ›</span>
+        <span class="shrink-0 text-[0.625rem] text-slate-400 group-hover:text-emerald-600">Filter ›</span>
       </div>
       <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-emerald-700 transition-colors">
         {{ summary.monthly_income | money }}
@@ -422,14 +439,14 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
   <!-- Expenses Card -->
   <div class="kash-card rounded-2xl bg-white border border-slate-100 shadow-sm">
     <a href="/transactions?type=expense&{{ range_query }}" class="block px-4 pt-4 group">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center">
-          <span class="kash-circle-badge bg-rose-50 text-rose-500 group-hover:bg-rose-100 transition-colors">
+      <div class="flex items-center justify-between gap-1">
+        <div class="flex items-center min-w-0">
+          <span class="kash-circle-badge shrink-0 bg-rose-50 text-rose-500 group-hover:bg-rose-100 transition-colors">
             {{ icon("arrow-down-right", "w-3.5 h-3.5") }}
           </span>
-          <span class="text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-rose-700">Expenses</span>
+          <span class="min-w-0 leading-tight text-xs font-semibold text-slate-600 ml-1.5 group-hover:text-rose-700">{{ words.expenses }}</span>
         </div>
-        <span class="text-[0.625rem] text-slate-400 group-hover:text-rose-600">Filter ›</span>
+        <span class="shrink-0 text-[0.625rem] text-slate-400 group-hover:text-rose-600">Filter ›</span>
       </div>
       <div class="text-xl font-bold tracking-tight text-slate-900 mt-2 group-hover:text-rose-700 transition-colors">
         {{ summary.monthly_expenses | money }}
@@ -460,7 +477,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif id == "net_flow" %}
 <div class="flex items-center justify-center -mt-1 pb-0.5">
   <a href="/transactions?{{ range_query }}" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold hover:scale-105 transition-all cursor-pointer {% if summary.monthly_surplus >= 0 %}bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100{% else %}bg-rose-50 text-rose-700 border border-rose-100 hover:bg-rose-100{% endif %}" title="View all transactions in this period">
-    <span>{% if summary.monthly_surplus >= 0 %}↑ {{ summary.monthly_surplus | money(sign=True) }} Surplus {{ period_phrase }}{% else %}↓ {{ summary.monthly_surplus | abs | money }} Deficit {{ period_phrase }}{% endif %}</span>
+    <span>{% if summary.monthly_surplus >= 0 %}↑ {{ summary.monthly_surplus | money(sign=True) }} {{ words.surplus }} {{ period_phrase }}{% else %}↓ {{ summary.monthly_surplus | abs | money }} {{ words.deficit }} {{ period_phrase }}{% endif %}</span>{% if biz and biz.margin is not none %}<span class="opacity-70">· {{ "%.0f" | format(biz.margin) }}%</span>{% endif %}
     <span class="text-[0.625rem] opacity-70">›</span>
   </a>
 </div>
@@ -519,6 +536,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif id == "sankey" %}{{ card_sankey(chart=sankey_mobile) }}
 {% elif id == "bills" %}{{ card_bills() }}
 {% elif id == "cash_flow" %}{{ card_cash_flow() }}
+{% elif id == "owner" %}{{ card_owner() }}
 {% endif %}
 {%- endmacro %}
 
@@ -532,6 +550,7 @@ openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{
 {% elif placed.id == "bills" %}{{ card_bills(cls) }}
 {% elif placed.id == "budget" %}{{ card_budget_desktop(cls) }}
 {% elif placed.id == "cash_flow" %}{{ card_cash_flow(cls) }}
+{% elif placed.id == "owner" %}{{ card_owner(cls) }}
 {% endif %}
 {%- endmacro %}
 
