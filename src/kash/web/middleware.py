@@ -91,8 +91,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
             target = path + (f"?{request.url.query}" if request.url.query else "")
             next_part = "" if target == "/" else f"?next={quote(target, safe='')}"
             return _to(request, f"/login{next_part}")
-        # Who is logged in. The data they see is the household's (OWNER_USER_ID, ADR-019).
+        # Who is logged in (ADR-019), and whose books they see: the personal profile, the
+        # only one for now (ADR-022; routes read it through deps.CurrentProfile).
         request.state.user_id = user.id
+        request.state.profile_id = OWNER_USER_ID
         request.state.is_owner = user.id == OWNER_USER_ID
         request.state.user_name = user.display_name  # greeting and sidebar
         saved = await get_data_provider().settings.get_settings(OWNER_USER_ID)

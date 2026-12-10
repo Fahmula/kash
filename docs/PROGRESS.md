@@ -199,6 +199,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-09-29 | Optional AI: one OpenAI-style client + presets, encrypted key, never required. | ADR-018 |
 | 2026-10-05 | Several logins per household share one set of data; owner invites by one-time link. | ADR-019 |
 | 2026-11-01 | Push notifications per person, through one httpx client; the app makes its own keys. | ADR-021 |
+| 2026-12-10 | Profiles hold the books: data tables point at `profiles`; the personal profile keeps the owner's id. | ADR-022 |
 
 ---
 

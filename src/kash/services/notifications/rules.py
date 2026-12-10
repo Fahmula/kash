@@ -39,6 +39,7 @@ from kash.services.ledger import (
 )
 from kash.services.notifications.prefs import NotificationPrefs
 from kash.services.notifications.push import Message
+from kash.services.profiles import household_profile_ids
 from kash.services.scheduler import Schedule
 
 BILL_LOOKBACK_DAYS = 60  # older missed bills stay quiet, so turning this on doesn't flood
@@ -64,7 +65,8 @@ class Alert:
 
 
 class Facts:
-    """The household's data during one check, read once however many people want it."""
+    """The household's data during one check, every profile's, read once however many people
+    want it. Bank connections are the household's own."""
 
     def __init__(self, provider: DataProvider, schedule: Schedule, now: datetime):
         self.provider = provider
@@ -78,18 +80,34 @@ class Facts:
             self._loaded[name] = await load()
         return self._loaded[name]
 
+    async def profiles(self) -> list[UUID]:
+        """The household's sets of books (ADR-022); every rule looks at all of them."""
+        result: list[UUID] = await self._once(
+            "profiles", lambda: household_profile_ids(self.provider)
+        )
+        return result
+
     async def bills(self) -> list[tuple[Bill, list[BillOccurrence]]]:
         async def load() -> list[tuple[Bill, list[BillOccurrence]]]:
-            bills = await self.provider.bills.list_bills(OWNER_USER_ID, status=BillStatus.ACTIVE)
+            bills = [
+                b
+                for p in await self.profiles()
+                for b in await self.provider.bills.list_bills(p, status=BillStatus.ACTIVE)
+            ]
             return [(b, await self.provider.bills.list_occurrences(b.id)) for b in bills]
 
         result: list[tuple[Bill, list[BillOccurrence]]] = await self._once("bills", load)
         return result
 
     async def accounts(self) -> list[Account]:
-        result: list[Account] = await self._once(
-            "accounts", lambda: self.provider.accounts.list_accounts(OWNER_USER_ID)
-        )
+        async def load() -> list[Account]:
+            return [
+                a
+                for p in await self.profiles()
+                for a in await self.provider.accounts.list_accounts(p)
+            ]
+
+        result: list[Account] = await self._once("accounts", load)
         return result
 
     async def connections(self) -> list[BankConnection]:
@@ -101,10 +119,16 @@ class Facts:
 
     async def _category_ids(self) -> tuple[set[UUID], set[UUID]]:
         async def load() -> tuple[set[UUID], set[UUID]]:
-            categories = await self.provider.categories.list_categories(
-                OWNER_USER_ID, include_hidden=True
-            )
-            groups = await self.provider.categories.list_groups(OWNER_USER_ID)
+            categories = [
+                c
+                for p in await self.profiles()
+                for c in await self.provider.categories.list_categories(p, include_hidden=True)
+            ]
+            groups = [
+                g
+                for p in await self.profiles()
+                for g in await self.provider.categories.list_groups(p)
+            ]
             return income_category_ids(groups, categories), {
                 c.id for c in categories if c.is_transfer
             }
@@ -119,11 +143,15 @@ class Facts:
         async def load() -> list[Transaction]:
             income, _ = await self._category_ids()
             accounts = {a.id: a for a in await self.accounts()}
-            found = await self.provider.transactions.list_transactions(
-                OWNER_USER_ID,
-                start_date=self.today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
-                limit=MAX_TRANSACTIONS,
-            )
+            found = [
+                t
+                for p in await self.profiles()
+                for t in await self.provider.transactions.list_transactions(
+                    p,
+                    start_date=self.today - timedelta(days=CATEGORY_LOOKBACK_DAYS),
+                    limit=MAX_TRANSACTIONS,
+                )
+            ]
             return [t for t in found if as_counted(t, accounts.get(t.account_id), income)]
 
         transactions: list[Transaction] = await self._once("transactions", load)
@@ -133,7 +161,9 @@ class Facts:
         """Each account's balance as the app shows it, pending transactions included."""
 
         async def load() -> dict[UUID, Decimal]:
-            pending = await self.provider.transactions.pending_totals(OWNER_USER_ID)
+            pending: dict[UUID, Decimal] = {}
+            for p in await self.profiles():
+                pending.update(await self.provider.transactions.pending_totals(p))
             return balances_after_pending(await self.accounts(), pending)
 
         result: dict[UUID, Decimal] = await self._once("balances", load)
@@ -289,7 +319,12 @@ async def budgets_exceeded(facts: Facts, prefs: NotificationPrefs) -> list[Alert
     """Once a month per category, and again if one that got close then goes over."""
     period = f"{facts.today:%Y-%m}"
     alerts = []
-    for line in await facts.provider.budgets.get_budget_progress(OWNER_USER_ID, period):
+    lines = [
+        line
+        for p in await facts.profiles()
+        for line in await facts.provider.budgets.get_budget_progress(p, period)
+    ]
+    for line in lines:
         over = line.pct_used > Decimal(100)
         if not over and (prefs.budget_percent >= 100 or line.pct_used < prefs.budget_percent):
             continue

@@ -35,8 +35,8 @@ from kash.db.base import Base, JsonType, TimestampMixin
 
 
 class UserModel(Base, TimestampMixin):
-    """A login. The owner row (OWNER_USER_ID) holds the household's data; other rows are
-    people the owner invited, who log in to the same data (0016)."""
+    """A login. The owner row (OWNER_USER_ID) is the household; other rows are people the
+    owner invited, who log in to the same data (0016). The data itself belongs to profiles."""
 
     __tablename__ = "users"
 
@@ -65,38 +65,60 @@ class UserModel(Base, TimestampMixin):
     bank_connections: Mapped[list[BankConnectionModel]] = relationship(
         "BankConnectionModel", back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class ProfileModel(Base, TimestampMixin):
+    """A set of books (0022, ADR-022). Every data table's ``user_id`` points here. The personal
+    profile's id is OWNER_USER_ID, the same value as the owner's login in ``users``."""
+
+    __tablename__ = "profiles"
+    __table_args__ = (Index("idx_profiles_owner", "owner_user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # personal | business
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # The household (its owner's login): whose people may open these books
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    settings: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Relationships
+    owner: Mapped[UserModel] = relationship("UserModel")  # saved before its profiles
     accounts: Mapped[list[AccountModel]] = relationship(
-        "AccountModel", back_populates="user", cascade="all, delete-orphan"
+        "AccountModel", back_populates="profile", cascade="all, delete-orphan"
     )
     category_groups: Mapped[list[CategoryGroupModel]] = relationship(
-        "CategoryGroupModel", back_populates="user", cascade="all, delete-orphan"
+        "CategoryGroupModel", back_populates="profile", cascade="all, delete-orphan"
     )
     categories: Mapped[list[CategoryModel]] = relationship(
-        "CategoryModel", back_populates="user", cascade="all, delete-orphan"
+        "CategoryModel", back_populates="profile", cascade="all, delete-orphan"
     )
     transactions: Mapped[list[TransactionModel]] = relationship(
-        "TransactionModel", back_populates="user", cascade="all, delete-orphan"
+        "TransactionModel", back_populates="profile", cascade="all, delete-orphan"
     )
     rules: Mapped[list[RuleModel]] = relationship(
-        "RuleModel", back_populates="user", cascade="all, delete-orphan"
+        "RuleModel", back_populates="profile", cascade="all, delete-orphan"
     )
     bills: Mapped[list[BillModel]] = relationship(
-        "BillModel", back_populates="user", cascade="all, delete-orphan"
+        "BillModel", back_populates="profile", cascade="all, delete-orphan"
     )
     bill_detection_candidates: Mapped[list[BillDetectionCandidateModel]] = relationship(
-        "BillDetectionCandidateModel", back_populates="user", cascade="all, delete-orphan"
+        "BillDetectionCandidateModel", back_populates="profile", cascade="all, delete-orphan"
     )
     bill_dismissals: Mapped[list[BillDismissalModel]] = relationship(
-        "BillDismissalModel", back_populates="user", cascade="all, delete-orphan"
+        "BillDismissalModel", back_populates="profile", cascade="all, delete-orphan"
     )
     recurring_transactions: Mapped[list[RecurringTransactionModel]] = relationship(
-        "RecurringTransactionModel", back_populates="user", cascade="all, delete-orphan"
+        "RecurringTransactionModel", back_populates="profile", cascade="all, delete-orphan"
     )
     budgets: Mapped[list[BudgetModel]] = relationship(
-        "BudgetModel", back_populates="user", cascade="all, delete-orphan"
+        "BudgetModel", back_populates="profile", cascade="all, delete-orphan"
     )
     goals: Mapped[list[GoalModel]] = relationship(
-        "GoalModel", back_populates="user", cascade="all, delete-orphan"
+        "GoalModel", back_populates="profile", cascade="all, delete-orphan"
     )
 
 
@@ -242,7 +264,7 @@ class AccountModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     connection_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -282,7 +304,7 @@ class AccountModel(Base, TimestampMixin):
     institution_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="accounts")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="accounts")
     connection: Mapped[BankConnectionModel | None] = relationship(
         "BankConnectionModel", back_populates="accounts"
     )
@@ -300,7 +322,7 @@ class CategoryGroupModel(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -312,7 +334,7 @@ class CategoryGroupModel(Base):
     )
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="category_groups")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="category_groups")
     categories: Mapped[list[CategoryModel]] = relationship(
         "CategoryModel", back_populates="group", cascade="all, delete-orphan"
     )
@@ -330,7 +352,7 @@ class CategoryModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     group_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -347,7 +369,7 @@ class CategoryModel(Base, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="categories")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="categories")
     group: Mapped[CategoryGroupModel | None] = relationship(
         "CategoryGroupModel", back_populates="categories"
     )
@@ -374,7 +396,7 @@ class TransactionModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     account_id: Mapped[uuid.UUID] = mapped_column(
@@ -411,7 +433,7 @@ class TransactionModel(Base, TimestampMixin):
     fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="transactions")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="transactions")
     account: Mapped[AccountModel] = relationship("AccountModel", back_populates="transactions")
     category: Mapped[CategoryModel | None] = relationship(
         "CategoryModel", back_populates="transactions"
@@ -469,7 +491,7 @@ class RuleModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -489,7 +511,7 @@ class RuleModel(Base, TimestampMixin):
     actions: Mapped[list[dict[str, Any]]] = mapped_column(JsonType, default=list, nullable=False)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="rules")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="rules")
 
 
 class BillModel(Base, TimestampMixin):
@@ -501,7 +523,7 @@ class BillModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     account_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -529,7 +551,7 @@ class BillModel(Base, TimestampMixin):
     detected_automatically: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="bills")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="bills")
     account: Mapped[AccountModel | None] = relationship("AccountModel")
     category: Mapped[CategoryModel | None] = relationship("CategoryModel")
     occurrences: Mapped[list[BillOccurrenceModel]] = relationship(
@@ -584,7 +606,7 @@ class BillDetectionCandidateModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     merchant_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -613,7 +635,9 @@ class BillDetectionCandidateModel(Base, TimestampMixin):
     next_estimated_date: Mapped[date] = mapped_column(Date, nullable=False)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="bill_detection_candidates")
+    profile: Mapped[ProfileModel] = relationship(
+        "ProfileModel", back_populates="bill_detection_candidates"
+    )
     suggested_category: Mapped[CategoryModel | None] = relationship("CategoryModel")
     suggested_account: Mapped[AccountModel | None] = relationship("AccountModel")
 
@@ -629,7 +653,7 @@ class BillDismissalModel(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     normalized_merchant: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -639,7 +663,7 @@ class BillDismissalModel(Base):
     )
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="bill_dismissals")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="bill_dismissals")
 
 
 class RecurringTransactionModel(Base, TimestampMixin):
@@ -651,7 +675,7 @@ class RecurringTransactionModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     account_id: Mapped[uuid.UUID] = mapped_column(
@@ -674,7 +698,9 @@ class RecurringTransactionModel(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="recurring_transactions")
+    profile: Mapped[ProfileModel] = relationship(
+        "ProfileModel", back_populates="recurring_transactions"
+    )
     account: Mapped[AccountModel] = relationship("AccountModel")
     category: Mapped[CategoryModel | None] = relationship("CategoryModel")
 
@@ -709,7 +735,7 @@ class AISuggestionModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     transaction_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False
@@ -737,7 +763,7 @@ class AIRunModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     trigger: Mapped[str] = mapped_column(String(20), nullable=False)  # manual | sync
@@ -764,7 +790,7 @@ class BudgetModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     category_id: Mapped[uuid.UUID] = mapped_column(
@@ -782,7 +808,7 @@ class BudgetModel(Base, TimestampMixin):
     )
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="budgets")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="budgets")
     category: Mapped[CategoryModel] = relationship("CategoryModel", back_populates="budgets")
 
 
@@ -795,7 +821,7 @@ class GoalModel(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -809,7 +835,7 @@ class GoalModel(Base, TimestampMixin):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Relationships
-    user: Mapped[UserModel] = relationship("UserModel", back_populates="goals")
+    profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="goals")
 
 
 class MerchantIconModel(Base):

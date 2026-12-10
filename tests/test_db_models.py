@@ -14,6 +14,7 @@ from kash.db.models import (
     BudgetModel,
     CategoryGroupModel,
     CategoryModel,
+    ProfileModel,
     TransactionModel,
     TransactionSplitModel,
     UserModel,
@@ -41,6 +42,9 @@ async def test_numeric_decimal_precision(async_session: AsyncSession):
         hashed_password="hash",
     )
     async_session.add(user)
+    async_session.add(
+        ProfileModel(id=user.id, kind="personal", name="Personal", owner_user_id=user.id)
+    )
     await async_session.flush()
 
     exact_balance = Decimal("123456789.9876")
@@ -69,6 +73,9 @@ async def test_cascade_delete_user(async_session: AsyncSession):
         hashed_password="hash",
     )
     async_session.add(user)
+    async_session.add(
+        ProfileModel(id=user.id, kind="personal", name="Personal", owner_user_id=user.id)
+    )
     await async_session.flush()
 
     account = AccountModel(
@@ -133,6 +140,9 @@ async def test_unique_budget_constraint(async_session: AsyncSession):
     """Verify unique constraint on (user_id, category_id, period) in budgets table."""
     user = UserModel(id=uuid.uuid4(), email="budget_uq@example.com", hashed_password="hash")
     async_session.add(user)
+    async_session.add(
+        ProfileModel(id=user.id, kind="personal", name="Personal", owner_user_id=user.id)
+    )
     await async_session.flush()
 
     cat = CategoryModel(id=uuid.uuid4(), user_id=user.id, name="Utilities")
@@ -167,6 +177,9 @@ async def test_transaction_split_cascade(async_session: AsyncSession):
     """Verify transaction splits are automatically removed when parent transaction is deleted."""
     user = UserModel(id=uuid.uuid4(), email="splits@example.com", hashed_password="hash")
     async_session.add(user)
+    async_session.add(
+        ProfileModel(id=user.id, kind="personal", name="Personal", owner_user_id=user.id)
+    )
     await async_session.flush()
 
     account = AccountModel(

@@ -43,7 +43,14 @@ from kash.services.ai.providers import (
     is_plain_http_to_remote,
 )
 from kash.services.security import encrypt_credentials
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to, safe_local_path
+from kash.web.deps import (
+    OWNER_USER_ID,
+    CurrentProfile,
+    Provider,
+    get_templates,
+    redirect_to,
+    safe_local_path,
+)
 
 router = APIRouter()
 
@@ -230,14 +237,15 @@ HISTORY_STATUSES = (
 )
 
 
-async def _history(provider: Provider, limit: int) -> tuple[list[HistoryRow], int]:
+async def _history(
+    provider: Provider, profile_id: UUID, limit: int
+) -> tuple[list[HistoryRow], int]:
     """What the AI categorized or passed on, newest first: (rows, total)."""
     categories = {
-        c.id: c
-        for c in await provider.categories.list_categories(OWNER_USER_ID, include_hidden=True)
+        c.id: c for c in await provider.categories.list_categories(profile_id, include_hidden=True)
     }
     rows = [
-        s for s in await provider.ai.list_suggestions(OWNER_USER_ID) if s.status in HISTORY_STATUSES
+        s for s in await provider.ai.list_suggestions(profile_id) if s.status in HISTORY_STATUSES
     ]
     rows.sort(key=lambda s: s.resolved_at or s.created_at, reverse=True)
     history = []
@@ -256,11 +264,15 @@ async def _history(provider: Provider, limit: int) -> tuple[list[HistoryRow], in
 
 
 @router.get("/ai/review", response_class=HTMLResponse)
-async def ai_review(request: Request, provider: Provider, show: str = "") -> HTMLResponse:
+async def ai_review(
+    request: Request, provider: Provider, profile_id: CurrentProfile, show: str = ""
+) -> HTMLResponse:
     """Recent AI categorizations (with Undo), rule proposals, and a manual run."""
     saved = await provider.settings.get_settings(OWNER_USER_ID)
-    candidates = await find_candidates(provider, OWNER_USER_ID)
-    history, total = await _history(provider, RECENT_ALL if show == "all" else RECENT_SHOWN)
+    candidates = await find_candidates(provider, profile_id)
+    history, total = await _history(
+        provider, profile_id, RECENT_ALL if show == "all" else RECENT_SHOWN
+    )
     return get_templates(request).TemplateResponse(
         request=request,
         name="pages/ai_review.html",
@@ -273,21 +285,23 @@ async def ai_review(request: Request, provider: Provider, show: str = "") -> HTM
             "history": history,
             "history_total": total,
             "show_all": show == "all",
-            "proposals": await rule_proposals.find_proposals(provider, OWNER_USER_ID),
-            "ai_conditions": await rule_proposals.ai_added_conditions(provider, OWNER_USER_ID),
+            "proposals": await rule_proposals.find_proposals(provider, profile_id),
+            "ai_conditions": await rule_proposals.ai_added_conditions(provider, profile_id),
             "candidates": candidates,
-            "retry_count": len(await retryable(provider, OWNER_USER_ID)),
-            "runs": await provider.ai.list_runs(OWNER_USER_ID, limit=10),
+            "retry_count": len(await retryable(provider, profile_id)),
+            "runs": await provider.ai.list_runs(profile_id, limit=10),
         },
     )
 
 
 @router.get("/ai/run/preview", response_class=HTMLResponse)
-async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
+async def ai_run_preview(
+    request: Request, provider: Provider, profile_id: CurrentProfile
+) -> HTMLResponse:
     """Exactly what the first request would contain (nothing is sent)."""
     saved = await provider.settings.get_settings(OWNER_USER_ID)
     opts = ai_options.from_stored(saved.ai_options)
-    candidates = await find_candidates(provider, OWNER_USER_ID)
+    candidates = await find_candidates(provider, profile_id)
     batch = candidates.groups[: opts.batch_size]
     request_data = (
         build_request(
@@ -316,17 +330,19 @@ async def ai_run_preview(request: Request, provider: Provider) -> HTMLResponse:
 
 
 @router.post("/ai/run")
-async def ai_run(provider: Provider, background: BackgroundTasks) -> RedirectResponse:
+async def ai_run(
+    provider: Provider, profile_id: CurrentProfile, background: BackgroundTasks
+) -> RedirectResponse:
     """Categorize every eligible uncategorized transaction now (in the background)."""
     conn = connection_for(await provider.settings.get_settings(OWNER_USER_ID))
     if conn is None:
         return redirect_to("/ai/review", error="Turn on AI categorization in Settings first.")
     if categorize.is_running():
         return redirect_to("/ai/review", notice="AI is already categorizing. Refresh in a moment.")
-    groups = len((await find_candidates(provider, OWNER_USER_ID)).groups)
+    groups = len((await find_candidates(provider, profile_id)).groups)
     if not groups:
         return redirect_to("/ai/review", notice="Nothing to categorize.")
-    background.add_task(run_categorization, provider, OWNER_USER_ID, AIClient(conn))
+    background.add_task(run_categorization, provider, profile_id, AIClient(conn))
     noun = "merchant" if groups == 1 else "merchants"
     return redirect_to(
         "/ai/review", notice=f"Categorizing {groups} {noun}. Refresh in a moment to see results."
@@ -335,7 +351,10 @@ async def ai_run(provider: Provider, background: BackgroundTasks) -> RedirectRes
 
 @router.post("/ai/ask-again")
 async def ai_ask_again(
-    provider: Provider, background: BackgroundTasks, ids: Annotated[str, Form()] = ""
+    provider: Provider,
+    profile_id: CurrentProfile,
+    background: BackgroundTasks,
+    ids: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     """Ask the AI again about "No answer" transactions (the ones in ``ids``, or all of
     them when empty), with the current prompt and settings."""
@@ -348,10 +367,10 @@ async def ai_ask_again(
         return redirect_to("/ai/review", error="Unknown suggestion.")
     if categorize.is_running():
         return redirect_to("/ai/review", notice="AI is already categorizing. Refresh in a moment.")
-    count = len(await retryable(provider, OWNER_USER_ID, suggestion_ids))
+    count = len(await retryable(provider, profile_id, suggestion_ids))
     if not count:
         return redirect_to("/ai/review", notice="Nothing to ask again.")
-    background.add_task(ask_again, provider, OWNER_USER_ID, AIClient(conn), suggestion_ids)
+    background.add_task(ask_again, provider, profile_id, AIClient(conn), suggestion_ids)
     noun = "transaction" if count == 1 else "transactions"
     return redirect_to(
         "/ai/review", notice=f"Asking the AI again about {count} {noun}. Refresh in a moment."
@@ -360,7 +379,10 @@ async def ai_ask_again(
 
 @router.post("/ai/accept")
 async def ai_accept_guess(
-    provider: Provider, ids: Annotated[str, Form()], next: Annotated[str, Form()] = ""
+    provider: Provider,
+    profile_id: CurrentProfile,
+    ids: Annotated[str, Form()],
+    next: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
     """Use the AI's guess for these transactions (it was below the confidence threshold).
     ``next``: where to go afterwards (a page on this site); default the AI page."""
@@ -369,33 +391,37 @@ async def ai_accept_guess(
         suggestion_ids = [UUID(part) for part in ids.split(",") if part]
     except ValueError:
         return redirect_to(target, error="Unknown suggestion.")
-    accepted = await accept_guesses(provider, OWNER_USER_ID, suggestion_ids)
+    accepted = await accept_guesses(provider, profile_id, suggestion_ids)
     if not accepted:
         return redirect_to(target, notice="Nothing to apply; it was already categorized.")
     noun = "transaction" if len(accepted) == 1 else "transactions"
     message = f"Categorized {len(accepted)} {noun} with the AI's guess."
-    added = await rule_proposals.auto_apply(provider, OWNER_USER_ID, set(accepted))
+    added = await rule_proposals.auto_apply(provider, profile_id, set(accepted))
     if added:
         message = f"{message} {rule_proposals.added_notice(added)}"
     return redirect_to(target, notice=message)
 
 
 @router.post("/ai/undo")
-async def ai_undo(provider: Provider, ids: Annotated[str, Form()]) -> RedirectResponse:
+async def ai_undo(
+    provider: Provider, profile_id: CurrentProfile, ids: Annotated[str, Form()]
+) -> RedirectResponse:
     """Take back categories the AI applied; the transactions are uncategorized again."""
     try:
         suggestion_ids = [UUID(part) for part in ids.split(",") if part]
     except ValueError:
         return redirect_to("/ai/review", error="Unknown suggestion.")
-    undone = await undo_suggestions(provider, OWNER_USER_ID, suggestion_ids)
+    undone = await undo_suggestions(provider, profile_id, suggestion_ids)
     noun = "transaction" if undone == 1 else "transactions"
     return redirect_to("/ai/review", notice=f"Undone for {undone} {noun}; now uncategorized.")
 
 
 @router.post("/ai/proposals/{key}/apply")
-async def ai_apply_proposal(key: str, provider: Provider) -> RedirectResponse:
+async def ai_apply_proposal(
+    key: str, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Approve a rule proposal."""
-    proposal = await rule_proposals.apply_proposal(provider, OWNER_USER_ID, key)
+    proposal = await rule_proposals.apply_proposal(provider, profile_id, key)
     if proposal is None:
         return redirect_to("/ai/review", error="That proposal no longer applies.")
     target = (
@@ -411,14 +437,18 @@ async def ai_apply_proposal(key: str, provider: Provider) -> RedirectResponse:
 
 
 @router.post("/ai/proposals/{key}/dismiss")
-async def ai_dismiss_proposal(key: str, provider: Provider) -> RedirectResponse:
-    await rule_proposals.dismiss_proposal(provider, OWNER_USER_ID, key)
+async def ai_dismiss_proposal(
+    key: str, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
+    await rule_proposals.dismiss_proposal(provider, profile_id, key)
     return redirect_to("/ai/review", notice="Proposal dismissed.")
 
 
 @router.post("/ai/rules/{rule_id}/conditions/{index}/remove")
-async def ai_remove_condition(rule_id: UUID, index: int, provider: Provider) -> RedirectResponse:
+async def ai_remove_condition(
+    rule_id: UUID, index: int, provider: Provider, profile_id: CurrentProfile
+) -> RedirectResponse:
     """Remove a condition the AI added (never one the user wrote)."""
-    if await rule_proposals.remove_ai_condition(provider, OWNER_USER_ID, rule_id, index):
+    if await rule_proposals.remove_ai_condition(provider, profile_id, rule_id, index):
         return redirect_to("/ai/review", notice="AI condition removed.")
     return redirect_to("/ai/review", error="That condition no longer exists.")

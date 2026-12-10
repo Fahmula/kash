@@ -26,6 +26,7 @@ from kash.services.reports import balance_series, line_chart, record_snapshots
 from kash.services.sankey import Sankey
 from kash.web.deps import (
     OWNER_USER_ID,
+    CurrentProfile,
     DateRange,
     Provider,
     dashboard_range,
@@ -152,10 +153,10 @@ def sankey_for(
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(
-    request: Request, provider: Provider, period: str | None = None
+    request: Request, provider: Provider, profile_id: CurrentProfile, period: str | None = None
 ) -> HTMLResponse:
     """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month)."""
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     rng = dashboard_range(period)
     saved = await provider.settings.get_settings(user_id)
     await record_snapshots(provider, user_id)  # daily balances for net worth history
@@ -310,7 +311,7 @@ async def dashboard(
             "categories": [c for c in all_categories if not c.is_hidden],
             "accounts": accounts,
             "account_names": {a.id: a.name for a in accounts},
-            "rule_choices": await rule_choices(provider, all_categories),
+            "rule_choices": await rule_choices(provider, user_id, all_categories),
         },
     )
 

@@ -12,6 +12,7 @@ from kash.db.repositories.dashboard_repo import SqlDashboardRepository
 from kash.db.repositories.goal_repo import SqlGoalRepository
 from kash.db.repositories.merchant_icon_repo import SqlMerchantIconRepository
 from kash.db.repositories.notification_repo import SqlNotificationRepository
+from kash.db.repositories.profile_repo import SqlProfileRepository
 from kash.db.repositories.rule_repo import SqlRuleRepository
 from kash.db.repositories.settings_repo import SqlSettingsRepository
 from kash.db.repositories.transaction_repo import SqlTransactionRepository
@@ -29,6 +30,7 @@ from kash.domain.protocols import (
     GoalRepository,
     MerchantIconRepository,
     NotificationRepository,
+    ProfileRepository,
     RuleRepository,
     SettingsRepository,
     TransactionRepository,
@@ -52,6 +54,7 @@ class DatabaseDataProvider(DataProvider):
         self._bank_connections = SqlBankConnectionRepository(self._session_factory)
         self._settings = SqlSettingsRepository(self._session_factory)
         self._users = SqlUserRepository(self._session_factory)
+        self._profiles = SqlProfileRepository(self._session_factory)
         self._ai = SqlAIRepository(self._session_factory)
         self._merchant_icons = SqlMerchantIconRepository(self._session_factory)
         self._notifications = SqlNotificationRepository(self._session_factory)
@@ -99,6 +102,10 @@ class DatabaseDataProvider(DataProvider):
     @property
     def users(self) -> UserRepository:
         return self._users
+
+    @property
+    def profiles(self) -> ProfileRepository:
+        return self._profiles
 
     @property
     def ai(self) -> AIRepository:

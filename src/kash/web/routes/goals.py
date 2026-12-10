@@ -9,15 +9,15 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from kash.domain.models import Goal
-from kash.web.deps import OWNER_USER_ID, Provider, get_templates, redirect_to
+from kash.web.deps import CurrentProfile, Provider, get_templates, redirect_to
 
 router = APIRouter()
 
 
 @router.get("/goals", response_class=HTMLResponse)
-async def goals(request: Request, provider: Provider) -> HTMLResponse:
+async def goals(request: Request, provider: Provider, profile_id: CurrentProfile) -> HTMLResponse:
     """Savings goals with overall progress."""
-    goals_list = await provider.goals.list_goals(OWNER_USER_ID)
+    goals_list = await provider.goals.list_goals(profile_id)
     total_saved = sum((g.current_amount for g in goals_list), Decimal("0"))
     total_target = sum((g.target_amount for g in goals_list), Decimal("0"))
     overall_pct = (
@@ -40,6 +40,7 @@ async def goals(request: Request, provider: Provider) -> HTMLResponse:
 @router.post("/goals/new")
 async def create_goal(
     provider: Provider,
+    profile_id: CurrentProfile,
     name: Annotated[str, Form()],
     target_amount: Annotated[Decimal, Form()],
     current_amount: Annotated[Decimal, Form()] = Decimal("0.00"),
@@ -54,7 +55,7 @@ async def create_goal(
     await provider.goals.create_goal(
         Goal(
             id=uuid4(),
-            user_id=OWNER_USER_ID,
+            user_id=profile_id,
             name=name.strip(),
             target_amount=target_amount,
             current_amount=current_amount,

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from kash.db.models import BillDetectionCandidateModel, UserModel
+from kash.db.models import BillDetectionCandidateModel, ProfileModel, UserModel
 from kash.db.repositories.provider import DatabaseDataProvider
 from kash.db.session import create_engine_and_factory, init_db
 from kash.domain.models import (
@@ -40,6 +40,9 @@ async def db_provider():
             hashed_password="hash",
         )
         session.add(user)
+        session.add(
+            ProfileModel(id=user_id, kind="personal", name="Personal", owner_user_id=user_id)
+        )
         await session.commit()
 
     provider = DatabaseDataProvider(session_factory=session_factory)

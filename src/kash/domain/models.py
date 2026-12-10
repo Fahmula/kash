@@ -478,6 +478,32 @@ class Goal(BaseDomainModel):
         return min(100, int((self.current_amount / self.target_amount * 100).to_integral_value()))
 
 
+# --- Profiles ---
+
+
+class ProfileKind(StrEnum):
+    """What a set of books is for (docs/BUSINESS_PROFILE.md)."""
+
+    PERSONAL = "personal"
+    BUSINESS = "business"
+
+
+class Profile(BaseDomainModel):
+    """A separate set of books: its own accounts, transactions, categories, rules, bills.
+
+    Every data row's ``user_id`` is a profile id. The personal profile keeps the id
+    ``OWNER_USER_ID``, which is also the owner's login in ``users`` (ADR-022).
+    """
+
+    id: UUID = Field(default_factory=uuid4)
+    kind: ProfileKind = ProfileKind.PERSONAL
+    name: str
+    owner_user_id: UUID  # the household: whose logins may open it
+    settings: dict[str, Any] = Field(default_factory=dict)  # empty = defaults
+    sort_order: int = 0
+    archived_at: datetime | None = None
+
+
 # --- Users ---
 
 

@@ -10,9 +10,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from kash.domain.models import CategoryBudgetProgress
 from kash.services.ledger import cash_flow_transactions, spending_by_category
 from kash.web.deps import (
-    OWNER_USER_ID,
+    CurrentProfile,
     Provider,
     get_templates,
+    in_profile,
     income_category_ids,
     month_window,
     redirect_to,
@@ -23,13 +24,15 @@ router = APIRouter()
 
 
 @router.get("/budget", response_class=HTMLResponse)
-async def budget(request: Request, provider: Provider, month: str | None = None) -> HTMLResponse:
+async def budget(
+    request: Request, provider: Provider, profile_id: CurrentProfile, month: str | None = None
+) -> HTMLResponse:
     """Budget vs. actual for a month.
 
     Categories with a budget show progress against it. Spending in categories
     without a budget is listed too (with a zero budget) so nothing is hidden.
     """
-    user_id = OWNER_USER_ID
+    user_id = profile_id
     window = month_window(month)
 
     progress = list(await provider.budgets.get_budget_progress(user_id, window.period))
@@ -105,6 +108,7 @@ async def budget(request: Request, provider: Provider, month: str | None = None)
 @router.post("/budget/set")
 async def set_budget(
     provider: Provider,
+    profile_id: CurrentProfile,
     category_id: Annotated[UUID, Form()],
     amount: Annotated[str, Form()] = "",
     period: Annotated[str, Form()] = "",
@@ -113,6 +117,8 @@ async def set_budget(
     """Set, change, or remove (amount 0) a category's budget from this month on."""
     window = month_window(period.strip() or None)
     back = {"month": window.period} if period.strip() else {}
+    if in_profile(await provider.categories.get_category(category_id), profile_id) is None:
+        return redirect_to("/budget", **back, error="That category no longer exists.")
     if remove:
         value = Decimal("0")
     else:
@@ -121,7 +127,7 @@ async def set_budget(
         except (InvalidOperation, ValueError):
             return redirect_to("/budget", **back, error="Enter a budget amount.")
     await provider.budgets.set_category_budget(
-        user_id=OWNER_USER_ID,
+        user_id=profile_id,
         category_id=category_id,
         period=window.period,
         amount=value,

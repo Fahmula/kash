@@ -31,6 +31,7 @@ from kash.services.ai.categorize import run_after_sync
 from kash.services.bank.sync import BankSyncService
 from kash.services.bills.service import after_import_hook
 from kash.services.cron import CronError, CronExpression, validate_for_sync
+from kash.services.profiles import household_profile_ids
 from kash.services.reports import record_snapshots
 
 logger = logging.getLogger(__name__)
@@ -196,8 +197,9 @@ async def _sync_all(provider: DataProvider, bank_providers: dict[str, BankProvid
             )
         else:
             ok += 1  # saved (possibly with warnings, which the sync logged)
-    await record_snapshots(provider, OWNER_USER_ID)
-    await run_after_sync(provider, OWNER_USER_ID)  # no-op unless AI is on
+    for profile_id in await household_profile_ids(provider):
+        await record_snapshots(provider, profile_id)
+        await run_after_sync(provider, profile_id)  # no-op unless AI is on
     logger.info(
         "bank_sync scheduled done connections=%d ok=%d partial=%d failed=%d",
         len(outcomes),

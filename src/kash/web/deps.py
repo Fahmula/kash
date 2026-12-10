@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Annotated, cast
+from typing import Annotated, Protocol, cast
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -22,12 +22,14 @@ from kash.services.ledger import income_category_ids
 __all__ = [
     "OWNER_USER_ID",
     "BankProviders",
+    "CurrentProfile",
     "DateRange",
     "MonthWindow",
     "Provider",
     "get_bank_providers",
     "get_data_provider",
     "get_templates",
+    "in_profile",
     "income_category_ids",
     "dashboard_range",
     "month_window",
@@ -54,6 +56,27 @@ def get_bank_providers() -> dict[str, BankProvider]:
 
 Provider = Annotated[DataProvider, Depends(get_data_provider)]
 BankProviders = Annotated[dict[str, BankProvider], Depends(get_bank_providers)]
+
+
+def current_profile(request: Request) -> UUID:
+    """The profile (set of books) this request reads and writes (ADR-022). The middleware
+    picks it; for now that is always the personal profile, whose id is OWNER_USER_ID.
+    ``OWNER_USER_ID`` itself still means the household (settings, logins, bank connections)."""
+    return cast(UUID, getattr(request.state, "profile_id", OWNER_USER_ID))
+
+
+CurrentProfile = Annotated[UUID, Depends(current_profile)]
+
+
+class _InBooks(Protocol):
+    @property
+    def user_id(self) -> UUID: ...
+
+
+def in_profile[T: _InBooks](row: T | None, profile_id: UUID) -> T | None:
+    """``row`` if it belongs to this profile, else None: another profile's rows are
+    treated as missing, so an id from other books can't be read or changed here."""
+    return row if row is not None and row.user_id == profile_id else None
 
 
 def get_templates(request: Request) -> Jinja2Templates:
@@ -125,14 +148,14 @@ def month_window(period: str | None, today: date | None = None) -> MonthWindow:
 
 
 async def rule_choices(
-    provider: DataProvider, categories: Sequence[Category]
+    provider: DataProvider, profile_id: UUID, categories: Sequence[Category]
 ) -> list[dict[str, str]]:
     """Categorization rules that set a category, for "add to existing rule" pickers."""
     from kash.services.rules.engine import rule_category_id
 
     names = {str(c.id): c.name for c in categories}
     choices = []
-    for rule in await provider.rules.list_rules(OWNER_USER_ID, rule_type="categorization"):
+    for rule in await provider.rules.list_rules(profile_id, rule_type="categorization"):
         cat_id = rule_category_id(rule)
         if cat_id and cat_id in names:
             choices.append(

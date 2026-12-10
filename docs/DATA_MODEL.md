@@ -4,17 +4,18 @@
 
 ```mermaid
 erDiagram
-    users ||--o{ accounts : owns
+    users ||--o{ profiles : keeps
     users ||--o{ bank_connections : owns
-    users ||--o{ categories : configures
-    users ||--o{ category_groups : configures
-    users ||--o{ rules : defines
-    users ||--o{ bills : manages
-    users ||--o{ bill_detection_candidates : reviews
-    users ||--o{ bill_dismissals : excludes
-    users ||--o{ recurring_transactions : schedules
-    users ||--o{ budgets : plans
     users ||--o| user_settings : has
+    profiles ||--o{ accounts : owns
+    profiles ||--o{ categories : configures
+    profiles ||--o{ category_groups : configures
+    profiles ||--o{ rules : defines
+    profiles ||--o{ bills : manages
+    profiles ||--o{ bill_detection_candidates : reviews
+    profiles ||--o{ bill_dismissals : excludes
+    profiles ||--o{ recurring_transactions : schedules
+    profiles ||--o{ budgets : plans
 
     bank_connections ||--o{ accounts : synchronizes
 
@@ -40,7 +41,7 @@ erDiagram
 All monetary values are strictly typed as `NUMERIC(18, 4)` in PostgreSQL and represented as Python `Decimal`. All primary keys use UUID v4.
 
 ### 2.1 `users`
-A login. The owner row (`OWNER_USER_ID`) holds the household's data; other rows are people the owner invited, who log in to the same data (ADR-019).
+A login. The owner row (`OWNER_USER_ID`) is the household: its settings and bank connections hang off it. Other rows are people the owner invited, who log in to the same data (ADR-019). The books belong to profiles (2.1a).
 ```sql
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -56,6 +57,23 @@ CREATE TABLE users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+```
+
+### 2.1a `profiles`
+A set of books (ADR-022): personal or business. Every data table's `user_id` is a profile id. The personal profile's id is `OWNER_USER_ID`, the same as the owner's login, so the rows from before profiles needed no change (migration 0022). The household's tables (`user_settings`, `bank_connections`, `merchant_icons`) and each login's (`push_subscriptions`, `notifications_sent`) still point at `users`.
+```sql
+CREATE TABLE profiles (
+    id UUID PRIMARY KEY,                        -- the personal profile: OWNER_USER_ID
+    kind VARCHAR(20) NOT NULL,                  -- 'personal' or 'business'
+    name VARCHAR(100) NOT NULL,
+    owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- the household
+    settings JSONB,                             -- per-profile settings (none yet)
+    sort_order INTEGER NOT NULL DEFAULT 0,      -- after the personal profile, which is first
+    archived_at TIMESTAMPTZ,                    -- hidden from lists; rows kept
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_profiles_owner ON profiles(owner_user_id);
 ```
 
 ### 2.2 `user_settings`
@@ -99,7 +117,7 @@ Financial accounts (checking, savings, credit cards, loans, cash).
 ```sql
 CREATE TABLE accounts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     connection_id UUID REFERENCES bank_connections(id) ON DELETE SET NULL,
     name VARCHAR(255) NOT NULL,
     account_type VARCHAR(50) NOT NULL, -- 'checking', 'savings', 'credit_card', 'cash', 'investment', 'loan'
@@ -124,7 +142,7 @@ Hierarchical spending classification.
 ```sql
 CREATE TABLE category_groups (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     name VARCHAR(100) NOT NULL,
     sort_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -132,7 +150,7 @@ CREATE TABLE category_groups (
 
 CREATE TABLE categories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     group_id UUID REFERENCES category_groups(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     icon VARCHAR(50) NOT NULL DEFAULT 'tag', -- Lucide icon identifier
@@ -152,7 +170,7 @@ The immutable ledger of financial movements.
 ```sql
 CREATE TABLE transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     date DATE NOT NULL,
@@ -198,7 +216,7 @@ User-defined categorization and normalization rules.
 ```sql
 CREATE TABLE rules (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     name VARCHAR(255) NOT NULL,
     priority INT NOT NULL DEFAULT 0,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -216,7 +234,7 @@ Tracks payment liabilities, due dates, and links to actual transactions.
 ```sql
 CREATE TABLE bills (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     name VARCHAR(255) NOT NULL,
@@ -253,7 +271,7 @@ Stores auto-detected recurring patterns awaiting user confirmation and dismissed
 ```sql
 CREATE TABLE bill_detection_candidates (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     merchant_name VARCHAR(255) NOT NULL,
     normalized_merchant VARCHAR(255) NOT NULL,
     detected_frequency VARCHAR(50) NOT NULL,
@@ -272,7 +290,7 @@ CREATE TABLE bill_detection_candidates (
 
 CREATE TABLE bill_dismissals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     normalized_merchant VARCHAR(255) NOT NULL,
     reason VARCHAR(50) DEFAULT 'user_dismissed',
     dismissed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -285,7 +303,7 @@ General recurring movements (income salary, inter-account transfers) kept separa
 ```sql
 CREATE TABLE recurring_transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     type VARCHAR(20) NOT NULL, -- 'income', 'expense', 'transfer'
@@ -348,7 +366,7 @@ Monthly category allocations.
 ```sql
 CREATE TABLE budgets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
     period VARCHAR(7) NOT NULL, -- Format 'YYYY-MM', e.g. '2025-04'
     budgeted_amount NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
