@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "components/report_tabs.html" import report_tabs %}
+
+{% block title %}Profit and loss - Kash{% endblock %}
+{% block header_title %}Reports{% endblock %}
+
+{% macro amount(value, href, always=false) -%}
+  {%- if value is none or (value == 0 and not always) -%}<span class="text-base-content/30">—</span>
+  {%- elif href -%}<a href="{{ href }}" class="hover:underline decoration-dotted underline-offset-2">{{ value | money }}</a>
+  {%- else -%}{{ value | money }}{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="space-y-5 max-w-6xl mx-auto">
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div class="space-y-3">
+      {{ report_tabs("pl") }}
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-base-content">Profit and loss</h2>
+        <p class="text-sm text-base-content/60">{{ span }} · cash basis: a sale counts when the money lands.</p>
+      </div>
+    </div>
+    <a href="/reports/profit-and-loss.csv?{{ csv_query }}" hx-boost="false" class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-2 bg-base-100 border border-base-300 hover:bg-base-200 text-xs font-semibold rounded-xl">
+      {{ icon("download", "w-3.5 h-3.5") }} Export CSV
+    </a>
+  </div>
+
+  <!-- What the report covers: changes apply at once -->
+  <form id="pl-choice" method="get" action="/reports/profit-and-loss" class="flex flex-wrap items-end gap-2">
+    <select name="range" aria-label="Date range" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100"
+      onchange="if (this.value === 'custom') { document.getElementById('pl-dates').classList.remove('hidden'); } else { this.form.requestSubmit(); }">
+      {% for key, label in range_labels.items() %}
+      <option value="{{ key }}" {% if key == choice.key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="period" aria-label="Columns" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100" onchange="this.form.requestSubmit()">
+      {% for key, label in period_labels.items() %}
+      <option value="{{ key.value }}" {% if key == choice.period %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label class="flex items-center gap-2 px-3 py-1.5 bg-base-100 border border-base-300 rounded-xl text-sm font-medium cursor-pointer">
+      <input type="checkbox" name="compare" value="1" class="checkbox checkbox-xs" {% if choice.compare %}checked{% endif %} onchange="this.form.requestSubmit()" />
+      Compare with previous
+    </label>
+    <div id="pl-dates" class="{% if choice.key != 'custom' %}hidden {% endif %}flex flex-wrap items-end gap-2">
+      <label class="flex flex-col gap-0.5 text-xs font-semibold text-base-content/70">
+        From
+        <input type="date" name="start" value="{{ choice.start.isoformat() }}" class="px-3 py-1.5 bg-base-100 border border-base-300 rounded-xl text-sm text-base-content" />
+      </label>
+      <label class="flex flex-col gap-0.5 text-xs font-semibold text-base-content/70">
+        To
+        <input type="date" name="end" value="{{ choice.end.isoformat() }}" class="px-3 py-1.5 bg-base-100 border border-base-300 rounded-xl text-sm text-base-content" />
+      </label>
+      <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl">Show</button>
+    </div>
+  </form>
+
+  <!-- The range in four numbers -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="kash-card p-4 bg-base-100 border border-base-300 rounded-2xl shadow-sm">
+      <p class="text-xs font-medium text-base-content/60">Revenue</p>
+      <p class="mt-1 text-xl font-bold tracking-tight text-emerald-600">{{ revenue | money }}</p>
+    </div>
+    <div class="kash-card p-4 bg-base-100 border border-base-300 rounded-2xl shadow-sm">
+      <p class="text-xs font-medium text-base-content/60">{{ "Costs & expenses" if has_cost_of_sales else "Operating expenses" }}</p>
+      <p class="mt-1 text-xl font-bold tracking-tight text-rose-600">{{ costs | money }}</p>
+    </div>
+    <div class="kash-card p-4 bg-base-100 border border-base-300 rounded-2xl shadow-sm">
+      <p class="text-xs font-medium text-base-content/60">{{ "Operating profit" if profit >= 0 else "Operating loss" }}</p>
+      <p class="mt-1 text-xl font-bold tracking-tight {% if profit >= 0 %}text-blue-600{% else %}text-rose-600{% endif %}">{{ profit | money }}</p>
+      {% if margin is not none %}<p class="text-xs text-base-content/50">{{ margin }}% of revenue</p>{% endif %}
+    </div>
+    <div class="kash-card p-4 bg-base-100 border border-base-300 rounded-2xl shadow-sm">
+      <p class="text-xs font-medium text-base-content/60">Owner draws</p>
+      <p class="mt-1 text-xl font-bold tracking-tight text-base-content">{{ draws | money }}</p>
+      <p class="text-xs text-base-content/50">Not part of profit</p>
+    </div>
+  </div>
+
+  {% if empty %}
+  <div class="kash-card p-8 bg-base-100 border border-base-300 rounded-2xl shadow-sm text-center">
+    <p class="font-semibold text-base-content">Nothing counted from {{ span }}.</p>
+    <p class="mt-1 text-sm text-base-content/60">Revenue and expenses show here once this business's accounts have transactions in that range.</p>
+  </div>
+  {% else %}
+  <!-- One column per period; the first column stays put while the rest scroll on a phone -->
+  <div class="kash-card bg-base-100 border border-base-300 rounded-2xl shadow-sm overflow-hidden">
+    <div class="overflow-x-auto" id="pl-scroll">
+      <table class="w-full text-sm" id="pl-table">
+        <thead>
+          <tr class="border-b border-base-300 text-xs text-base-content/60">
+            <th scope="col" class="sticky left-0 z-10 bg-base-100 text-left font-semibold px-4 py-2.5 min-w-[9.5rem]"><span class="sr-only">Line</span></th>
+            {% for head in heads %}
+            <th scope="col" class="px-3 py-2.5 text-right font-semibold whitespace-nowrap{% if loop.index > period_count %} bg-base-200/50{% endif %}">
+              {{ head.label }}{% if head.note %}<span class="block font-normal text-[0.625rem] text-base-content/50">{{ head.note }}</span>{% endif %}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          {% if row.style == "heading" %}
+          <tr>
+            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1 whitespace-nowrap">{{ row.label }}</th>
+            <td colspan="{{ heads | length }}"></td>
+          </tr>
+          {% else %}
+          {% if row.style == "owner" and loop.previtem.style != "owner" %}
+          <tr class="border-t-2 border-dashed border-base-300">
+            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1 whitespace-nowrap">Not part of profit</th>
+            <td colspan="{{ heads | length }}"></td>
+          </tr>
+          {% endif %}
+          {% set strong = row.style in ("total", "profit") %}
+          <tr class="{% if row.style == 'total' %}border-t border-base-300 font-semibold{% elif row.style == 'profit' %}border-t border-base-300 font-bold{% elif row.style == 'margin' %}text-xs text-base-content/60{% endif %}">
+            <th scope="row" class="sticky left-0 z-10 bg-base-100 text-left px-4 py-2 {% if row.style == 'line' %}pl-7 font-normal text-base-content/80{% elif row.style == 'total' %}font-semibold{% elif row.style == 'profit' %}font-bold{% else %}font-normal{% endif %}">
+              <span class="block max-w-[14rem] truncate" title="{{ row.label }}">{{ row.label }}</span>
+            </th>
+            {% for value, href in row.cells %}
+            <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap{% if loop.index > period_count %} bg-base-200/50{% endif %}{% if row.style == 'profit' and value is not none %} {{ 'text-blue-600' if value >= 0 else 'text-rose-600' }}{% endif %}">
+              {%- if row.style == "margin" -%}
+                {%- if value is none -%}<span class="text-base-content/30">—</span>{%- else -%}{{ value }}%{%- endif -%}
+              {%- else -%}
+                {{ amount(value, href, always=strong) }}
+              {%- endif -%}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <script>
+    // Too wide to fit (a phone, or many months): open on the newest periods and the total
+    (function () {
+      var box = document.getElementById("pl-scroll");
+      if (box && box.scrollWidth > box.clientWidth) box.scrollLeft = box.scrollWidth;
+    })();
+  </script>
+  <p class="text-xs text-base-content/50">Each amount opens its transactions. Transfers, card payments and loans aren't counted; owner draws and contributions are shown below the profit.</p>
+  {% endif %}
+</div>
+{% endblock %}

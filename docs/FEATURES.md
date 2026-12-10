@@ -205,6 +205,7 @@ Interactive, server-rendered visual reports.
 4. **Net Worth History**: Line chart of asset total minus liability total over time.
 5. **Custom Date Range Filter**: Flexible range selection (Last 30 Days, This Month, Last Month, Year-to-Date, All Time, Custom Range).
 6. **Data Export**: Export filtered reports or complete ledgers to CSV and JSON formats.
+7. **Profit and loss** (a business's books): revenue, cost of goods sold, gross profit, operating expenses and operating profit with its margin, one column per month, quarter or year, for this year, last year, the last 12 months or a custom range, with a total and an optional column for the previous span. Owner draws and contributions show below the profit. Cash basis. Every category amount opens its transactions; CSV export by category.
 
 ---
 
