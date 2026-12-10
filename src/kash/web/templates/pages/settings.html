@@ -533,7 +533,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
     {% if app_businesses %}
     <!-- Connected apps: other apps that send a business's invoices (ADR-025) -->
     <div id="apps" class="{{ shown('apps') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
-      {% call section_head("link", "bg-sky-50 text-sky-600", "Connected apps") %}Let another app, such as your invoicing app, send a business's invoices to Kash and see when they're paid. An app sees only the invoices it sent, never your transactions or accounts. <a href="/settings/api" class="font-semibold text-emerald-600 hover:underline">API reference ›</a>{% endcall %}
+      {% call section_head("link", "bg-sky-50 text-sky-600", "Connected apps") %}Let another app, such as your invoicing app, send a business's invoices to Kash and see when they're paid. An app sees only the invoices it sent and, if you let it, the profit and loss; never your transactions or accounts. <a href="/settings/api" class="font-semibold text-emerald-600 hover:underline">API reference ›</a>{% endcall %}
 
       {% if new_token %}
       <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
@@ -636,7 +636,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
                 {{ category_select(book, "") }}
               </label>
             </div>
-            {{ scope_fields(app_scopes.keys() | list) }}
+            {{ scope_fields(app_default_scopes) }}
             <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl">Connect and make a token</button>
           </form>
         </details>

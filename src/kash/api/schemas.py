@@ -4,7 +4,7 @@ counts in Decimal, and JSON numbers become floats that lose cents."""
 import re
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema, field_validator
@@ -197,6 +197,52 @@ class ReceivableList(BaseModel):
     receivables: list[ReceivableOut]
     next_cursor: str | None = Field(
         description="Pass as cursor for the next page; null at the end."
+    )
+
+
+SectionName = Literal["revenue", "cost_of_goods_sold", "operating_expenses"]
+PeriodName = Literal["month", "quarter", "year"]
+PERIODS: tuple[str, ...] = get_args(PeriodName)
+
+
+class ReportTotals(BaseModel):
+    revenue: str = Field(description="Deposits that count as revenue, net of refunds to customers.")
+    cost_of_goods_sold: str
+    gross_profit: str = Field(description="revenue - cost_of_goods_sold.")
+    operating_expenses: str = Field(description="Every other cost, net of refunds from vendors.")
+    operating_profit: str = Field(description="gross_profit - operating_expenses.")
+    owner_draws: str = Field(description="Money the owner took out. Not in the profit.")
+    owner_contributions: str = Field(description="Money the owner put in. Not in the profit.")
+
+
+class ReportPeriod(ReportTotals):
+    start: date = Field(description="The first period starts at the report's start.")
+    end: date = Field(description="The last period ends at the report's end.")
+
+
+class ReportLine(BaseModel):
+    section: SectionName
+    name: str = Field(description="The category's name in Kash.")
+    uncategorized: bool = Field(
+        description="True for the money no category claimed (its name is Kash's own)."
+    )
+    amounts: list[str] = Field(description="One per period, in the order of periods.")
+    total: str
+
+
+class ProfitAndLossOut(BaseModel):
+    basis: Literal["cash"] = Field(
+        description="Counted when the money moved in the business's bank accounts."
+    )
+    currency: str
+    start: date
+    end: date
+    period: PeriodName
+    periods: list[ReportPeriod]
+    total: ReportTotals = Field(description="The whole range.")
+    lines: list[ReportLine] = Field(
+        description="By category: revenue, then cost of goods sold, then operating expenses; "
+        "largest first within each, the uncategorized last."
     )
 
 

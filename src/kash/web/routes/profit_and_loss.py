@@ -21,7 +21,6 @@ from kash.web.deps import CurrentProfile, Provider, ShownProfile, get_templates
 router = APIRouter()
 
 PAGE = "/reports/profit-and-loss"
-HISTORY_LIMIT = 200_000
 RANGE_LABELS = {
     "this_year": "This year",
     "last_year": "Last year",
@@ -195,23 +194,16 @@ def table(
 async def _report(
     provider: Provider, profile: Profile, choice: Choice
 ) -> tuple[pl.ProfitAndLoss, list[Head], list[Row]]:
-    owner = owner_categories(profile)
     compare = pl.previous_range(choice.start, choice.end, choice.key != "custom")
-    earliest = min(choice.start, compare[0]) if choice.compare else choice.start
-    report = pl.build(
-        await provider.transactions.list_transactions(
-            profile.id, start_date=earliest, end_date=choice.end, limit=HISTORY_LIMIT
-        ),
-        await provider.accounts.list_accounts(profile.id),
-        await provider.categories.list_groups(profile.id),
-        await provider.categories.list_categories(profile.id, include_hidden=True),
+    report = await pl.for_profile(
+        provider,
+        profile,
         choice.start,
         choice.end,
         choice.period,
-        owner=owner,
         compare=compare if choice.compare else None,
     )
-    heads, rows = table(report, choice, owner)
+    heads, rows = table(report, choice, owner_categories(profile))
     return report, heads, rows
 
 

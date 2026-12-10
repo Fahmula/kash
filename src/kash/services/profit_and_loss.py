@@ -17,7 +17,8 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
-from kash.domain.models import Account, Category, CategoryGroup, Transaction
+from kash.domain.models import Account, Category, CategoryGroup, Profile, Transaction
+from kash.domain.protocols import DataProvider
 from kash.services import formatting
 from kash.services.dates import shift_months
 from kash.services.ledger import (
@@ -27,9 +28,11 @@ from kash.services.ledger import (
     cost_of_sales_category_ids,
     income_category_ids,
 )
+from kash.services.profiles import owner_categories
 
 ZERO = Decimal("0")
 MAX_COLUMNS = 24  # past this, months become quarters and quarters years
+HISTORY_LIMIT = 200_000  # transactions read for one report
 
 
 class Period(StrEnum):
@@ -279,6 +282,32 @@ def build(
         contributions[:width], contributions[last] if last is not None else ZERO
     )
     return report
+
+
+async def for_profile(
+    provider: DataProvider,
+    profile: Profile,
+    start: date,
+    end: date,
+    period: Period,
+    compare: tuple[date, date] | None = None,
+) -> ProfitAndLoss:
+    """A business's profit and loss from its own books: what Reports → Profit and loss
+    and the API's report show."""
+    earliest = min(start, compare[0]) if compare else start
+    return build(
+        await provider.transactions.list_transactions(
+            profile.id, start_date=earliest, end_date=end, limit=HISTORY_LIMIT
+        ),
+        await provider.accounts.list_accounts(profile.id),
+        await provider.categories.list_groups(profile.id),
+        await provider.categories.list_categories(profile.id, include_hidden=True),
+        start,
+        end,
+        period,
+        owner=owner_categories(profile),
+        compare=compare,
+    )
 
 
 def span_label(start: date, end: date) -> str:

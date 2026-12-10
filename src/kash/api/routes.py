@@ -10,7 +10,7 @@ import base64
 import binascii
 import math
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -107,15 +107,23 @@ async def caller(request: Request, provider: Provider) -> Caller:
 AnyScope = Annotated[Caller, Depends(caller)]
 
 
-async def receivables_scope(who: AnyScope) -> Caller:
-    if ApiScope.RECEIVABLES.value not in who.app.scopes:
-        raise ApiError(
-            403, "insufficient_scope", "This app's token doesn't have the receivables scope."
-        )
-    return who
+def needs(scope: ApiScope) -> Callable[[Caller], Awaitable[Caller]]:
+    """A dependency that lets through only apps given ``scope`` in Settings."""
+
+    async def check(who: AnyScope) -> Caller:
+        if scope.value not in who.app.scopes:
+            raise ApiError(
+                403,
+                "insufficient_scope",
+                f"This app's token doesn't have the {scope.value} scope: give it in Kash under"
+                " Settings → Connected apps.",
+            )
+        return who
+
+    return check
 
 
-Receivables = Annotated[Caller, Depends(receivables_scope)]
+Receivables = Annotated[Caller, Depends(needs(ApiScope.RECEIVABLES))]
 ExternalId = Annotated[
     str,
     Path(
@@ -129,7 +137,8 @@ ExternalId = Annotated[
 
 
 def money(value: Decimal) -> str:
-    return format(value.quantize(CENT), "f")
+    """Exactly two decimals; a zero is never "-0.00"."""
+    return format(value.quantize(CENT) + 0, "f")
 
 
 def timestamp(value: datetime | None) -> str:
