@@ -10,8 +10,11 @@ flowchart TD
         HTMX["HTMX 2.x Engine (Partial Swaps)"]
     end
 
+    ConnectedApp["Connected App (Bearer token)"]
+
     subgraph App["Application Tier (FastAPI Web Server)"]
-        Router["FastAPI Route Handlers (HTML & API)"]
+        Router["FastAPI Route Handlers (HTML)"]
+        ApiV1["API v1 (/api/v1, token auth, JSON)"]
         Templates["Jinja2 Templates + DaisyUI / Tailwind"]
         
         subgraph Services["Domain Services (Business Logic)"]
@@ -42,6 +45,8 @@ flowchart TD
     MobileUI --> HTMX
     DesktopUI --> HTMX
     HTMX --> Router
+    ConnectedApp --> ApiV1
+    ApiV1 --> Services
     Router --> Templates
     Router --> Services
     Services --> RepoInterface
@@ -76,6 +81,7 @@ flowchart TD
 - The only implementation is `DatabaseDataProvider` (SQLAlchemy async, SQLite or PostgreSQL). There is no demo or in-memory mode; templates contain no hardcoded figures.
 - On startup Kash creates the schema and seeds default categories and rules for the owner (`seed_initial_defaults`).
 - Records belong to a profile, one set of books (ADR-022): the personal one, whose id is `OWNER_USER_ID` (`src/kash/owner.py`), or a business. The middleware picks the profile from the `kash_profile` cookie and routes read it with `CurrentProfile`. `OWNER_USER_ID` in code means only the household, whose logins, settings and bank connections all profiles share (`household_of` in `services/profiles.py`). What counts in a business's books (group kinds, owner draws, the deposit default) is ADR-023, in `services/business.py`. Receivables and the deposits that pay them are ADR-024, in `services/receivables.py`; what bill and receivable matching share is in `services/matching.py`.
+- The API for other apps (ADR-025, `docs/API.md`) is its own FastAPI app in `src/kash/api/`, mounted at `/api/v1`: bearer tokens instead of the login cookie, JSON errors, its own OpenAPI (shown behind the login at Settings → Connected apps → API reference). The web middleware lets `/api/` through untouched. Tokens, scopes and limits are in `services/connected_apps.py`; what an app's PUT and void do to a receivable is in `services/receivables.py` (`save_from_app`, `void_from_app`).
 - HTML routes live in `src/kash/web/routes/` (one module per screen). Shared dependencies (`get_data_provider`, `get_bank_providers`, month helpers, safe redirects) are in `src/kash/web/deps.py`. Tests swap the bank provider through FastAPI dependency overrides.
 - Account balances: bank-linked accounts take their balance from the bank on each sync; only manual accounts keep a running balance from their transactions (see ADR-009).
 

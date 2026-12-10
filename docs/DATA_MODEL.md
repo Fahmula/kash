@@ -402,7 +402,7 @@ CREATE INDEX idx_receivable_matches_transaction ON receivable_matches(transactio
 CREATE TABLE receivables (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- a business profile
-    client_id UUID, -- the app that sent it; NULL = added in Kash (FK with the API, 0025)
+    client_id UUID REFERENCES api_clients(id) ON DELETE SET NULL, -- the app that sent it (0025); NULL = added in Kash, or its app was removed
     external_id VARCHAR(200), -- the app's own id
     customer_name VARCHAR(255) NOT NULL,
     customer_ref VARCHAR(200), -- the app's customer id; groups payer names when given
@@ -419,6 +419,7 @@ CREATE TABLE receivables (
     paid_by VARCHAR(10), -- auto | confirmed | manual
     match_id UUID REFERENCES receivable_matches(id) ON DELETE SET NULL,
     void_reason VARCHAR(20), -- cancelled | paid_elsewhere | written_off
+    voided_at TIMESTAMPTZ, -- 0025
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -442,4 +443,27 @@ CREATE TABLE customer_payer_names ( -- learned when a match is applied or confir
     CONSTRAINT uq_customer_payer UNIQUE (user_id, customer_key, payer_key)
 );
 ```
-A business's `profiles.settings.match_threshold` is the score at which a match is applied without asking: 90 (the default), 95, 100, or `"ask"`.
+A business's `profiles.settings.match_threshold` is the score at which a match is applied without asking: 90 (the default), 95, 100, or `"ask"`. Kash sets receivables' `created_at` and `updated_at` itself (with microseconds, also on SQLite); `updated_at` moves only when a saved field changes, which the API's change feed relies on (ADR-025).
+
+### 2.14 `api_clients`
+Apps connected to a business through the API (ADR-025, migration 0025, `docs/API.md`).
+```sql
+CREATE TABLE api_clients (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- a business profile
+    name VARCHAR(100) NOT NULL,
+    scopes JSON NOT NULL, -- ["receivables"]
+    revenue_category_id UUID REFERENCES categories(id) ON DELETE SET NULL, -- NULL = the business's
+    token_hash VARCHAR(64) NOT NULL, -- SHA-256 of the token, never the token
+    token_hint VARCHAR(16) NOT NULL, -- "kash_7Hq2…"
+    token_created_at TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ, -- written at most once a minute
+    disabled_at TIMESTAMPTZ, -- set = turned off
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX ix_api_clients_token_hash ON api_clients(token_hash);
+CREATE INDEX idx_api_clients_user ON api_clients(user_id);
+```
+Removing an app sets its receivables' `client_id` to NULL: they stay, as if added by hand.

@@ -157,6 +157,7 @@
             {% if r.payer_hints %}<dt class="text-slate-500">Pays as</dt><dd class="text-slate-800">{{ r.payer_hints | join(", ") }}</dd>{% endif %}
             {% if r.source_url %}<dt class="text-slate-500">Invoice</dt><dd><a href="{{ r.source_url }}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Open</a></dd>{% endif %}
             {% if r.notes %}<dt class="text-slate-500">Notes</dt><dd class="text-slate-800 whitespace-pre-line">{{ r.notes }}</dd>{% endif %}
+            {% if r.client_id %}<dt class="text-slate-500">Sent by</dt><dd class="text-slate-800">{{ app_names.get(r.client_id, "a connected app") }} (change it there)</dd>{% endif %}
           </dl>
 
           <form method="post" action="/receivables/{{ r.id }}/paid" class="space-y-2">

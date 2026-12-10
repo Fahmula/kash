@@ -890,7 +890,7 @@ class ReceivableMatchModel(Base, TimestampMixin):
 
 class ReceivableModel(Base, TimestampMixin):
     """Money a customer owes a business (0024, ADR-024). ``client_id`` NULL = added by
-    hand; otherwise the connected app that sent it (its foreign key comes in 0025)."""
+    hand, or its app was removed; otherwise the connected app that sent it (0025)."""
 
     __tablename__ = "receivables"
     __table_args__ = (
@@ -903,7 +903,9 @@ class ReceivableModel(Base, TimestampMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
-    client_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("api_clients.id", ondelete="SET NULL"), nullable=True
+    )
     external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
     customer_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -928,6 +930,7 @@ class ReceivableModel(Base, TimestampMixin):
         nullable=True,
     )
     void_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
@@ -962,4 +965,30 @@ class CustomerPayerNameModel(Base):
     payer_key: Mapped[str] = mapped_column(String(255), nullable=False)
     learned_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ApiClientModel(Base, TimestampMixin):
+    """An app connected to a business profile (0025, ADR-025): its token's hash, never
+    the token, and what the token may do."""
+
+    __tablename__ = "api_clients"
+    __table_args__ = (Index("idx_api_clients_user", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    scopes: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
+    revenue_category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    token_hint: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

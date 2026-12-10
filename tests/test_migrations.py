@@ -370,3 +370,58 @@ def test_0024_adds_receivables_and_takes_them_away(tmp_path) -> None:
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert tables == tables_before
     con.close()
+
+
+API_CLIENTS = "e7a1c3f5b208"
+
+
+def test_0025_adds_api_clients_and_keeps_every_receivable(tmp_path) -> None:
+    """api_clients is new; receivables gets voided_at and a client_id foreign key
+    (SET NULL), keeping its rows, indexes and the match items that point at it."""
+    db = tmp_path / "apps.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db}")
+    command.upgrade(config, RECEIVABLES)
+    con = sqlite3.connect(db)
+    _seed_books(con)
+    con.execute(
+        "INSERT INTO receivable_matches (id, user_id, transaction_id, score, reasons, status)"
+        " VALUES ('m1', ?, 't1', 90, '[]', 'applied')",
+        (OWNER_HEX,),
+    )
+    con.execute(
+        "INSERT INTO receivables (id, user_id, customer_name, amount, issued_on, due_on,"
+        " payer_hints, status, match_id) VALUES ('r1', ?, 'Northwind', 3350, '2026-12-01',"
+        " '2026-12-31', '[]', 'paid', 'm1')",
+        (OWNER_HEX,),
+    )
+    con.execute("INSERT INTO receivable_match_items (match_id, receivable_id) VALUES ('m1', 'r1')")
+    con.commit()
+    keys_before = _foreign_keys(con, "receivables")
+    rows_before = con.execute("SELECT * FROM receivables").fetchall()
+    indexes_before = set(con.execute("SELECT name, sql FROM sqlite_master WHERE type='index'"))
+    con.close()
+
+    command.upgrade(config, API_CLIENTS)
+
+    con = sqlite3.connect(db)
+    assert ("user_id", "profiles", "CASCADE") in _foreign_keys(con, "api_clients")
+    assert _foreign_keys(con, "receivables") == keys_before | {
+        ("client_id", "api_clients", "SET NULL")
+    }
+    assert [row[:-1] for row in con.execute("SELECT * FROM receivables")] == rows_before
+    assert con.execute("SELECT voided_at FROM receivables").fetchall() == [(None,)]
+    assert con.execute("SELECT * FROM receivable_match_items").fetchall() == [("m1", "r1")]
+    assert indexes_before <= set(
+        con.execute("SELECT name, sql FROM sqlite_master WHERE type='index'")
+    )
+    con.close()
+
+    command.downgrade(config, RECEIVABLES)
+
+    con = sqlite3.connect(db)
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "api_clients" not in tables
+    assert _foreign_keys(con, "receivables") == keys_before
+    assert con.execute("SELECT * FROM receivables").fetchall() == rows_before
+    assert con.execute("SELECT * FROM receivable_match_items").fetchall() == [("m1", "r1")]
+    con.close()

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}API reference - Kash{% endblock %}
+{% block header_title %}API reference{% endblock %}
+
+{% block content %}
+{% set method_tint = {"GET": "text-sky-700 bg-sky-50", "PUT": "text-amber-700 bg-amber-50", "POST": "text-emerald-700 bg-emerald-50"} %}
+{% set card = "kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6" %}
+<div class="flex flex-col gap-5 max-w-4xl mx-auto pb-4">
+
+  <div class="space-y-2">
+    <a href="/settings?section=apps#apps" class="inline-flex items-center gap-1.5 -ml-1 py-1 text-sm font-semibold text-base-content/70 hover:text-base-content transition-colors">{{ icon("arrow-left", "w-4 h-4") }}Connected apps</a>
+    <h2 class="text-2xl font-extrabold tracking-tight">{{ api_info.title }}, version {{ api_info.version }}</h2>
+    {% for para in api_about %}<p class="text-sm text-base-content/70">{{ para | replace("`", "") }}</p>{% endfor %}
+    <p class="text-sm text-base-content/70">Every path starts at <code class="font-mono text-xs bg-base-200 rounded px-1.5 py-0.5 break-all">{{ kash_address }}{{ prefix }}</code>. Errors are <code class="font-mono text-xs bg-base-200 rounded px-1.5 py-0.5">{"error": {"code", "message", "field"}}</code>.</p>
+    <a href="/settings/api/openapi.json" hx-boost="false" class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600 hover:underline">{{ icon("download", "w-4 h-4") }}Download the OpenAPI description</a>
+  </div>
+
+  {% for op in operations %}
+  <section class="{{ card }} space-y-3">
+    <h3 class="flex flex-wrap items-center gap-2">
+      <span class="text-[0.6875rem] font-bold rounded-md px-2 py-0.5 {{ method_tint.get(op.method, 'bg-base-200') }}">{{ op.method }}</span>
+      <code class="font-mono text-sm font-semibold break-all">{{ op.path }}</code>
+    </h3>
+    <p class="font-bold">{{ op.summary }}</p>
+    {% for para in op.description %}<p class="text-sm text-base-content/70">{{ para }}</p>{% endfor %}
+
+    {% if op.parameters %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead><tr class="text-left text-base-content/50"><th class="py-1 pr-3 font-semibold">Parameter</th><th class="py-1 pr-3 font-semibold">In</th><th class="py-1 font-semibold">About</th></tr></thead>
+        <tbody class="divide-y divide-base-200">
+          {% for param in op.parameters %}
+          <tr>
+            <td class="py-1.5 pr-3 align-top"><code class="font-mono">{{ param.name }}</code>{% if param.required %} <span class="text-rose-600">*</span>{% endif %}</td>
+            <td class="py-1.5 pr-3 align-top text-base-content/60">{{ param["in"] }}</td>
+            <td class="py-1.5 align-top text-base-content/70">{{ param.description or "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if op.body %}<p class="text-xs text-base-content/70">Body (JSON): <a href="#schema-{{ op.body }}" class="font-semibold text-emerald-600 hover:underline">{{ op.body }}</a></p>{% endif %}
+
+    <ul class="text-xs text-base-content/70 space-y-0.5">
+      {% for code, about in op.responses.items() %}
+      <li><span class="font-mono font-semibold {{ 'text-emerald-700' if code.startswith('2') else 'text-base-content' }}">{{ code }}</span> {{ about }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+
+  <h3 class="text-lg font-extrabold tracking-tight mt-2">Objects</h3>
+  {% for schema in schemas %}
+  <section id="schema-{{ schema.name }}" class="{{ card }} space-y-2 scroll-mt-4 md:scroll-mt-24">
+    <h4 class="font-mono text-sm font-bold">{{ schema.name }}</h4>
+    {% if schema.description %}<p class="text-sm text-base-content/70">{{ schema.description }}</p>{% endif %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <tbody class="divide-y divide-base-200">
+          {% for field in schema.fields %}
+          <tr>
+            <td class="py-1.5 pr-3 align-top whitespace-nowrap"><code class="font-mono">{{ field.name }}</code>{% if field.required %} <span class="text-rose-600">*</span>{% endif %}</td>
+            <td class="py-1.5 pr-3 align-top text-base-content/60">{{ field.type }}</td>
+            <td class="py-1.5 align-top text-base-content/70">{{ field.description }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+  <p class="text-xs text-base-content/50"><span class="text-rose-600">*</span> required</p>
+</div>
+{% endblock %}

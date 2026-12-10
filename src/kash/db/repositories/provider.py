@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kash.db.repositories.account_repo import SqlAccountRepository
 from kash.db.repositories.ai_repo import SqlAIRepository
+from kash.db.repositories.api_client_repo import SqlApiClientRepository
 from kash.db.repositories.bank_connection_repo import SqlBankConnectionRepository
 from kash.db.repositories.bill_repo import SqlBillRepository
 from kash.db.repositories.budget_repo import SqlBudgetRepository
@@ -22,6 +23,7 @@ from kash.db.session import get_session_factory
 from kash.domain.protocols import (
     AccountRepository,
     AIRepository,
+    ApiClientRepository,
     BankConnectionRepository,
     BillRepository,
     BudgetRepository,
@@ -61,6 +63,7 @@ class DatabaseDataProvider(DataProvider):
         self._merchant_icons = SqlMerchantIconRepository(self._session_factory)
         self._notifications = SqlNotificationRepository(self._session_factory)
         self._receivables = SqlReceivableRepository(self._session_factory)
+        self._api_clients = SqlApiClientRepository(self._session_factory)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -125,3 +128,7 @@ class DatabaseDataProvider(DataProvider):
     @property
     def receivables(self) -> ReceivableRepository:
         return self._receivables
+
+    @property
+    def api_clients(self) -> ApiClientRepository:
+        return self._api_clients

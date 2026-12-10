@@ -139,7 +139,7 @@ async def receivables_page(
     )
     void = sorted(
         (r for r in books.receivables if r.status == ReceivableStatus.VOID and found(r)),
-        key=lambda r: r.updated_at or today,
+        key=lambda r: r.voided_at or r.updated_at or today,
         reverse=True,
     )
     shown = None if needle else SHOWN_SETTLED
@@ -162,6 +162,9 @@ async def receivables_page(
             "overdue_count": sum(1 for r in unpaid if rs.overdue(r, today)),
             "likely": {r.id: rs.likely_in(books, r, LIKELY_SHOWN) for r in open_list},
             "accounts": accounts,
+            "app_names": {
+                a.id: a.name for a in await provider.api_clients.list_clients(profile.id)
+            },
             "void_reasons": VOID_REASONS,
             "paid_by": PAID_BY,
             "ago": lambda day: _ago(today, day),

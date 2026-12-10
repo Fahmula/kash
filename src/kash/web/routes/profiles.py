@@ -36,7 +36,7 @@ async def _revenue_categories(provider: DataProvider, profile_id: UUID) -> list[
     ]
 
 
-async def _revenue_category_ids(provider: DataProvider, profile_id: UUID) -> set[str]:
+async def revenue_category_ids(provider: DataProvider, profile_id: UUID) -> set[str]:
     return {cat_id for cat_id, _ in await _revenue_categories(provider, profile_id)}
 
 
@@ -96,7 +96,7 @@ async def update_profile(
     if profile.kind == ProfileKind.BUSINESS:
         settings = dict(profile.settings)
         settings[profile_service.DEPOSIT_DEFAULT] = bool(deposit_default)
-        if deposit_category_id in await _revenue_category_ids(provider, profile.id):
+        if deposit_category_id in await revenue_category_ids(provider, profile.id):
             settings[profile_service.DEPOSIT_CATEGORY] = deposit_category_id
         if match_threshold == profile_service.ALWAYS_ASK:
             settings[profile_service.MATCH_THRESHOLD] = profile_service.ALWAYS_ASK

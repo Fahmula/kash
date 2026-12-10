@@ -25,13 +25,14 @@
   "sync": ("refresh-cw", "bg-blue-50 text-blue-600", "Bank sync"),
   "notifications": ("bell", "bg-rose-50 text-rose-600", "Notifications"),
   "ai": ("sparkles", "bg-emerald-50 text-emerald-600", "AI categorization"),
+  "apps": ("link", "bg-sky-50 text-sky-600", "Connected apps"),
   "books": ("building", "bg-indigo-50 text-indigo-600", "Books"),
   "people": ("users", "bg-purple-50 text-purple-600", "People"),
   "data": ("database", "bg-slate-100 text-slate-600", "Data & backup"),
 } %}
 {% set groups = [
   ("Preferences", ["display", "sync", "notifications"]),
-  ("Automation", ["ai"]),
+  ("Automation", ["ai", "apps"] if app_businesses else ["ai"]),
   ("Household", ["books", "people", "data"]),
 ] %}
 
@@ -57,6 +58,7 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
   "sync": sync_summary,
   "notifications": ("On · " ~ push_devices ~ (" device" if push_devices == 1 else " devices")) if push_devices else "Off",
   "ai": ("On · " ~ ai_presets[ai_provider].label) if ai.ai_enabled else "Off",
+  "apps": (app_count ~ (" app" if app_count == 1 else " apps")) if app_count else "None yet",
   "books": "Personal only" if books | length < 2 else (books | map(attribute="name") | join(" · ")),
   "people": "Just you" if people | length == 1 else (people | length) ~ " people",
   "data": "Export your data",
@@ -527,6 +529,130 @@ kash-settings-section{% if open_section != id %} max-lg:hidden{% endif %}
         document.getElementById("ai-test-result").innerHTML = "";
       }
     </script>
+
+    {% if app_businesses %}
+    <!-- Connected apps: other apps that send a business's invoices (ADR-025) -->
+    <div id="apps" class="{{ shown('apps') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">
+      {% call section_head("link", "bg-sky-50 text-sky-600", "Connected apps") %}Let another app, such as your invoicing app, send a business's invoices to Kash and see when they're paid. An app sees only the invoices it sent, never your transactions or accounts. <a href="/settings/api" class="font-semibold text-emerald-600 hover:underline">API reference ›</a>{% endcall %}
+
+      {% if new_token %}
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+        <p class="text-sm font-semibold text-emerald-800">Token for {{ new_token.app.name }}</p>
+        {% for field_id, label, value in [("new-app-address", "Kash address", kash_address), ("new-app-token", "Token", new_token.token)] %}
+        <div>
+          <label for="{{ field_id }}" class="block text-xs font-semibold text-emerald-800/80 mb-1">{{ label }}</label>
+          <div class="flex gap-2">
+            <input id="{{ field_id }}" type="text" readonly value="{{ value }}" class="input input-sm input-bordered w-full rounded-xl bg-base-100 font-mono text-xs" onfocus="this.select()" />
+            <button type="button" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex-shrink-0" onclick="kashCopyField(this, '{{ field_id }}')">Copy</button>
+          </div>
+        </div>
+        {% endfor %}
+        <p class="text-[0.6875rem] text-emerald-700">Paste both into the app's settings. Kash shows the token only now: if it gets lost, make a new one.</p>
+        {% if api_insecure %}<p class="text-[0.6875rem] font-medium text-amber-700">This page isn't on HTTPS, so the token travels unencrypted. Use HTTPS, or keep both apps on a private network.</p>{% endif %}
+      </div>
+      {% endif %}
+
+      {% macro scope_fields(chosen) -%}
+      {% if app_scopes | length > 1 %}
+      <fieldset class="space-y-1.5">
+        <legend class="text-xs font-semibold text-base-content/70 mb-1">It may</legend>
+        {% for scope, label in app_scopes.items() %}
+        <label class="flex items-start gap-2 text-xs"><input type="checkbox" name="scopes" value="{{ scope }}" class="checkbox checkbox-sm mt-0.5" {% if scope in chosen %}checked{% endif %} /><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% else %}
+      {% for scope, label in app_scopes.items() %}<input type="hidden" name="scopes" value="{{ scope }}" /><p class="text-xs text-base-content/60">It may: {{ label | lower }}.</p>{% endfor %}
+      {% endif %}
+      {%- endmacro %}
+
+      {% macro category_select(book, chosen) -%}
+      <select name="revenue_category_id" class="select select-sm select-bordered w-full rounded-xl bg-base-100">
+        <option value="">Same as the business ({{ app_default_revenue[book.id] }})</option>
+        {% for cat_id, cat_name in books_revenue[book.id] %}
+        <option value="{{ cat_id }}" {% if cat_id == chosen %}selected{% endif %}>{{ cat_name }}</option>
+        {% endfor %}
+      </select>
+      {%- endmacro %}
+
+      {% for book in app_businesses %}
+      <div class="space-y-2.5">
+        {% if app_businesses | length > 1 %}<h4 class="text-sm font-bold flex items-center gap-1.5"><span class="text-indigo-600">{{ icon("building", "w-4 h-4") }}</span>{{ book.name }}</h4>{% endif %}
+        {% if apps[book.id] %}
+        <div class="rounded-xl border border-base-300 divide-y divide-base-200">
+          {% for app in apps[book.id] %}
+          <details class="px-3.5 py-3">
+            <summary class="flex items-center justify-between gap-3 cursor-pointer list-none">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold truncate">{{ app.name }}</div>
+                <div class="text-[0.6875rem] text-base-content/50 truncate"><span class="font-mono">{{ app.token_hint }}</span> · {% if app.last_used_at %}last used {{ app.last_used_at | fulldate }}, {{ app.last_used_at | clock }}{% else %}never used{% endif %}</div>
+              </div>
+              <span class="flex items-center gap-2 flex-shrink-0">
+                {% if app.enabled %}<span class="text-[0.6875rem] font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5">On</span>
+                {% else %}<span class="text-[0.6875rem] font-semibold text-base-content/60 bg-base-200 rounded-full px-2 py-0.5">Off</span>{% endif %}
+                <span class="text-base-content/40">{{ icon("chevron-down", "w-4 h-4") }}</span>
+              </span>
+            </summary>
+            <form method="post" action="/settings/apps/{{ app.id }}/update" class="mt-3 space-y-3">
+              <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <label class="block">
+                  <span class="block text-xs font-semibold text-base-content/70 mb-1">Name</span>
+                  <input type="text" name="name" value="{{ app.name }}" maxlength="100" required class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+                </label>
+                <label class="block">
+                  <span class="block text-xs font-semibold text-base-content/70 mb-1">File its payments under</span>
+                  {{ category_select(book, (app.revenue_category_id | string) if app.revenue_category_id else "") }}
+                </label>
+              </div>
+              {{ scope_fields(app.scopes) }}
+              <div class="flex justify-end"><button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline">Save</button></div>
+            </form>
+            <div class="mt-2 pt-3 border-t border-base-200 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <form method="post" action="/settings/apps/{{ app.id }}/token" hx-confirm="{{ 'Make a new token for ' ~ app.name ~ '? The old one stops working at once, so paste the new one into the app.' }}">
+                <button type="submit" class="text-xs font-semibold text-emerald-600 hover:underline">New token</button>
+              </form>
+              <form method="post" action="/settings/apps/{{ app.id }}/{{ 'disable' if app.enabled else 'enable' }}">
+                <button type="submit" class="text-xs font-semibold text-base-content/70 hover:underline">{{ "Turn off" if app.enabled else "Turn on" }}</button>
+              </form>
+              <form method="post" action="/settings/apps/{{ app.id }}/remove" hx-confirm="{{ 'Remove ' ~ app.name ~ '? Its token stops working. The invoices it sent stay in Kash, as if added by hand.' }}">
+                <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
+              </form>
+              <span class="text-[0.6875rem] text-base-content/50 sm:ml-auto">Token made {{ app.token_created_at | fulldate }}</span>
+            </div>
+          </details>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <details class="rounded-xl border border-dashed border-base-300 px-3.5 py-3" {% if not apps[book.id] %}open{% endif %}>
+          <summary class="text-xs font-semibold text-emerald-600 cursor-pointer list-none">+ Connect an app{% if app_businesses | length > 1 %} to {{ book.name }}{% endif %}</summary>
+          <form method="post" action="/settings/apps" class="mt-3 space-y-3">
+            <input type="hidden" name="profile_id" value="{{ book.id }}" />
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              <label class="block">
+                <span class="block text-xs font-semibold text-base-content/70 mb-1">Name</span>
+                <input type="text" name="name" maxlength="100" required placeholder="Invoicing app" autocomplete="off" class="input input-sm input-bordered w-full rounded-xl bg-base-100" />
+              </label>
+              <label class="block">
+                <span class="block text-xs font-semibold text-base-content/70 mb-1">File its payments under</span>
+                {{ category_select(book, "") }}
+              </label>
+            </div>
+            {{ scope_fields(app_scopes.keys() | list) }}
+            <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl">Connect and make a token</button>
+          </form>
+        </details>
+      </div>
+      {% endfor %}
+    </div>
+    <script>
+      function kashCopyField(button, id) {
+        const input = document.getElementById(id);
+        input.select();
+        const done = () => { button.textContent = "Copied"; setTimeout(() => (button.textContent = "Copy"), 2000); };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(input.value).then(done, () => document.execCommand("copy") && done());
+        else if (document.execCommand("copy")) done();
+      }
+    </script>
+    {% endif %}
 
     <!-- Books: the household's profiles (ADR-022). Everyone here sees all of them. -->
     <div id="books" class="{{ shown('books') }} scroll-mt-4 md:scroll-mt-24 kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-5 md:p-6 space-y-4">

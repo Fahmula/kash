@@ -382,7 +382,7 @@ CREATE TABLE api_clients (
 
 - **The app, not the token, owns its receivables.** Rotating the token (new token, old one stops working at once) keeps them. Removing the app keeps its receivables in Kash as if added by hand (`client_id` becomes NULL).
 - **Token:** `kash_` followed by 32 random bytes in base64url. The prefix lets secret scanners spot a leaked token. It's random enough that SHA-256 is the right hash (as for invite links, ADR-019). Lookup is by hash, so there's no comparison to time.
-- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Read and write stay together (decision 13).
+- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Read and write stay together (decision 13). As built (step 5), Settings offers only `receivables`; `reports` comes with its endpoint in step 6.
 - `Authorization: Bearer <token>` on every request. The session cookie never works on `/api/`, so the API needs no CSRF protection, and the middleware skips its login redirect and same-origin check there.
 - **Limits** (in memory, one worker, ADR-016): 60 requests a minute per app, then `429` with `Retry-After`. Failed tokens are limited per address like failed logins. Request bodies are capped at 64 KB.
 - `last_used_at` is updated at most once a minute and shown in Settings.

@@ -2,10 +2,11 @@
 customers pay under (0024, ADR-024)."""
 
 from collections.abc import Collection, Iterable
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -43,8 +44,15 @@ _FIELDS = (
     "paid_by",
     "match_id",
     "void_reason",
+    "voided_at",
     "notes",
 )
+
+
+def _now() -> datetime:
+    """Set here rather than by the database, so every receivable's timestamps carry
+    microseconds on SQLite too: the API's ``updated_since`` and cursors compare them."""
+    return datetime.now(UTC)
 
 
 def _receivable(model: ReceivableModel) -> Receivable:
@@ -68,6 +76,7 @@ def _receivable(model: ReceivableModel) -> Receivable:
         paid_by=PaidBy(model.paid_by) if model.paid_by else None,
         match_id=model.match_id,
         void_reason=VoidReason(model.void_reason) if model.void_reason else None,
+        voided_at=model.voided_at,
         notes=model.notes,
         created_at=model.created_at,
         updated_at=model.updated_at,
@@ -123,14 +132,65 @@ class SqlReceivableRepository:
             model = await session.get(ReceivableModel, receivable_id)
             return _receivable(model) if model else None
 
+    async def get_receivables(self, receivable_ids: Collection[UUID]) -> list[Receivable]:
+        if not receivable_ids:
+            return []
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                select(ReceivableModel).where(ReceivableModel.id.in_(list(receivable_ids)))
+            )
+            return [_receivable(m) for m in rows.scalars()]
+
+    async def get_by_external(self, client_id: UUID, external_id: str) -> Receivable | None:
+        """An app's receivable by the app's own id."""
+        async with self._session_factory() as session:
+            rows = await session.execute(
+                select(ReceivableModel).where(
+                    ReceivableModel.client_id == client_id,
+                    ReceivableModel.external_id == external_id,
+                )
+            )
+            model = rows.scalars().first()
+            return _receivable(model) if model else None
+
+    async def list_for_client(
+        self,
+        client_id: UUID,
+        since: datetime | None = None,
+        after: tuple[datetime, UUID] | None = None,
+        statuses: Collection[ReceivableStatus] | None = None,
+        limit: int = 100,
+    ) -> list[Receivable]:
+        """An app's receivables, oldest change first (then by id): changed at or after
+        ``since``, and past ``after`` (the last one of the previous page)."""
+        async with self._session_factory() as session:
+            stmt = select(ReceivableModel).where(ReceivableModel.client_id == client_id)
+            if since is not None:
+                stmt = stmt.where(ReceivableModel.updated_at >= since)
+            if after is not None:
+                at, last_id = after
+                stmt = stmt.where(
+                    or_(
+                        ReceivableModel.updated_at > at,
+                        and_(ReceivableModel.updated_at == at, ReceivableModel.id > last_id),
+                    )
+                )
+            if statuses is not None:
+                stmt = stmt.where(ReceivableModel.status.in_([s.value for s in statuses]))
+            stmt = stmt.order_by(ReceivableModel.updated_at, ReceivableModel.id).limit(limit)
+            return [_receivable(m) for m in (await session.execute(stmt)).scalars()]
+
     async def create_receivable(self, receivable: Receivable) -> Receivable:
         async with self._session_factory() as session:
+            now = _now()
             model = ReceivableModel(
                 id=receivable.id,
                 user_id=receivable.user_id,
                 client_id=receivable.client_id,
                 external_id=receivable.external_id,
                 **{name: _column_value(receivable, name) for name in _FIELDS},
+                created_at=now,
+                updated_at=now,
             )
             session.add(model)
             await session.commit()
@@ -143,10 +203,14 @@ class SqlReceivableRepository:
             model = await session.get(ReceivableModel, receivable.id)
             if model is None:
                 raise ValueError(f"Receivable {receivable.id} not found")
+            changed = False
             for name in _FIELDS:
                 value = _column_value(receivable, name)
                 if getattr(model, name) != value:
                     setattr(model, name, value)
+                    changed = True
+            if changed:
+                model.updated_at = _now()
             await session.commit()
             await session.refresh(model)
             return _receivable(model)
@@ -181,6 +245,7 @@ class SqlReceivableRepository:
         user_id: UUID,
         statuses: Collection[MatchStatus] | None = None,
         transaction_ids: Collection[UUID] | None = None,
+        match_ids: Collection[UUID] | None = None,
     ) -> list[ReceivableMatch]:
         async with self._session_factory() as session:
             stmt = select(ReceivableMatchModel).where(ReceivableMatchModel.user_id == user_id)
@@ -188,6 +253,8 @@ class SqlReceivableRepository:
                 stmt = stmt.where(ReceivableMatchModel.status.in_([s.value for s in statuses]))
             if transaction_ids is not None:
                 stmt = stmt.where(ReceivableMatchModel.transaction_id.in_(list(transaction_ids)))
+            if match_ids is not None:
+                stmt = stmt.where(ReceivableMatchModel.id.in_(list(match_ids)))
             models = (
                 (await session.execute(stmt.order_by(ReceivableMatchModel.created_at)))
                 .scalars()

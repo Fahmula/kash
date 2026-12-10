@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from kash.db import session as db_session  # noqa: E402
 from kash.main import app  # noqa: E402
-from kash.services import auth, formatting  # noqa: E402
+from kash.services import auth, connected_apps, formatting  # noqa: E402
 from kash.web.deps import get_bank_providers, get_data_provider  # noqa: E402
 from tests.fakes import MockBankProvider  # noqa: E402
 
@@ -66,6 +66,7 @@ def _app_client(logged_in: bool) -> Iterator[TestClient]:
     db_session._session_factory = None
     get_data_provider.cache_clear()
     auth.throttle = auth.LoginThrottle()
+    connected_apps.reset_limits()
     app.dependency_overrides[get_bank_providers] = lambda: {"mock": MockBankProvider()}
 
     with TestClient(app) as test_client:

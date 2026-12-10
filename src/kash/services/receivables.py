@@ -11,8 +11,8 @@ pair you turned down is never suggested again.
 """
 
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass, field
-from datetime import date, timedelta
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import combinations
 from uuid import UUID
@@ -20,6 +20,7 @@ from uuid import UUID
 from kash.domain.models import (
     Account,
     AccountType,
+    ApiClient,
     DecidedBy,
     MatchStatus,
     PaidBy,
@@ -248,12 +249,14 @@ def score(
 def _batches(
     tx: Transaction, unpaid: Sequence[Receivable], payer_names: dict[str, set[str]]
 ) -> list[Candidate]:
-    """2 to 4 of one customer's receivables whose amounts add up to the deposit exactly."""
+    """2 to 4 of one customer's receivables whose amounts add up to the deposit exactly.
+    A batch keeps to one source (one app, or added in Kash): an app is told which of its
+    receivables were paid together, never about receivables it didn't send."""
     found: list[Candidate] = []
-    by_customer: dict[str, list[Receivable]] = {}
+    by_customer: dict[tuple[UUID | None, str], list[Receivable]] = {}
     for r in unpaid:
         if r.amount < tx.amount and _in_range(tx, r):
-            by_customer.setdefault(customer_key(r), []).append(r)
+            by_customer.setdefault((r.client_id, customer_key(r)), []).append(r)
     target = _cents(tx.amount)
     for group in by_customer.values():
         if len(group) < 2:
@@ -422,6 +425,19 @@ async def run_matching(provider: DataProvider, profile: Profile | None) -> Match
     return result
 
 
+async def revenue_for(
+    provider: DataProvider, profile: Profile, receivables: Sequence[Receivable]
+) -> UUID | None:
+    """Where the deposit that pays these receivables is filed: their app's revenue
+    category when they all came from one app that has one, else the business's."""
+    apps = {r.client_id for r in receivables}
+    if len(apps) == 1 and (app_id := next(iter(apps))) is not None:
+        app = await provider.api_clients.get_client(app_id)
+        if app is not None and app.user_id == profile.id and app.revenue_category_id:
+            return app.revenue_category_id
+    return profile_service.revenue_category(profile)
+
+
 async def _apply(
     provider: DataProvider,
     profile: Profile,
@@ -438,13 +454,13 @@ async def _apply(
     match.previous_category_id = tx.category_id
     await provider.receivables.save_match(match)
 
-    revenue = profile_service.revenue_category(profile)
+    members = [receivables[i] for i in match.receivable_ids if i in receivables]
+    revenue = await revenue_for(provider, profile, members)
     default = profile_service.deposit_category(profile)
     if revenue and tx.category_id in (None, default):
         tx.category_id = revenue
         await provider.transactions.update_transaction(tx)
 
-    members = [receivables[i] for i in match.receivable_ids if i in receivables]
     single = len(members) == 1
     key = payer_key(tx)
     for r in members:
@@ -521,13 +537,13 @@ async def mark_unpaid(provider: DataProvider, profile: Profile, receivable_id: U
             match.status = MatchStatus.REJECTED
             match.decided_by = DecidedBy.YOU
             await provider.receivables.save_match(match)
+            others = await provider.receivables.list_receivables(profile.id)
+            members = [r for r in others if r.id in match.receivable_ids]
             tx = await provider.transactions.get_transaction(match.transaction_id)
-            revenue = profile_service.revenue_category(profile)
+            revenue = await revenue_for(provider, profile, members)
             if tx is not None and tx.user_id == profile.id and tx.category_id == revenue:
                 tx.category_id = match.previous_category_id
                 await provider.transactions.update_transaction(tx)
-            others = await provider.receivables.list_receivables(profile.id)
-            members = [r for r in others if r.id in match.receivable_ids]
     for r in members:
         _clear_payment(r)
         await provider.receivables.update_receivable(r)
@@ -634,9 +650,94 @@ async def void(
         return False
     receivable.status = ReceivableStatus.VOID
     receivable.void_reason = reason
+    receivable.voided_at = datetime.now(UTC)
     await provider.receivables.update_receivable(receivable)
     await run_matching(provider, profile)  # its suggestion, if any, is superseded
     return True
+
+
+# --- what a connected app sends (the API, ADR-025) --------------------------------------
+
+
+class AppConflict(Exception):
+    """A change an app asked for that the receivable's state doesn't allow."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
+@dataclass
+class AppReceivable:
+    """Everything an app sends for one receivable; what it leaves out is cleared."""
+
+    customer_name: str
+    customer_ref: str | None
+    amount: Decimal
+    issued_on: date
+    due_on: date
+    expected_on: date | None
+    payer_hints: list[str]
+    reference: str | None
+    source_url: str | None
+
+
+# A paid receivable keeps these: the payment was matched against them.
+PAYMENT_FIELDS = ("amount", "issued_on", "due_on", "expected_on")
+
+
+async def save_from_app(
+    provider: DataProvider,
+    profile: Profile,
+    app: ApiClient,
+    external_id: str,
+    sent: AppReceivable,
+) -> tuple[Receivable, bool]:
+    """Create or replace an app's receivable by the app's own id. Returns it, and
+    whether it's new. Sending the same thing again changes nothing, not even
+    ``updated_at``. Raises AppConflict for a void receivable, and for a paid one whose
+    amount or dates would change."""
+    values = asdict(sent)
+    existing = await provider.receivables.get_by_external(app.id, external_id)
+    if existing is None:
+        created = await provider.receivables.create_receivable(
+            Receivable(user_id=profile.id, client_id=app.id, external_id=external_id, **values)
+        )
+        await run_matching(provider, profile)
+        return await provider.receivables.get_receivable(created.id) or created, True
+    if existing.status == ReceivableStatus.VOID:
+        raise AppConflict(
+            "receivable_void", "This receivable is void. A reissued invoice needs a new id."
+        )
+    if existing.status == ReceivableStatus.PAID and any(
+        getattr(existing, name) != values[name] for name in PAYMENT_FIELDS
+    ):
+        raise AppConflict(
+            "receivable_paid",
+            "This receivable is paid. Undo the payment in Kash before changing its amount"
+            " or dates.",
+        )
+    if all(getattr(existing, name) == value for name, value in values.items()):
+        return existing, False
+    saved = await provider.receivables.update_receivable(existing.model_copy(update=values))
+    if saved.is_unpaid:  # scored again: its suggestions may no longer fit
+        await run_matching(provider, profile)
+        saved = await provider.receivables.get_receivable(saved.id) or saved
+    return saved, False
+
+
+async def void_from_app(
+    provider: DataProvider, profile: Profile, receivable: Receivable, reason: VoidReason
+) -> Receivable:
+    """Stop expecting payment. Voiding again changes nothing; a paid receivable can't be."""
+    if receivable.status == ReceivableStatus.VOID:
+        return receivable
+    if receivable.status == ReceivableStatus.PAID:
+        raise AppConflict(
+            "receivable_paid", "This receivable is paid. Undo the payment in Kash to void it."
+        )
+    await void(provider, profile, receivable.id, reason)
+    return await provider.receivables.get_receivable(receivable.id) or receivable
 
 
 async def release_account(provider: DataProvider, profile_id: UUID, account_id: UUID) -> int:
