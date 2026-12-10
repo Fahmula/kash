@@ -31,9 +31,8 @@
 git clone https://github.com/Fahmula/kash.git
 cd kash
 
-uv venv
+uv sync                # Kash and its dev tools, at the versions in uv.lock
 source .venv/bin/activate
-uv pip install -e ".[dev]"
 
 cp .env.example .env   # for local use, uncomment the "Local development" lines
 uvicorn kash.main:app --reload --port 8000

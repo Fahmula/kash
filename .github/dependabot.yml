@@ -1,0 +1,42 @@
+# Dependabot opens a weekly PR per group with newer versions. Nothing merges on its own:
+# check the PR, wait for test and test-postgres, then squash-merge it like any other PR.
+#
+# Titles follow the release rules in CLAUDE.md. Python packages Kash runs on get "fix(deps):",
+# so merging one adds a patch release to the release PR. The dev group (pyproject.toml's
+# [dependency-groups]) and GitHub Actions get "chore(deps...):" and release nothing.
+#
+# cooldown: a new version waits 7 days before Dependabot offers it, so a broken or compromised
+# release has usually been pulled before it reaches Kash. Security updates don't wait.
+#
+# No docker entry: the python:3.13-slim and postgres:16-alpine tags already pick up OS patches,
+# and the bumps Dependabot would offer (Python 3.14, PostgreSQL 17) need manual steps.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      runtime:
+        dependency-type: production
+      dev:
+        dependency-type: development
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

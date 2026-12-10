@@ -30,7 +30,7 @@ jobs:
           enable-cache: true
 
       - name: Install
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen
 
       - name: Lint
         run: |
@@ -69,7 +69,7 @@ jobs:
           enable-cache: true
 
       - name: Install
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen
 
       - name: Tests (PostgreSQL)
         run: uv run pytest -q

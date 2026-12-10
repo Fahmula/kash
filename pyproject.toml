@@ -24,7 +24,8 @@ dependencies = [
     "greenlet>=3.5.6",
 ]
 
-[project.optional-dependencies]
+# Dev tools. uv installs them with `uv sync`; Dependabot titles their bumps chore(deps-dev).
+[dependency-groups]
 dev = [
     "pytest>=8.2.0",
     "pytest-asyncio>=0.23.0",
