@@ -28,14 +28,13 @@ from kash.domain.models import (
 from kash.domain.protocols import DataProvider
 from kash.services.bills.detection import AMOUNT_BAND, DetectedBill, detect_recurring
 from kash.services.bills.merchant import (
-    description_words,
     merchant_tokens,
     normalize_merchant,
     same_merchant,
-    transaction_merchant,
 )
 from kash.services.dates import next_due, previous_due
 from kash.services.ledger import counts_as_cash_flow
+from kash.services.matching import closest_unused, names_payee, within_percent
 
 HISTORY_DAYS = 400
 MAX_SCAN = 100_000
@@ -320,14 +319,7 @@ async def match_settings(provider: DataProvider, user_id: UUID) -> MatchSettings
 
 
 def _pays_bill(tx: Transaction, bill: Bill, key: list[str], settings: MatchSettings) -> bool:
-    if not key:
-        return False
-    # The bill's words lead the payee (the usual case), or all appear anywhere in the
-    # payee or bank text in any order ("ZELLE MARTIN" pays "MARTIN CARTER ... - ZELLE").
-    tokens = merchant_tokens(transaction_merchant(tx))
-    if tokens[: len(key)] != key and not set(key) <= description_words(
-        tx.merchant_name, tx.clean_description, tx.original_description
-    ):
+    if not names_payee(tx, key):
         return False
     if settings.same_account and bill.account_id and tx.account_id != bill.account_id:
         return False
@@ -336,7 +328,7 @@ def _pays_bill(tx: Transaction, bill: Bill, key: list[str], settings: MatchSetti
     paid, expected = abs(tx.amount), abs(bill.expected_amount)
     if settings.exact_amount:
         return paid == expected
-    return expected > 0 and float(abs(paid - expected) / expected) * 100 <= settings.tolerance_pct
+    return within_percent(paid, expected, settings.tolerance_pct)
 
 
 def _find_payment(
@@ -352,12 +344,7 @@ def _find_payment(
         return None
     early, late = settings.window(bill.frequency)
     lo, hi = due - timedelta(days=early), due + timedelta(days=late)
-    hits = [
-        t
-        for t in history
-        if lo <= t.date <= hi and t.id not in used and _pays_bill(t, bill, key, settings)
-    ]
-    return min(hits, key=lambda t: abs((t.date - due).days), default=None)
+    return closest_unused(history, used, lo, hi, due, lambda t: _pays_bill(t, bill, key, settings))
 
 
 def _record_payment(occ: BillOccurrence, payment: Transaction) -> None:

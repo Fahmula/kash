@@ -51,7 +51,7 @@
       {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
       {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
       <div
-        onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
+        onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }}, {{ ((pays or {}).get(tx.id)) | tojson | forceescape }})"
         class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer group"
         title="Click to view details, assign category, or create rule"
       >
@@ -103,7 +103,7 @@
           {% set matched_cat = categories | selectattr('id', 'equalto', tx.category_id) | first %}
           {% set matched_acc = accounts | selectattr('id', 'equalto', tx.account_id) | first %}
           <tr
-            onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }})"
+            onclick="openTxModal('{{ tx.id }}', {{ tx.clean_description | tojson | forceescape }}, {{ tx.original_description | tojson | forceescape }}, '{{ tx.amount }}', '{{ tx.date | fulldate }}', '{{ tx.category_id or '' }}', {{ (matched_acc.name if matched_acc else '') | tojson | forceescape }}, {{ 'true' if tx.is_transfer else 'false' }}, {{ transaction_icon_info(tx) | tojson | forceescape }}, {{ ((pays or {}).get(tx.id)) | tojson | forceescape }})"
             class="hover:bg-slate-50/80 transition-colors cursor-pointer group"
             title="Click to view details, assign category, or create rule"
           >

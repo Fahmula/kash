@@ -186,6 +186,7 @@ Removed everything fake and fixed bugs found in a full code review.
 - Money from a business account to a personal one (or back) is paired as an owner draw (or contribution), counted in neither; wages and a Salary paycheck are never paired. A business's unclaimed deposits go to Sales & services (can be turned off per business).
 - Migration 0023 (`category_groups.kind`: income, cost of goods sold or spending, backfilled from the Income name); Categories → "Counts as" per group.
 - Reports → Profit and loss (a business's Reports opens on it; "Cash flow & net worth" is the other tab). Revenue by category with uncategorized deposits, cost of goods sold and gross profit (only when there's any), operating expenses by category net of refunds, operating profit and margin, then owner draws and contributions apart. Columns by month, quarter or year (more than 24 columns become the next longer period) for this year, last year, the last 12 months or a custom range, with a total and "Compare with previous" (a year back for the presets, the same days before for a custom range). Every category amount opens its transactions; `/reports/profit-and-loss.csv` exports the same table. Personal books are sent to Reports.
+- Receivables (ADR-024, migration 0024): a business's Receivables page (in its menu and bottom bar; Transactions moved under More), added by hand. After each sync, on Check now and when an account moves in, deposits are scored against what's owed; a sure match marks it paid and files the deposit as revenue, a likely one waits for Confirm paid or Not this one. Mark paid by hand (with a deposit or none), Mark unpaid (restores the deposit's category), Void. A deposit's pop-up says what it paid; a Receivables dashboard card; alerts for a payment to review and an invoice a week overdue, each with its own switch. Moving an account out reopens what it paid. Deposit wording (ACH credit, mobile deposit, incoming wire, Zelle from) no longer starts merchant names.
 
 ---
 
@@ -210,6 +211,7 @@ Removed everything fake and fixed bugs found in a full code review.
 | 2026-11-01 | Push notifications per person, through one httpx client; the app makes its own keys. | ADR-021 |
 | 2026-12-10 | Profiles hold the books: data tables point at `profiles`; the personal profile keeps the owner's id. | ADR-022 |
 | 2026-12-10 | A business's books: group kinds, owner draws and contributions paired across profiles, the deposit default, moving accounts. | ADR-023 |
+| 2026-12-10 | Receivables: deposits scored against what customers owe, applied at the threshold, else reviewed; undo and void by hand. | ADR-024 |
 
 ---
 

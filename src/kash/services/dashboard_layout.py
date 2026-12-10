@@ -64,9 +64,13 @@ CATALOG: tuple[Card, ...] = (
         "owner", "Owner draws", "Money you took out of the business and put in",
         "arrow-left-right", ("mobile", "desktop"), span=4,
     ),
+    Card(
+        "receivables", "Receivables", "What customers owe, what's overdue, payments to review",
+        "receivables", ("mobile", "desktop"), span=4,
+    ),
 )  # fmt: skip
 PERSONAL_ONLY = frozenset({"budget", "bills"})  # a business has neither (decision 9)
-BUSINESS_ONLY = frozenset({"owner"})
+BUSINESS_ONLY = frozenset({"owner", "receivables"})
 CARDS = {c.id: c for c in CATALOG}
 
 DEFAULTS: dict[Device, tuple[str, ...]] = {
@@ -74,8 +78,8 @@ DEFAULTS: dict[Device, tuple[str, ...]] = {
     "desktop": ("stats", "categories", "recent", "bills", "budget", "cash_flow"),
 }
 BUSINESS_DEFAULTS: dict[Device, tuple[str, ...]] = {
-    "mobile": ("balance", "income_expenses", "net_flow", "owner", "recent"),
-    "desktop": ("stats", "categories", "recent", "owner", "cash_flow"),
+    "mobile": ("balance", "income_expenses", "net_flow", "receivables", "owner", "recent"),
+    "desktop": ("stats", "categories", "recent", "receivables", "owner", "cash_flow"),
 }
 
 

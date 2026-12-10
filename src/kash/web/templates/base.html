@@ -47,6 +47,7 @@
     ("/", "dashboard", "dashboard", "Dashboard", true),
     ("/bills", "bills", "bills", "Bills", not business),
     ("/budget", "budget", "budget", "Budget", not business),
+    ("/receivables", "receivables", "receivables", "Receivables", business),
     ("/accounts", "accounts", "credit-card", "Accounts", true),
     ("/transactions", "transactions", "transactions", "Transactions", true),
     ("/categories", "categories", "categories", "Categories", true),
@@ -199,10 +200,11 @@
 
   </div>
 
-  <!-- Mobile Bottom Navigation Bar (a business has no bills or budget: decision 9) -->
+  <!-- Mobile Bottom Navigation Bar (a business has no bills or budget: decision 9;
+       its transactions are under More) -->
   {% set bottom_items = [
     ("/", "dashboard", "dashboard", "Dashboard"),
-    ("/transactions", "transactions", "transactions", "Transactions"),
+    ("/receivables", "receivables", "receivables", "Receivables"),
     ("/reports/profit-and-loss", "reports", "reports", "Reports"),
     ("/accounts", "accounts", "credit-card", "Accounts"),
   ] if business else [
@@ -211,7 +213,7 @@
     ("/budget", "budget", "budget", "Budget"),
     ("/accounts", "accounts", "credit-card", "Accounts"),
   ] %}
-  {% set from_more = ('more', 'settings', 'categories', 'rules', 'ai_review') if business else ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}
+  {% set from_more = ('more', 'settings', 'transactions', 'categories', 'rules', 'ai_review') if business else ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}
   <nav class="kash-bottom-nav md:hidden{% if business %} kash-business{% endif %}">
     {% for href, key, ico, label in bottom_items %}
     <a href="{{ href }}" class="kash-nav-item {% if active_page == key %}active{% endif %}">

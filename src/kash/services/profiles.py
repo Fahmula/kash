@@ -17,6 +17,10 @@ DEPOSIT_DEFAULT = "deposit_default"  # bool, on unless turned off: deposits are 
 DEPOSIT_CATEGORY = "deposit_category_id"  # where those deposits go (Sales & services)
 DRAW_CATEGORY = "draw_category_id"  # business -> owner (Owner draws)
 CONTRIBUTION_CATEGORY = "contribution_category_id"  # owner -> business
+MATCH_THRESHOLD = "match_threshold"  # score at which a deposit pays a receivable unasked
+ALWAYS_ASK = "ask"  # MATCH_THRESHOLD's value when every match waits for review
+DEFAULT_MATCH_THRESHOLD = 90
+MATCH_THRESHOLDS = (90, 95, 100)
 
 NAME_LENGTH = 100
 
@@ -58,6 +62,23 @@ def _setting_id(profile: Profile, key: str) -> UUID | None:
 
 def is_business(profile: Profile | None) -> bool:
     return profile is not None and profile.kind == ProfileKind.BUSINESS
+
+
+def revenue_category(profile: Profile | None) -> UUID | None:
+    """The revenue category a business files a deposit that paid a receivable under
+    (Sales & services unless changed), whether or not the deposit default is on."""
+    if not is_business(profile) or profile is None:
+        return None
+    return _setting_id(profile, DEPOSIT_CATEGORY)
+
+
+def match_threshold(profile: Profile | None) -> int | None:
+    """The score at which a deposit with the exact amount pays a receivable without
+    asking; None when every match waits for review (ADR-024)."""
+    value = profile.settings.get(MATCH_THRESHOLD) if profile else None
+    if value == ALWAYS_ASK:
+        return None
+    return value if value in MATCH_THRESHOLDS else DEFAULT_MATCH_THRESHOLD
 
 
 def deposit_category(profile: Profile | None) -> UUID | None:

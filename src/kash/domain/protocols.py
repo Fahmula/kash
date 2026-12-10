@@ -4,7 +4,7 @@ Decouples UI routing and business logic from the persistence layer
 (SQLite / PostgreSQL via SQLAlchemy) and makes services easy to test with fakes.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
@@ -30,9 +30,13 @@ from kash.domain.models import (
     ExternalAccountSet,
     ExternalTransaction,
     Goal,
+    MatchStatus,
     MerchantIcon,
     Profile,
     PushSubscription,
+    Receivable,
+    ReceivableMatch,
+    ReceivableStatus,
     Rule,
     Transaction,
     User,
@@ -274,6 +278,29 @@ class ProfileRepository(Protocol):
     async def update_profile(self, profile: Profile) -> Profile: ...
 
 
+class ReceivableRepository(Protocol):
+    """Money customers owe a business, the deposits matched to it, and the names
+    customers pay under (ADR-024)."""
+
+    async def list_receivables(
+        self, user_id: UUID, statuses: Collection[ReceivableStatus] | None = None
+    ) -> list[Receivable]: ...
+    async def get_receivable(self, receivable_id: UUID) -> Receivable | None: ...
+    async def create_receivable(self, receivable: Receivable) -> Receivable: ...
+    async def update_receivable(self, receivable: Receivable) -> Receivable: ...
+    async def delete_receivable(self, receivable_id: UUID) -> bool: ...
+    async def list_matches(
+        self,
+        user_id: UUID,
+        statuses: Collection[MatchStatus] | None = None,
+        transaction_ids: Collection[UUID] | None = None,
+    ) -> list[ReceivableMatch]: ...
+    async def get_match(self, match_id: UUID) -> ReceivableMatch | None: ...
+    async def save_match(self, match: ReceivableMatch) -> ReceivableMatch: ...
+    async def list_payer_names(self, user_id: UUID) -> dict[str, set[str]]: ...
+    async def add_payer_name(self, user_id: UUID, customer_key: str, payer_key: str) -> None: ...
+
+
 class UserRepository(Protocol):
     """Protocol for login accounts."""
 
@@ -392,3 +419,6 @@ class DataProvider(Protocol):
 
     @property
     def notifications(self) -> NotificationRepository: ...
+
+    @property
+    def receivables(self) -> ReceivableRepository: ...

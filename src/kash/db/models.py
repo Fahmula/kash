@@ -858,3 +858,108 @@ class MerchantIconModel(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class ReceivableMatchModel(Base, TimestampMixin):
+    """One deposit paying one or more receivables: a suggestion until applied (0024)."""
+
+    __tablename__ = "receivable_matches"
+    __table_args__ = (
+        Index("idx_receivable_matches_user_status", "user_id", "status"),
+        Index("idx_receivable_matches_transaction", "transaction_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    transaction_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False
+    )
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    reasons: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # suggested, applied, rejected, superseded
+    decided_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # auto, you
+    # The deposit's category before the match filed it, for undo
+    previous_category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class ReceivableModel(Base, TimestampMixin):
+    """Money a customer owes a business (0024, ADR-024). ``client_id`` NULL = added by
+    hand; otherwise the connected app that sent it (its foreign key comes in 0025)."""
+
+    __tablename__ = "receivables"
+    __table_args__ = (
+        UniqueConstraint("client_id", "external_id", name="uq_receivable_external"),
+        Index("idx_receivables_user_status", "user_id", "status"),
+        Index("idx_receivables_client_updated", "client_id", "updated_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    client_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    customer_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    issued_on: Mapped[date] = mapped_column(Date, nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    expected_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    payer_hints: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), default="open", server_default="open", nullable=False
+    )  # open, needs_review, paid, void
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    paid_by: Mapped[str | None] = mapped_column(
+        String(10), nullable=True
+    )  # auto, confirmed, manual
+    match_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("receivable_matches.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    void_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ReceivableMatchItemModel(Base):
+    """Which receivables a match pays (one, or a batch of 2 to 4)."""
+
+    __tablename__ = "receivable_match_items"
+
+    match_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("receivable_matches.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    receivable_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("receivables.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class CustomerPayerNameModel(Base):
+    """A bank name a customer has paid under, learned from an applied match."""
+
+    __tablename__ = "customer_payer_names"
+    __table_args__ = (
+        UniqueConstraint("user_id", "customer_key", "payer_key", name="uq_customer_payer"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    customer_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    payer_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    learned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

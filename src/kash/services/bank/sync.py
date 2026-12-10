@@ -54,6 +54,7 @@ from kash.services.bank.exceptions import (
 from kash.services.bank.simplefin import SimpleFINProvider
 from kash.services.business import apply_deposit_default, link_owner_transfers
 from kash.services.profiles import household_profile_ids
+from kash.services.receivables import run_matching
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
 from kash.services.transfers import link_transfers, mark_debt_payments
@@ -547,9 +548,10 @@ class BankSyncService:
         log: SyncLog,
     ) -> None:
         """For each profile the sync touched: pair transfers, then money between a
-        business and its owner, match bills, and file a business's unclaimed deposits as
-        revenue (rules ran at import; the AI runs last). The transactions are saved
-        already, so a failure here is reported as a warning instead of failing the sync."""
+        business and its owner, match a business's receivables, match bills, and file a
+        business's unclaimed deposits as revenue (rules ran at import; the AI runs last).
+        The transactions are saved already, so a failure here is reported as a warning
+        instead of failing the sync."""
         if not imported and not posted:
             return
         steps: list[tuple[str, Callable[[], Awaitable[Any]]]] = []
@@ -582,7 +584,14 @@ class BankSyncService:
             for profile in await self.data_provider.profiles.list_profiles(household):
                 await apply_deposit_default(self.data_provider, profile, touched)
 
+        async def receivables() -> None:
+            # Before the deposit default, so a deposit that pays an invoice is filed by
+            # the match (ADR-024)
+            for profile in await self.data_provider.profiles.list_profiles(household):
+                await run_matching(self.data_provider, profile)
+
         steps.append(("pairing transfers", transfers))
+        steps.append(("matching receivables", receivables))
         if self.on_transactions_imported:
             hook = self.on_transactions_imported
 

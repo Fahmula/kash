@@ -5,8 +5,9 @@
 {% block content %}
 {% set business = request.state.profile is defined and request.state.profile and request.state.profile.kind == "business" %}
 {% if business %}
-{# A business has Reports and Transactions in its bottom bar, and no goals (decision 9) #}
+{# A business has Receivables and Reports in its bottom bar, and no goals (decision 9) #}
 {% set tiles = [
+  ("/transactions", "transactions", "bg-amber-50 text-amber-600", "Transactions", "All money in and out"),
   ("/categories", "categories", "bg-blue-50 text-blue-600", "Categories", "Organize spending"),
   ("/rules", "rules", "bg-emerald-50 text-emerald-600", "Rules", "Automations"),
 ] %}

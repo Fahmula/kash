@@ -207,6 +207,12 @@ Interactive, server-rendered visual reports.
 6. **Data Export**: Export filtered reports or complete ledgers to CSV and JSON formats.
 7. **Profit and loss** (a business's books): revenue, cost of goods sold, gross profit, operating expenses and operating profit with its margin, one column per month, quarter or year, for this year, last year, the last 12 months or a custom range, with a total and an optional column for the previous span. Owner draws and contributions show below the profit. Cash basis. Every category amount opens its transactions; CSV export by category.
 
+### Receivables (a business's books)
+- **What customers owe**: add an invoice by hand (customer, invoice number, amount, invoice, due and expected dates, a link, the name the customer pays under). Needs review at the top, open ones with overdue first, paid and void collapsed and searchable.
+- **Matched to deposits**: after each sync, deposits are scored against open receivables on amount (exact, under by a fee, a short pay), payer (a name learned before or the customer's name in the bank text) and timing. One deposit can pay several of one customer's invoices at their exact total. A sure match (90 by default; 95, 100 or always ask under Settings → Books) marks the invoice paid and files the deposit as revenue; a likelier-than-not one waits with its reasons for Confirm paid or Not this one, and a rejected pair isn't suggested again.
+- **By hand**: Mark paid with a likely deposit or none (cash, or an account Kash doesn't see), Mark unpaid (the deposit gets its old category back), Void (cancelled, paid some other way, written off), Check now.
+- **Elsewhere**: a deposit's pop-up says what it paid ("Pays INV-1013 · Customer") and links to it; the dashboard's Receivables card shows open and overdue totals and payments to review; alerts for a payment to review and an invoice a week overdue (no amounts).
+
 ---
 
 ## 10. Settings & Personalization

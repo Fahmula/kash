@@ -333,3 +333,40 @@ def test_0023_gives_category_groups_a_kind(tmp_path) -> None:
     assert "kind" not in columns
     assert con.execute("SELECT COUNT(*) FROM category_groups").fetchone() == (2,)
     con.close()
+
+
+RECEIVABLES = "c4e8b1d7a925"
+RECEIVABLE_TABLES = {
+    "receivables",
+    "receivable_matches",
+    "receivable_match_items",
+    "customer_payer_names",
+}
+
+
+def test_0024_adds_receivables_and_takes_them_away(tmp_path) -> None:
+    """Four new tables, each owned by a profile; downgrading drops them and nothing else."""
+    db = tmp_path / "receivables.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db}")
+    command.upgrade(config, GROUP_KINDS)
+    con = sqlite3.connect(db)
+    _seed_books(con)
+    tables_before = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    con.close()
+
+    command.upgrade(config, RECEIVABLES)
+
+    con = sqlite3.connect(db)
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert tables - tables_before == RECEIVABLE_TABLES
+    for table in ("receivables", "receivable_matches", "customer_payer_names"):
+        assert ("user_id", "profiles", "CASCADE") in _foreign_keys(con, table), table
+    assert ("transaction_id", "transactions", "CASCADE") in _foreign_keys(con, "receivable_matches")
+    con.close()
+
+    command.downgrade(config, GROUP_KINDS)
+
+    con = sqlite3.connect(db)
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert tables == tables_before
+    con.close()
