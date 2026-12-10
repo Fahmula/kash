@@ -14,7 +14,7 @@
 
 ## Workflow
 One long-lived branch, `main`. Feature branches off `main` go into `main` by squash-merged PR
-(no image). Wait for both CI jobs (`test`, `test-postgres`) before merging.
+(no image). Wait for the three CI jobs (`test`, `test-postgres`, `docker`) before merging.
 
 Commit subjects and PR titles are Conventional Commits with a user-facing sentence after the
 prefix, because release-please reads them from `main`: `fix:` (also `perf:`, `revert:`) is a
