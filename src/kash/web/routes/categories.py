@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from kash.domain.models import Category, CategoryGroup
+from kash.domain.models import Category, CategoryGroup, GroupKind
 from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
 
 router = APIRouter()
@@ -64,6 +64,7 @@ async def create_category_group(
     name: Annotated[str, Form()],
     icon: Annotated[str, Form()] = "folder",
     color: Annotated[str, Form()] = DEFAULT_COLOR,
+    kind: Annotated[str, Form()] = GroupKind.EXPENSE.value,
 ) -> RedirectResponse:
     """Create a category group at the end of the list."""
     if name.strip():
@@ -75,6 +76,7 @@ async def create_category_group(
                 name=name.strip(),
                 icon=icon.strip() or "folder",
                 color=color.strip() or DEFAULT_COLOR,
+                kind=_kind(kind) or GroupKind.EXPENSE,
                 sort_order=max((g.sort_order for g in groups), default=0) + 1,
             )
         )
@@ -134,11 +136,21 @@ async def update_category_group(
     group_id: UUID,
     provider: Provider,
     profile_id: CurrentProfile,
-    name: Annotated[str, Form()],
+    name: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    """Rename a category group."""
+    """Rename a category group, or change what its categories count as (income,
+    spending, or a business's cost of goods sold)."""
     group = in_profile(await provider.categories.get_group(group_id), profile_id)
-    if group and name.strip():
-        group.name = name.strip()
+    if group and (name.strip() or _kind(kind)):
+        group.name = name.strip() or group.name
+        group.kind = _kind(kind) or group.kind
         await provider.categories.update_group(group)
     return redirect_to("/categories")
+
+
+def _kind(value: str) -> GroupKind | None:
+    try:
+        return GroupKind(value)
+    except ValueError:
+        return None

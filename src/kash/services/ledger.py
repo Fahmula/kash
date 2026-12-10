@@ -24,6 +24,7 @@ from kash.domain.models import (
     Category,
     CategoryBudgetProgress,
     CategoryGroup,
+    GroupKind,
     Transaction,
     TransactionSplit,
 )
@@ -301,9 +302,17 @@ def income_by_category(
 def income_category_ids(
     groups: Sequence[CategoryGroup], categories: Sequence[Category]
 ) -> set[UUID]:
-    """Categories in a group named "Income" (salary, freelance, dividends, ...)."""
-    income_groups = {g.id for g in groups if g.name.strip().lower() == "income"}
+    """Categories in an income group (salary, dividends; a business's revenue)."""
+    income_groups = {g.id for g in groups if g.kind == GroupKind.INCOME}
     return {c.id for c in categories if c.group_id in income_groups}
+
+
+def cost_of_sales_category_ids(
+    groups: Sequence[CategoryGroup], categories: Sequence[Category]
+) -> set[UUID]:
+    """Categories in a cost-of-goods-sold group (a business's; spending, shown apart)."""
+    cogs_groups = {g.id for g in groups if g.kind == GroupKind.COST_OF_SALES}
+    return {c.id for c in categories if c.group_id in cogs_groups}
 
 
 def calculate_running_balances(

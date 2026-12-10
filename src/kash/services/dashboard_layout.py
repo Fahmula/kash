@@ -8,6 +8,9 @@ Stored in ``user_settings.dashboard_widgets`` as
 ``{"mobile": [{"id": "balance"}, ...], "desktop": [{"id": "stats", "span": 12}, ...]}``;
 a device that was never customized uses its default. Desktop cards sit in a
 12-column grid and ``span`` is their width.
+
+A business profile keeps its own layout in ``profiles.settings["dashboard_layout"]``
+(ADR-023): it has no bills or budget cards, and has an owner draws card.
 """
 
 from dataclasses import dataclass
@@ -57,13 +60,29 @@ CATALOG: tuple[Card, ...] = (
         "cash_flow", "Income vs. expenses", "Two bars and the net result", "bar-chart",
         ("mobile", "desktop"), span=4,
     ),
+    Card(
+        "owner", "Owner draws", "Money you took out of the business and put in",
+        "arrow-left-right", ("mobile", "desktop"), span=4,
+    ),
 )  # fmt: skip
+PERSONAL_ONLY = frozenset({"budget", "bills"})  # a business has neither (decision 9)
+BUSINESS_ONLY = frozenset({"owner"})
 CARDS = {c.id: c for c in CATALOG}
 
 DEFAULTS: dict[Device, tuple[str, ...]] = {
     "mobile": ("balance", "income_expenses", "net_flow", "budget", "recent"),
     "desktop": ("stats", "categories", "recent", "bills", "budget", "cash_flow"),
 }
+BUSINESS_DEFAULTS: dict[Device, tuple[str, ...]] = {
+    "mobile": ("balance", "income_expenses", "net_flow", "owner", "recent"),
+    "desktop": ("stats", "categories", "recent", "owner", "cash_flow"),
+}
+
+
+def _fits(card: Card, device: Device, business: bool) -> bool:
+    if device not in card.devices:
+        return False
+    return card.id not in (PERSONAL_ONLY if business else BUSINESS_ONLY)
 
 
 @dataclass(frozen=True)
@@ -78,11 +97,12 @@ class Placed:
         return self.card.id
 
 
-def default_layout(device: Device) -> list[Placed]:
-    return [Placed(CARDS[i], CARDS[i].span) for i in DEFAULTS[device]]
+def default_layout(device: Device, business: bool = False) -> list[Placed]:
+    ids = (BUSINESS_DEFAULTS if business else DEFAULTS)[device]
+    return [Placed(CARDS[i], CARDS[i].span) for i in ids]
 
 
-def clean(device: Device, entries: Any) -> list[Placed] | None:
+def clean(device: Device, entries: Any, business: bool = False) -> list[Placed] | None:
     """Validated cards from stored/submitted data, or None if it isn't a list.
     Unknown, duplicate and other-device cards are dropped; bad widths reset."""
     if not isinstance(entries, list):
@@ -92,7 +112,7 @@ def clean(device: Device, entries: Any) -> list[Placed] | None:
     for entry in entries:
         card_id = entry.get("id") if isinstance(entry, dict) else entry
         card = CARDS.get(card_id) if isinstance(card_id, str) else None
-        if card is None or device not in card.devices or card.id in seen:
+        if card is None or not _fits(card, device, business) or card.id in seen:
             continue
         span = entry.get("span") if isinstance(entry, dict) else None
         seen.add(card.id)
@@ -100,10 +120,10 @@ def clean(device: Device, entries: Any) -> list[Placed] | None:
     return placed
 
 
-def layout(stored: Any, device: Device) -> list[Placed]:
+def layout(stored: Any, device: Device, business: bool = False) -> list[Placed]:
     """The saved layout for ``device``, or its default."""
-    saved = clean(device, stored.get(device)) if isinstance(stored, dict) else None
-    return default_layout(device) if saved is None else saved
+    saved = clean(device, stored.get(device), business) if isinstance(stored, dict) else None
+    return default_layout(device, business) if saved is None else saved
 
 
 def to_stored(stored: Any, device: Device, placed: list[Placed] | None) -> dict[str, Any]:
@@ -118,7 +138,7 @@ def to_stored(stored: Any, device: Device, placed: list[Placed] | None) -> dict[
     return result
 
 
-def editor_data(stored: Any) -> dict[str, Any]:
+def editor_data(stored: Any, business: bool = False) -> dict[str, Any]:
     """Everything the Customize panel needs, per device."""
     return {
         device: {
@@ -131,10 +151,10 @@ def editor_data(stored: Any) -> dict[str, Any]:
                     "span": c.span,
                 }
                 for c in CATALOG
-                if device in c.devices
+                if _fits(c, device, business)
             ],  # fmt: skip
-            "layout": [{"id": p.id, "span": p.span} for p in layout(stored, device)],
-            "default": [{"id": p.id, "span": p.span} for p in default_layout(device)],
+            "layout": [{"id": p.id, "span": p.span} for p in layout(stored, device, business)],
+            "default": [{"id": p.id, "span": p.span} for p in default_layout(device, business)],
         }
         for device in DEVICES
     }

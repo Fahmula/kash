@@ -37,9 +37,52 @@
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col md:flex-row" hx-boost="true" hx-indicator="#kash-progress">
   <div id="kash-progress" aria-hidden="true"></div>
 
+  {# Which books this page shows (ADR-022). A business profile has its own menu and accent. #}
+  {% set profile = request.state.profile | default(none) %}
+  {% set profiles = request.state.profiles | default([]) %}
+  {% set business = profile is not none and profile.kind == "business" %}
+  {% set nav_on = "bg-indigo-600 text-white font-semibold shadow-xs" if business else "bg-emerald-600 text-white font-semibold shadow-xs" %}
+  {% set brand_tint = "bg-indigo-600" if business else "bg-emerald-600" %}
+  {% set nav_items = [
+    ("/", "dashboard", "dashboard", "Dashboard", true),
+    ("/bills", "bills", "bills", "Bills", not business),
+    ("/budget", "budget", "budget", "Budget", not business),
+    ("/accounts", "accounts", "credit-card", "Accounts", true),
+    ("/transactions", "transactions", "transactions", "Transactions", true),
+    ("/categories", "categories", "categories", "Categories", true),
+    ("/rules", "rules", "rules", "Rules", true),
+    ("/ai/review", "ai_review", "sparkles", "AI activity", request.state.ai_enabled | default(false)),
+    ("/reports", "reports", "reports", "Reports", true),
+    ("/goals", "goals", "goals", "Goals", not business),
+    ("/settings", "settings", "settings", "Settings", true),
+  ] %}
+
   <!-- Desktop Sidebar Navigation -->
   <aside class="kash-sidebar hidden md:flex flex-col w-60 bg-sidebar-dark border-r border-slate-800 min-h-screen p-4 sticky top-0 h-screen z-30 flex-shrink-0">
-    <!-- Brand Header -->
+    <!-- Brand Header: with more than one profile, the menu that switches between them -->
+    {% if profiles | length > 1 %}
+    <details class="kash-profile-menu relative mb-6">
+      <summary class="flex items-center gap-3 px-3 py-3 rounded-xl cursor-pointer list-none hover:bg-white/5" aria-label="Switch books">
+        <div class="w-9 h-9 rounded-xl {{ brand_tint }} text-white flex items-center justify-center font-bold text-base shadow-sm">
+          {{ icon("building" if business else "wallet", "w-5 h-5") }}
+        </div>
+        <div class="min-w-0 flex-1">
+          <h1 class="text-lg font-bold tracking-tight text-white leading-none">Kash</h1>
+          <span class="text-[0.625rem] text-slate-400 font-medium truncate block">{{ profile.name if profile else "Personal" }}</span>
+        </div>
+        <span class="text-slate-400">{{ icon("chevrons-up-down", "w-4 h-4") }}</span>
+      </summary>
+      <div class="absolute left-0 right-0 mt-1 z-40 bg-slate-800 border border-slate-700 rounded-xl shadow-lg p-1">
+        {% for p in profiles %}
+        <a href="/?profile={{ p.id }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm {% if profile and p.id == profile.id %}text-white bg-white/10 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-white/5{% endif %}">
+          <span class="{{ 'text-indigo-300' if p.kind == 'business' else 'text-emerald-300' }}">{{ icon("building" if p.kind == "business" else "wallet", "w-4 h-4") }}</span>
+          <span class="truncate flex-1">{{ p.name }}</span>
+          {% if profile and p.id == profile.id %}{{ icon("check", "w-4 h-4") }}{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </details>
+    {% else %}
     <div class="flex items-center gap-3 px-3 py-3 mb-6">
       <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
         {{ icon("wallet", "w-5 h-5") }}
@@ -49,65 +92,16 @@
         <span class="text-[0.625rem] text-slate-400 font-medium">Personal Finance</span>
       </div>
     </div>
+    {% endif %}
 
     <!-- Navigation Menu Links -->
     <nav class="flex-1 space-y-1 overflow-y-auto px-1">
-      <a href="/" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'dashboard' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("dashboard", "w-4 h-4") }}
-        <span>Dashboard</span>
+      {% for href, key, ico, label, shown in nav_items if shown %}
+      <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == key %}{{ nav_on }}{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
+        {{ icon(ico, "w-4 h-4") }}
+        <span>{{ label }}</span>
       </a>
-
-      <a href="/bills" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'bills' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("bills", "w-4 h-4") }}
-        <span>Bills</span>
-      </a>
-
-      <a href="/budget" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'budget' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("budget", "w-4 h-4") }}
-        <span>Budget</span>
-      </a>
-
-      <a href="/accounts" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'accounts' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("credit-card", "w-4 h-4") }}
-        <span>Accounts</span>
-      </a>
-
-      <a href="/transactions" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'transactions' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("transactions", "w-4 h-4") }}
-        <span>Transactions</span>
-      </a>
-
-      <a href="/categories" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'categories' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("categories", "w-4 h-4") }}
-        <span>Categories</span>
-      </a>
-
-      <a href="/rules" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'rules' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("rules", "w-4 h-4") }}
-        <span>Rules</span>
-      </a>
-
-      {% if request.state.ai_enabled | default(false) %}
-      <a href="/ai/review" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'ai_review' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("sparkles", "w-4 h-4") }}
-        <span>AI activity</span>
-      </a>
-      {% endif %}
-
-      <a href="/reports" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'reports' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("reports", "w-4 h-4") }}
-        <span>Reports</span>
-      </a>
-
-      <a href="/goals" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'goals' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("goals", "w-4 h-4") }}
-        <span>Goals</span>
-      </a>
-
-      <a href="/settings" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == 'settings' %}bg-emerald-600 text-white font-semibold shadow-xs{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
-        {{ icon("settings", "w-4 h-4") }}
-        <span>Settings</span>
-      </a>
+      {% endfor %}
 
       <a href="/settings?section=data#data" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white hover:bg-white/5">
         {{ icon("database", "w-4 h-4") }}
@@ -172,7 +166,26 @@
     </header>
 
     <!-- Main content -->
-    <main id="main-content" class="flex-1 px-4 py-3 md:px-8 md:py-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+    <main id="main-content" class="flex-1 px-4 py-3 md:px-8 md:py-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto" data-kash-profile="{{ request.state.profile_id | default('') }}">
+      {% if profiles | length > 1 %}
+      {# Phones: which books, and the switch, above every page #}
+      <details class="kash-profile-menu md:hidden relative mb-3">
+        <summary class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer list-none {{ 'border-indigo-200 bg-indigo-50 text-indigo-700' if business else 'border-emerald-200 bg-emerald-50 text-emerald-700' }}" aria-label="Switch books">
+          {{ icon("building" if business else "wallet", "w-3.5 h-3.5") }}
+          <span class="max-w-[12rem] truncate">{{ profile.name if profile else "Personal" }}</span>
+          {{ icon("chevron-down", "w-3.5 h-3.5") }}
+        </summary>
+        <div class="absolute left-0 mt-1 z-40 min-w-[14rem] bg-base-100 border border-base-300 rounded-xl shadow-lg p-1">
+          {% for p in profiles %}
+          <a href="/?profile={{ p.id }}" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm {% if profile and p.id == profile.id %}font-semibold bg-base-200{% else %}hover:bg-base-200{% endif %}">
+            <span class="{{ 'text-indigo-600' if p.kind == 'business' else 'text-emerald-600' }}">{{ icon("building" if p.kind == "business" else "wallet", "w-4 h-4") }}</span>
+            <span class="truncate flex-1">{{ p.name }}</span>
+            {% if profile and p.id == profile.id %}{{ icon("check", "w-4 h-4") }}{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
       {% set flash_error = request.query_params.get("error") %}
       {% if flash_error %}
       <div role="alert" class="mb-4 max-w-4xl mx-auto bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3">{{ flash_error }}</div>
@@ -186,26 +199,28 @@
 
   </div>
 
-  <!-- Mobile Bottom Navigation Bar -->
-  <nav class="kash-bottom-nav md:hidden">
-    <a href="/" class="kash-nav-item {% if active_page == 'dashboard' %}active{% endif %}">
-      {{ icon("dashboard", "w-5 h-5") }}
-      <span>Dashboard</span>
+  <!-- Mobile Bottom Navigation Bar (a business has no bills or budget: decision 9) -->
+  {% set bottom_items = [
+    ("/", "dashboard", "dashboard", "Dashboard"),
+    ("/transactions", "transactions", "transactions", "Transactions"),
+    ("/reports", "reports", "reports", "Reports"),
+    ("/accounts", "accounts", "credit-card", "Accounts"),
+  ] if business else [
+    ("/", "dashboard", "dashboard", "Dashboard"),
+    ("/bills", "bills", "bills", "Bills"),
+    ("/budget", "budget", "budget", "Budget"),
+    ("/accounts", "accounts", "credit-card", "Accounts"),
+  ] %}
+  {% set from_more = ('more', 'settings', 'categories', 'rules', 'ai_review') if business else ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}
+  <nav class="kash-bottom-nav md:hidden{% if business %} kash-business{% endif %}">
+    {% for href, key, ico, label in bottom_items %}
+    <a href="{{ href }}" class="kash-nav-item {% if active_page == key %}active{% endif %}">
+      {{ icon(ico, "w-5 h-5") }}
+      <span>{{ label }}</span>
     </a>
-    <a href="/bills" class="kash-nav-item {% if active_page == 'bills' %}active{% endif %}">
-      {{ icon("bills", "w-5 h-5") }}
-      <span>Bills</span>
-    </a>
-    <a href="/budget" class="kash-nav-item {% if active_page == 'budget' %}active{% endif %}">
-      {{ icon("budget", "w-5 h-5") }}
-      <span>Budget</span>
-    </a>
-    <a href="/accounts" class="kash-nav-item {% if active_page == 'accounts' %}active{% endif %}">
-      {{ icon("credit-card", "w-5 h-5") }}
-      <span>Accounts</span>
-    </a>
+    {% endfor %}
     {# More stays marked on the pages you open from it #}
-    <a href="/more" class="kash-nav-item {% if active_page in ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}active{% endif %}">
+    <a href="/more" class="kash-nav-item {% if active_page in from_more %}active{% endif %}">
       {{ icon("more", "w-5 h-5") }}
       <span>More</span>
     </a>

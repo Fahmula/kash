@@ -19,8 +19,8 @@ import asyncio
 import hashlib
 import logging
 import time
-from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections import Counter, defaultdict
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -38,6 +38,7 @@ from kash.domain.models import (
     ExternalAccountSet,
     ExternalTransaction,
     PendingAccount,
+    Rule,
     Transaction,
     TransactionSource,
     TransactionType,
@@ -51,6 +52,8 @@ from kash.services.bank.exceptions import (
     BankRateLimitError,
 )
 from kash.services.bank.simplefin import SimpleFINProvider
+from kash.services.business import apply_deposit_default, link_owner_transfers
+from kash.services.profiles import household_profile_ids
 from kash.services.rules.engine import RuleEngine
 from kash.services.security import decrypt_credentials
 from kash.services.transfers import link_transfers, mark_debt_payments
@@ -156,6 +159,27 @@ class BankSyncService:
         """Register a custom bank sync provider."""
         self.providers[name] = provider
 
+    # --- profiles (ADR-022): one connection feeds every set of books ------------------
+
+    async def _household_accounts(self, household: UUID) -> list[Account]:
+        """Every profile's accounts, excluded ones too."""
+        return [
+            account
+            for profile_id in await household_profile_ids(self.data_provider, household)
+            for account in await self.data_provider.accounts.list_accounts(
+                profile_id, include_inactive=True
+            )
+        ]
+
+    async def _profile_map(self, account_ids: Iterable[UUID]) -> dict[UUID, UUID]:
+        """Each account's profile: its transactions are saved to it."""
+        out: dict[UUID, UUID] = {}
+        for account_id in set(account_ids):
+            account = await self.data_provider.accounts.get_account(account_id)
+            if account is not None:
+                out[account_id] = account.user_id
+        return out
+
     # --- accounts -------------------------------------------------------------------
 
     async def _reconcile_accounts(
@@ -243,7 +267,7 @@ class BankSyncService:
     ) -> identity.Matches:
         """Relink / ask / new for accounts with ids Kash doesn't know (``identity.py``)."""
         reported = {a.external_id for a in answer.accounts}
-        accounts = await self.data_provider.accounts.list_accounts(user_id, include_inactive=True)
+        accounts = await self._household_accounts(user_id)
         history: dict[UUID, Counter[identity.TxKey]] = {}
         start = since.date() - timedelta(days=7)
         for acc in accounts:
@@ -252,7 +276,7 @@ class BankSyncService:
             if not reported_now and any(identity.lookalike(ext, acc) for ext in unknown):
                 history[acc.id] = identity.history_keys(
                     await self.data_provider.transactions.list_transactions(
-                        user_id, account_id=acc.id, start_date=start, limit=100_000
+                        acc.user_id, account_id=acc.id, start_date=start, limit=100_000
                     )
                 )
         return identity.find_matches(
@@ -310,11 +334,11 @@ class BankSyncService:
 
     async def _import_transactions(
         self,
-        user_id: UUID,
         account_ids: dict[str, UUID],
         ext_transactions: list[ExternalTransaction],
         result: BankSyncResult,
         claimed: set[UUID],
+        posted: set[UUID],
     ) -> list[Transaction]:
         """Save new transactions; update pending ones that posted. Returns the new ones.
 
@@ -324,10 +348,17 @@ class BankSyncService:
         bank re-added in SimpleFIN): ``_saved_under_old_id``. That saved row is
         updated, not duplicated, and each saved row matches at most one incoming
         transaction (``claimed``), so two identical purchases on one day both stay.
+
+        Each transaction goes to its account's profile, with that profile's rules.
+        Saved pending ones that posted now are added to ``posted``.
         """
         transactions = self.data_provider.transactions
-        all_rules = await self.data_provider.rules.list_rules(user_id)
-        active_rules = [r for r in all_rules if r.is_active]
+        profile_of = await self._profile_map(account_ids.values())
+        rules_of: dict[UUID, list[Rule]] = {}
+        for profile_id in set(profile_of.values()):
+            rules_of[profile_id] = [
+                r for r in await self.data_provider.rules.list_rules(profile_id) if r.is_active
+            ]
         sent: dict[UUID, set[str]] = {}
         for ext_tx in ext_transactions:
             local = account_ids.get(ext_tx.account_external_id)
@@ -337,9 +368,11 @@ class BankSyncService:
         imported: list[Transaction] = []
         for ext_tx in ext_transactions:
             local_account_id = account_ids.get(ext_tx.account_external_id)
-            if not local_account_id:
+            if not local_account_id or local_account_id not in profile_of:
                 result.skipped_transactions_count += 1  # account excluded from sync
                 continue
+            user_id = profile_of[local_account_id]
+            active_rules = rules_of[user_id]
 
             tx_date = ext_tx.posted_at.date()
             tx_type = TransactionType.DEBIT if ext_tx.amount < 0 else TransactionType.CREDIT
@@ -356,11 +389,14 @@ class BankSyncService:
             if existing is not None:
                 claimed.add(existing.id)
                 rekeyed = existing.external_id != ext_tx.external_id
+                was_pending = existing.is_pending
                 named = _fill_missing_description(existing, ext_tx)
                 if named and active_rules:
                     existing, applied = RuleEngine.evaluate_and_apply(existing, active_rules)
                     result.applied_rules_count += len(applied)
                 changed = _apply_bank_update(existing, ext_tx, tx_date, tx_type) or named
+                if was_pending and not existing.is_pending:
+                    posted.add(existing.id)
                 # Follow the bank's current id and wording, so the next time its id
                 # changes (a re-added bank) this row is still recognized
                 current = generate_transaction_fingerprint(
@@ -446,7 +482,6 @@ class BankSyncService:
 
     async def _remove_stale_pending(
         self,
-        user_id: UUID,
         account_map: dict[str, UUID],
         ext_transactions: list[ExternalTransaction],
         since: datetime,
@@ -471,9 +506,9 @@ class BankSyncService:
         transactions = self.data_provider.transactions
 
         removed = 0
-        for account_id in set(account_map.values()):
+        for account_id, profile_id in (await self._profile_map(account_map.values())).items():
             for tx in await transactions.list_transactions(
-                user_id, account_id=account_id, limit=100_000
+                profile_id, account_id=account_id, limit=100_000
             ):
                 if (
                     not tx.is_pending
@@ -504,30 +539,59 @@ class BankSyncService:
         return removed
 
     async def _after_import(
-        self, user_id: UUID, imported: list[Transaction], result: BankSyncResult, log: SyncLog
+        self,
+        household: UUID,
+        imported: list[Transaction],
+        posted: set[UUID],
+        result: BankSyncResult,
+        log: SyncLog,
     ) -> None:
-        """Pair transfers and match bills. The transactions are saved already, so a
-        failure here is reported as a warning instead of failing the sync."""
-        if not imported:
+        """For each profile the sync touched: pair transfers, then money between a
+        business and its owner, match bills, and file a business's unclaimed deposits as
+        revenue (rules ran at import; the AI runs last). The transactions are saved
+        already, so a failure here is reported as a warning instead of failing the sync."""
+        if not imported and not posted:
             return
-        earliest = min(t.date for t in imported)
         steps: list[tuple[str, Callable[[], Awaitable[Any]]]] = []
+        by_profile: dict[UUID, list[Transaction]] = defaultdict(list)
+        for tx in imported:
+            by_profile[tx.user_id].append(tx)
+        new_ids = {t.id for t in imported}
+        earliest = min((t.date for t in imported), default=None)
 
         async def transfers() -> None:
-            # Pair transfer legs (e.g. checking -> savings) so they are not income/spending
-            await link_transfers(self.data_provider, user_id, since=earliest - timedelta(days=7))
-            # Payments into cards/loans whose other leg wasn't found (e.g. paid
-            # from a bank that isn't connected) are still not income.
-            new_ids = {t.id for t in imported}
-            for account_id in {t.account_id for t in imported}:
-                await mark_debt_payments(
-                    self.data_provider, user_id, account_id, since=earliest, only=new_ids
+            for profile_id, txs in by_profile.items():
+                first = min(t.date for t in txs)
+                # Pair transfer legs (e.g. checking -> savings): not income or spending
+                await link_transfers(
+                    self.data_provider, profile_id, since=first - timedelta(days=7)
                 )
+                # Payments into cards/loans whose other leg wasn't found (e.g. paid
+                # from a bank that isn't connected) are still not income.
+                for account_id in {t.account_id for t in txs}:
+                    await mark_debt_payments(
+                        self.data_provider, profile_id, account_id, since=first, only=new_ids
+                    )
+            if earliest is not None:
+                await link_owner_transfers(
+                    self.data_provider, since=earliest - timedelta(days=7), household=household
+                )
+
+        async def deposits() -> None:
+            touched = new_ids | posted
+            for profile in await self.data_provider.profiles.list_profiles(household):
+                await apply_deposit_default(self.data_provider, profile, touched)
 
         steps.append(("pairing transfers", transfers))
         if self.on_transactions_imported:
             hook = self.on_transactions_imported
-            steps.append(("matching bills", lambda: hook(user_id, imported)))
+
+            async def bills() -> None:
+                for profile_id, txs in by_profile.items():
+                    await hook(profile_id, txs)
+
+            steps.append(("matching bills", bills))
+        steps.append(("filing deposits", deposits))
         for name, step in steps:
             try:
                 await step()
@@ -550,7 +614,9 @@ class BankSyncService:
 
         async def link(connection: BankConnection, held: PendingAccount, log: SyncLog) -> None:
             account = await self.data_provider.accounts.get_account(account_id)
-            if account is None or account.user_id != user_id:
+            if account is None or account.user_id not in await household_profile_ids(
+                self.data_provider, user_id
+            ):
                 raise ValueError("That account no longer exists.")
             if account.currency.upper() != held.account.currency.upper():
                 raise ValueError("Choose an account in the same currency.")
@@ -568,13 +634,21 @@ class BankSyncService:
         return await self._answer_held(connection_id, user_id, external_id, link)
 
     async def add_pending_account(
-        self, connection_id: UUID, user_id: UUID, external_id: str
+        self,
+        connection_id: UUID,
+        user_id: UUID,
+        external_id: str,
+        profile_id: UUID | None = None,
     ) -> BankSyncResult:
-        """The user says a held account is a new one: add it, then sync (with history)."""
+        """The user says a held account is a new one: add it (to ``profile_id``, one of
+        the household's books; personal by default), then sync (with history)."""
+        books = profile_id or user_id
+        if books not in await household_profile_ids(self.data_provider, user_id):
+            raise ValueError("Those books no longer exist.")
 
         async def add(connection: BankConnection, held: PendingAccount, log: SyncLog) -> None:
             created = await self.data_provider.accounts.create_account(
-                _new_account(user_id, connection, held.account, datetime.now(UTC))
+                _new_account(books, connection, held.account, datetime.now(UTC))
             )
             log.info("account_created", account=created.id.hex[:8], reason="confirmed_by_user")
 
@@ -729,8 +803,9 @@ class BankSyncService:
             # 3. Transactions
             stage = "transactions"
             claimed: set[UUID] = set()
+            posted: set[UUID] = set()
             imported_txs = await self._import_transactions(
-                user_id, reconciled.ids, ext_transactions, result, claimed
+                reconciled.ids, ext_transactions, result, claimed, posted
             )
             log.info(
                 "transactions_saved",
@@ -744,12 +819,12 @@ class BankSyncService:
             # posted under a new id (imported above); remove them so they don't double up.
             stage = "pending"
             result.removed_pending_count = await self._remove_stale_pending(
-                user_id, reconciled.ids, ext_transactions, since, imported_txs, claimed
+                reconciled.ids, ext_transactions, since, imported_txs, claimed
             )
 
             # 4. Transfers and bills (failures here are warnings: the data is saved)
             stage = "after_import"
-            await self._after_import(user_id, imported_txs, result, log)
+            await self._after_import(user_id, imported_txs, posted, result, log)
 
             # 5. Balances last, so they never run ahead of the transactions
             stage = "balances"

@@ -10,9 +10,17 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from kash.db.session import reset_rules_to_defaults
 from kash.domain.models import Category, CategoryGroup, Rule, RuleAction, RuleCondition
+from kash.services.profiles import is_business
 from kash.services.rules import portability, preview_rule
 from kash.services.transfers import link_transfers
-from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
+from kash.web.deps import (
+    CurrentProfile,
+    Provider,
+    ShownProfile,
+    get_templates,
+    in_profile,
+    redirect_to,
+)
 
 router = APIRouter()
 
@@ -522,9 +530,12 @@ async def _create_category(
 
 
 @router.post("/rules/reset-defaults")
-async def reset_to_defaults(provider: Provider, profile_id: CurrentProfile) -> RedirectResponse:
-    """Replace all rules with the built-in defaults, then re-run them."""
-    await reset_rules_to_defaults(user_id=profile_id)
+async def reset_to_defaults(
+    provider: Provider, profile_id: CurrentProfile, profile: ShownProfile
+) -> RedirectResponse:
+    """Replace all rules with the built-in defaults (a business's own set in a business
+    profile), then re-run them."""
+    await reset_rules_to_defaults(user_id=profile_id, business=is_business(profile))
     await provider.rules.apply_all_rules(profile_id)
     await link_transfers(provider, profile_id)
     return redirect_to("/rules")

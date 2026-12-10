@@ -67,7 +67,7 @@ CREATE TABLE profiles (
     kind VARCHAR(20) NOT NULL,                  -- 'personal' or 'business'
     name VARCHAR(100) NOT NULL,
     owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- the household
-    settings JSONB,                             -- per-profile settings (none yet)
+    settings JSONB,                             -- per-profile settings (below)
     sort_order INTEGER NOT NULL DEFAULT 0,      -- after the personal profile, which is first
     archived_at TIMESTAMPTZ,                    -- hidden from lists; rows kept
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -75,6 +75,7 @@ CREATE TABLE profiles (
 );
 CREATE INDEX idx_profiles_owner ON profiles(owner_user_id);
 ```
+`settings` keys, all optional (ADR-023): `deposit_default` (bool; a business's unclaimed deposits go to revenue, on when missing), `deposit_category_id`, `draw_category_id` and `contribution_category_id` (category ids in that profile, saved when a business is created), and `dashboard_layout` (a business's own card layout; the personal profile's stays in `user_settings`).
 
 ### 2.2 `user_settings`
 Stores instance and UI customization preferences.
@@ -144,6 +145,7 @@ CREATE TABLE category_groups (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- the profile (ADR-022)
     name VARCHAR(100) NOT NULL,
+    kind VARCHAR(20) NOT NULL DEFAULT 'expense', -- 'income' | 'cost_of_sales' | 'expense' (0023, ADR-023)
     sort_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

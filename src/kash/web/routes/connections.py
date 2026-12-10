@@ -135,13 +135,16 @@ async def add_held_account(
     bank_providers: BankProviders,
     background: BackgroundTasks,
     external_id: Annotated[str, Form()],
+    profile_id: Annotated[UUID | None, Form()] = None,
 ) -> RedirectResponse:
-    """A held account is a new one: add it."""
+    """A held account is a new one: add it (to the books chosen, once there are more)."""
     service = BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
     )
     try:
-        result = await service.add_pending_account(connection_id, OWNER_USER_ID, external_id)
+        result = await service.add_pending_account(
+            connection_id, OWNER_USER_ID, external_id, profile_id
+        )
     except ValueError as exc:
         return redirect_to(ACCOUNTS_PAGE, error=str(exc))
     return await _after_answer(provider, background, result)

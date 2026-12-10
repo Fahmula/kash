@@ -167,16 +167,27 @@ async def close_db() -> None:
         _session_factory = None
 
 
-def _default_rule_models(user_id: uuid.UUID, category_name_map: dict[str, uuid.UUID]) -> list[Any]:
-    """Build RuleModel rows for the default categorization and matching rules."""
+def _default_rule_models(
+    user_id: uuid.UUID, category_name_map: dict[str, uuid.UUID], business: bool = False
+) -> list[Any]:
+    """Build RuleModel rows for the default categorization and matching rules (a business
+    profile's own set when ``business``)."""
     from kash.db.models import RuleModel
-    from kash.services.rules.default_rules import (
-        DEFAULT_MATCHING_RULES,
-        UNIVERSAL_DEFAULT_RULES,
-    )
+    from kash.services.rules import default_rules
+
+    if business:
+        rules, matching = (
+            default_rules.BUSINESS_DEFAULT_RULES,
+            default_rules.BUSINESS_MATCHING_RULES,
+        )
+    else:
+        rules, matching = (
+            default_rules.UNIVERSAL_DEFAULT_RULES,
+            default_rules.DEFAULT_MATCHING_RULES,
+        )
 
     rows: list[Any] = []
-    for rule_dict in UNIVERSAL_DEFAULT_RULES:
+    for rule_dict in rules:
         actions = []
         for act in rule_dict.get("actions", []):
             if act["op"] == "set_category_named":
@@ -199,7 +210,7 @@ def _default_rule_models(user_id: uuid.UUID, category_name_map: dict[str, uuid.U
             )
         )
 
-    for mr in DEFAULT_MATCHING_RULES:
+    for mr in matching:
         rows.append(
             RuleModel(
                 id=uuid.uuid4(),
@@ -287,6 +298,7 @@ async def seed_initial_defaults(
                         icon="folder",
                         color="#6366f1",
                         sort_order=grp_data["sort_order"],
+                        kind=grp_data.get("kind", "expense"),
                     )
                 )
                 for cat_data in grp_data.get("categories", []):
@@ -324,8 +336,11 @@ async def seed_initial_defaults(
         await session.commit()
 
 
-async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.UUID) -> None:
-    """Add default categories introduced after the install was seeded.
+async def _add_missing_default_categories(
+    session: AsyncSession, user_id: uuid.UUID, business: bool = False
+) -> None:
+    """Add default categories introduced after the profile was seeded (all of them, for a
+    new business profile).
 
     Called when rules are reset, so new default rules have their categories.
     Existing categories (matched by name) are left alone.
@@ -333,7 +348,13 @@ async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.U
     from sqlalchemy import select
 
     from kash.db.models import CategoryGroupModel, CategoryModel
-    from kash.services.rules.default_rules import DEFAULT_CATEGORY_GROUPS
+    from kash.services.rules import default_rules
+
+    defaults = (
+        default_rules.BUSINESS_CATEGORY_GROUPS
+        if business
+        else default_rules.DEFAULT_CATEGORY_GROUPS
+    )
 
     cat_names = set(
         (await session.execute(select(CategoryModel.name).where(CategoryModel.user_id == user_id)))
@@ -350,7 +371,7 @@ async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.U
         .scalars()
         .all()
     }
-    for grp_data in DEFAULT_CATEGORY_GROUPS:
+    for grp_data in defaults:
         missing = [c for c in grp_data.get("categories", []) if c["name"] not in cat_names]
         if not missing:
             continue
@@ -363,6 +384,7 @@ async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.U
                 icon="folder",
                 color="#6366f1",
                 sort_order=grp_data["sort_order"],
+                kind=grp_data.get("kind", "expense"),
             )
             session.add(group)
             groups[group.name] = group
@@ -386,22 +408,49 @@ async def _add_missing_default_categories(session: AsyncSession, user_id: uuid.U
 async def reset_rules_to_defaults(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     user_id: uuid.UUID = OWNER_USER_ID,
+    business: bool = False,
 ) -> int:
-    """Replace a user's rules with the default rule set. Returns the new rule count."""
+    """Replace a profile's rules with the default rule set (a business profile's own when
+    ``business``). Returns the new rule count."""
     from sqlalchemy import delete, select
 
     from kash.db.models import CategoryModel, RuleModel
 
     factory = session_factory or get_session_factory()
     async with factory() as session:
-        await _add_missing_default_categories(session, user_id)
+        await _add_missing_default_categories(session, user_id, business)
         cat_res = await session.execute(
             select(CategoryModel.name, CategoryModel.id).where(CategoryModel.user_id == user_id)
         )
         category_name_map = {name: cat_id for name, cat_id in cat_res.all()}  # noqa: C416
 
         await session.execute(delete(RuleModel).where(RuleModel.user_id == user_id))
-        rows = _default_rule_models(user_id, category_name_map)
+        rows = _default_rule_models(user_id, category_name_map, business)
         session.add_all(rows)
         await session.commit()
         return len(rows)
+
+
+async def seed_business_defaults(
+    profile_id: uuid.UUID, session_factory: async_sessionmaker[AsyncSession] | None = None
+) -> dict[str, uuid.UUID]:
+    """Give a new business profile its categories and rules (docs/BUSINESS_PROFILE.md,
+    section 3). Returns its categories by name."""
+    from sqlalchemy import select
+
+    from kash.db.models import CategoryModel, RuleModel
+
+    factory = session_factory or get_session_factory()
+    async with factory() as session:
+        await _add_missing_default_categories(session, profile_id, business=True)
+        rows = await session.execute(
+            select(CategoryModel.name, CategoryModel.id).where(CategoryModel.user_id == profile_id)
+        )
+        names: dict[str, uuid.UUID] = {row.name: row.id for row in rows}
+        has_rules = (
+            await session.execute(select(RuleModel.id).where(RuleModel.user_id == profile_id))
+        ).first()
+        if has_rules is None:
+            session.add_all(_default_rule_models(profile_id, names, business=True))
+        await session.commit()
+        return names

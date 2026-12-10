@@ -33,6 +33,7 @@ from kash.domain.models import (
     Category,
     CategoryGroup,
     Goal,
+    GroupKind,
     PendingAccount,
     Rule,
     Transaction,
@@ -76,6 +77,7 @@ def category_group_to_domain(m: CategoryGroupModel) -> CategoryGroup:
         icon=getattr(m, "icon", "folder"),
         color=getattr(m, "color", "#64748b"),
         sort_order=m.sort_order,
+        kind=GroupKind(m.kind) if m.kind in GroupKind else GroupKind.EXPENSE,
         created_at=m.created_at,
     )
 

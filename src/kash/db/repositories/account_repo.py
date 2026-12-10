@@ -2,10 +2,20 @@
 
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from kash.db.models import AccountModel, BalanceSnapshotModel
+from kash.db.models import (
+    AccountModel,
+    AISuggestionModel,
+    BalanceSnapshotModel,
+    BillDetectionCandidateModel,
+    BillModel,
+    BillOccurrenceModel,
+    RecurringTransactionModel,
+    TransactionModel,
+    TransactionSplitModel,
+)
 from kash.db.repositories.mappers import account_to_domain
 from kash.domain.models import Account, BalanceSnapshot
 
@@ -110,6 +120,70 @@ class SqlAccountRepository:
             await session.commit()
             await session.refresh(model)
             return account_to_domain(model)
+
+    async def count_transactions(self, account_id: UUID) -> int:
+        async with self._session_factory() as session:
+            stmt = select(func.count()).where(TransactionModel.account_id == account_id)
+            return int((await session.execute(stmt)).scalar_one())
+
+    async def move_account(self, account_id: UUID, profile_id: UUID) -> int:
+        """Move an account and its whole history to another profile, in one database
+        transaction (docs/BUSINESS_PROFILE.md, section 2). Returns how many transactions
+        moved.
+
+        Categories are the old profile's, so they're cleared (split lines too). Bill
+        payments matched to the moved transactions come off and those due dates reopen;
+        the AI's suggestions for them go. Transfer pairs stay paired. The old profile's
+        bills and detected candidates stop pointing at the account."""
+        from kash.domain.models import BillOccurrenceStatus
+
+        async with self._session_factory() as session:
+            model = await session.get(AccountModel, account_id)
+            if not model:
+                raise ValueError(f"Account {account_id} not found")
+            if model.user_id == profile_id:
+                return 0
+            moved = select(TransactionModel.id).where(TransactionModel.account_id == account_id)
+            await session.execute(
+                update(BillOccurrenceModel)
+                .where(BillOccurrenceModel.matched_transaction_id.in_(moved))
+                .values(
+                    matched_transaction_id=None,
+                    status=BillOccurrenceStatus.UPCOMING.value,
+                    paid_at=None,
+                    paid_amount=None,
+                )
+            )
+            await session.execute(
+                delete(AISuggestionModel).where(AISuggestionModel.transaction_id.in_(moved))
+            )
+            await session.execute(
+                update(TransactionSplitModel)
+                .where(TransactionSplitModel.transaction_id.in_(moved))
+                .values(category_id=None)
+            )
+            moved_rows = await session.execute(
+                update(TransactionModel)
+                .where(TransactionModel.account_id == account_id)
+                .values(user_id=profile_id, category_id=None)
+            )
+            count = getattr(moved_rows, "rowcount", 0)
+            await session.execute(
+                update(RecurringTransactionModel)
+                .where(RecurringTransactionModel.account_id == account_id)
+                .values(user_id=profile_id, category_id=None)
+            )
+            await session.execute(
+                update(BillModel).where(BillModel.account_id == account_id).values(account_id=None)
+            )
+            await session.execute(
+                delete(BillDetectionCandidateModel).where(
+                    BillDetectionCandidateModel.suggested_account_id == account_id
+                )
+            )
+            model.user_id = profile_id
+            await session.commit()
+            return int(count or 0)
 
     async def delete_account(self, account_id: UUID) -> bool:
         async with self._session_factory() as session:

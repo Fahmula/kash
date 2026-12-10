@@ -12,7 +12,7 @@ from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from kash.domain.models import Category
+from kash.domain.models import Category, Profile
 from kash.domain.protocols import BankProvider, DataProvider
 from kash.owner import OWNER_USER_ID
 from kash.services.bank import SimpleFINProvider
@@ -23,6 +23,7 @@ __all__ = [
     "OWNER_USER_ID",
     "BankProviders",
     "CurrentProfile",
+    "ShownProfile",
     "DateRange",
     "MonthWindow",
     "Provider",
@@ -66,6 +67,17 @@ def current_profile(request: Request) -> UUID:
 
 
 CurrentProfile = Annotated[UUID, Depends(current_profile)]
+
+
+async def shown_profile(request: Request, profile_id: CurrentProfile) -> Profile | None:
+    """The current profile's row (kind, name, settings); None before anything is seeded."""
+    for profile in getattr(request.state, "profiles", None) or []:
+        if profile.id == profile_id:
+            return cast(Profile, profile)
+    return await get_data_provider().profiles.get_profile(profile_id)
+
+
+ShownProfile = Annotated[Profile | None, Depends(shown_profile)]
 
 
 class _InBooks(Protocol):

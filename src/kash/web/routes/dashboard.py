@@ -17,11 +17,13 @@ from kash.services.ledger import (
     CashFlowKind,
     cash_flow_kind,
     cash_flow_transactions,
+    cost_of_sales_category_ids,
     income_by_category,
     income_category_ids,
     needs_category,
     spending_by_category,
 )
+from kash.services.profiles import is_business, owner_categories
 from kash.services.reports import balance_series, line_chart, record_snapshots
 from kash.services.sankey import Sankey
 from kash.web.deps import (
@@ -29,6 +31,7 @@ from kash.web.deps import (
     CurrentProfile,
     DateRange,
     Provider,
+    ShownProfile,
     dashboard_range,
     get_templates,
     rule_choices,
@@ -150,15 +153,79 @@ def sankey_for(
     return sankey.build(sources, targets, width)
 
 
+# What the dashboard calls things; a business's books speak of revenue and profit.
+PERSONAL_WORDS = {
+    "income": "Income",
+    "expenses": "Expenses",
+    "surplus": "Surplus",
+    "deficit": "Deficit",
+    "net_surplus": "Net surplus",
+    "net_deficit": "Net deficit",
+    "balance": "Total Banking Balance",
+}
+BUSINESS_WORDS = {
+    "income": "Revenue",
+    "expenses": "Operating expenses",  # with cost of goods sold: "Costs & expenses"
+    "surplus": "Operating profit",
+    "deficit": "Operating loss",
+    "net_surplus": "Operating profit",
+    "net_deficit": "Operating loss",
+    "balance": "Business cash",
+}
+
+
+def _business_figures(
+    profile: Any,
+    posted: list[Transaction],
+    spending: list[dict[str, Any]],
+    groups: list[Any],
+    categories: list[Category],
+    summary: Any,
+) -> dict[str, Any]:
+    """Cost of goods sold, operating expenses, the margin, and owner draws and
+    contributions for the period (docs/BUSINESS_PROFILE.md, section 4)."""
+    cogs_ids = cost_of_sales_category_ids(groups, categories)
+    cogs = sum((s["total"] for s in spending if s["category_id"] in cogs_ids), Decimal("0"))
+    total = sum((s["total"] for s in spending), Decimal("0"))
+    revenue = Decimal(summary.monthly_income or 0)
+    profit = Decimal(summary.monthly_surplus or 0)
+    draw, contribution = owner_categories(profile)
+    draws = sum((-t.amount for t in posted if t.category_id == draw and draw), Decimal("0"))
+    contributions = sum(
+        (t.amount for t in posted if t.category_id == contribution and contribution),
+        Decimal("0"),
+    )
+    return {
+        "cogs": cogs,
+        "operating_expenses": total - cogs,
+        "margin": (profit / revenue * 100) if revenue > 0 else None,
+        "draws": draws,
+        "contributions": contributions,
+        "draw_category": draw,
+        "contribution_category": contribution,
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(
-    request: Request, provider: Provider, profile_id: CurrentProfile, period: str | None = None
+    request: Request,
+    provider: Provider,
+    profile_id: CurrentProfile,
+    profile: ShownProfile,
+    period: str | None = None,
 ) -> HTMLResponse:
-    """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month)."""
+    """Main dashboard for one month (``period`` = ``YYYY-MM``, default this month). A
+    business profile's shows revenue, profit and owner draws, and no bills or budget."""
     user_id = profile_id
+    business = is_business(profile)
     rng = dashboard_range(period)
-    saved = await provider.settings.get_settings(user_id)
+    saved = await provider.settings.get_settings(OWNER_USER_ID)
+    stored_layout = (
+        profile.settings.get("dashboard_layout")
+        if business and profile is not None
+        else saved.dashboard_layout
+    )
     await record_snapshots(provider, user_id)  # daily balances for net worth history
 
     summary = await provider.dashboard.get_summary(
@@ -170,10 +237,12 @@ async def dashboard(
     )
     recent_txs = await provider.transactions.list_transactions(user_id, limit=RECENT_COUNT)
     # Same refresh and window as the Bills page, so both list the same due dates
-    await refresh_bills(provider, user_id, date.today())
-    upcoming_bills = await provider.bills.list_upcoming_occurrences(
-        user_id, days_ahead=UPCOMING_DAYS
-    )
+    upcoming_bills = []
+    if not business:
+        await refresh_bills(provider, user_id, date.today())
+        upcoming_bills = await provider.bills.list_upcoming_occurrences(
+            user_id, days_ahead=UPCOMING_DAYS
+        )
 
     groups = await provider.categories.list_groups(user_id)
     all_categories = await provider.categories.list_categories(user_id, include_hidden=True)
@@ -188,17 +257,14 @@ async def dashboard(
 
     # Net spending by category for the month (donut chart); refunds reduce a category.
     # Investment accounts add only their income (dividends, interest).
-    period_txs = cash_flow_transactions(
-        (
-            t
-            for t in await provider.transactions.list_transactions(
-                user_id, start_date=rng.start, end_date=rng.end, limit=100_000
-            )
-            if not t.is_pending
-        ),
-        accounts,
-        income_cats,
-    )
+    posted = [
+        t
+        for t in await provider.transactions.list_transactions(
+            user_id, start_date=rng.start, end_date=rng.end, limit=100_000
+        )
+        if not t.is_pending
+    ]
+    period_txs = cash_flow_transactions(posted, accounts, income_cats)
     spending: list[dict[str, Any]] = []
     for cat_id, total in spending_by_category(period_txs, transfer_cats, income_cats).items():
         if total <= 0:
@@ -234,7 +300,11 @@ async def dashboard(
 
     total_spending = sum((s["total"] for s in spending), Decimal("0"))
     donut = donut_slices(spending, total_spending)
-    layouts = {d: dashboard_layout.layout(saved.dashboard_layout, d) for d in DEVICES}
+    words, biz = PERSONAL_WORDS, None
+    if business:
+        biz = _business_figures(profile, posted, spending, groups, all_categories, summary)
+        words = {**BUSINESS_WORDS, **({"expenses": "Costs & expenses"} if biz["cogs"] else {})}
+    layouts = {d: dashboard_layout.layout(stored_layout, d, business) for d in DEVICES}
     flow_args = (period_txs, spending, categories, transfer_cats, income_cats, rng)
     desktop_span = next((p.span for p in layouts["desktop"] if p.id == "sankey"), 12)
 
@@ -277,6 +347,9 @@ async def dashboard(
         name="pages/dashboard.html",
         context={
             "active_page": "dashboard",
+            "business": business,
+            "words": words,
+            "biz": biz,
             "greeting": greeting(),
             "summary": summary,
             "income_lines": income_lines,
@@ -303,7 +376,7 @@ async def dashboard(
             "sankey_mobile": sankey_for(*flow_args),
             "sankey_desktop": sankey_for(*flow_args, width=desktop_span * SANKEY_UNITS_PER_SPAN),
             "layouts": layouts,
-            "layout_editor": dashboard_layout.editor_data(saved.dashboard_layout),
+            "layout_editor": dashboard_layout.editor_data(stored_layout, business),
             "donut_circumference": float(DONUT_CIRCUMFERENCE),
             "uncategorized_value": UNCATEGORIZED,
             "spending_total": total_spending,
@@ -317,7 +390,7 @@ async def dashboard(
 
 
 @router.post("/dashboard/layout")
-async def save_layout(request: Request, provider: Provider) -> JSONResponse:
+async def save_layout(request: Request, provider: Provider, profile: ShownProfile) -> JSONResponse:
     """Save one device's cards: ``{"device": "mobile", "cards": [{"id", "span"}]}``,
     or ``{"device": ..., "reset": true}`` for the default."""
     try:
@@ -327,9 +400,21 @@ async def save_layout(request: Request, provider: Provider) -> JSONResponse:
     device = body.get("device") if isinstance(body, dict) else None
     if device not in DEVICES:
         return JSONResponse({"error": "Unknown device."}, status_code=400)
-    placed = None if body.get("reset") else dashboard_layout.clean(device, body.get("cards"))
+    business = is_business(profile)
+    placed = (
+        None if body.get("reset") else dashboard_layout.clean(device, body.get("cards"), business)
+    )
     if placed is None and not body.get("reset"):
         return JSONResponse({"error": "Cards must be a list."}, status_code=400)
+    if business and profile is not None:  # a business keeps its own (ADR-023)
+        stored = dashboard_layout.to_stored(
+            profile.settings.get("dashboard_layout"), device, placed
+        )
+        profile.settings = {**profile.settings, "dashboard_layout": stored}
+        await provider.profiles.update_profile(profile)
+        return JSONResponse(
+            {"ok": True, "cards": len(dashboard_layout.layout(stored, device, True))}
+        )
     saved = await provider.settings.get_settings(OWNER_USER_ID)
     stored = dashboard_layout.to_stored(saved.dashboard_layout, device, placed)
     await provider.settings.save_settings(saved.model_copy(update={"dashboard_layout": stored}))

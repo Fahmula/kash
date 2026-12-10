@@ -32,6 +32,7 @@ DEFAULT_CATEGORY_GROUPS: list[dict[str, Any]] = [
     },
     {
         "name": "Income",
+        "kind": "income",
         "sort_order": 3,
         "categories": [
             {"name": "Salary & Income", "icon": "dollar-sign", "color": "#059669", "sort_order": 1},
@@ -349,3 +350,159 @@ DEFAULT_MATCHING_RULES: list[dict[str, Any]] = [
         },
     },
 ]
+
+
+# --- Business profiles (ADR-023, docs/BUSINESS_PROFILE.md section 3) ---------------------
+#
+# Generic, for any small business; every name can be edited or hidden. They follow the
+# expense lines of the US Schedule C, which also cover an S corporation's deductions; no
+# tax lines are stored.
+
+SALES_CATEGORY = "Sales & services"  # where deposits go by default
+OWNER_DRAWS = "Owner draws"  # business -> owner (also the owner's income tax payments)
+OWNER_CONTRIBUTIONS = "Owner contributions"  # owner -> business
+
+
+def _cat(name: str, icon: str, color: str, order: int, **extra: Any) -> dict[str, Any]:
+    return {"name": name, "icon": icon, "color": color, "sort_order": order, **extra}
+
+
+BUSINESS_CATEGORY_GROUPS: list[dict[str, Any]] = [
+    {
+        "name": "Revenue",
+        "kind": "income",
+        "sort_order": 1,
+        "categories": [
+            _cat(SALES_CATEGORY, "dollar-sign", "#059669", 1),
+            _cat("Other business income", "trending-up", "#10b981", 2),
+        ],
+    },
+    {
+        "name": "Cost of goods sold",
+        "kind": "cost_of_sales",
+        "sort_order": 2,
+        "categories": [_cat("Inventory & materials", "package", "#a16207", 1)],
+    },
+    {
+        "name": "Operating expenses",
+        "kind": "expense",
+        "sort_order": 3,
+        "categories": [
+            _cat(name, icon, color, order)
+            for order, (name, icon, color) in enumerate(
+                [
+                    ("Advertising & marketing", "sparkles", "#ec4899"),
+                    ("Vehicle & fuel", "car", "#6366f1"),
+                    ("Commissions & fees", "receipt", "#f97316"),
+                    ("Contract labor", "users", "#0ea5e9"),
+                    ("Equipment", "box", "#64748b"),
+                    ("Employee benefits", "heart", "#ef4444"),
+                    ("Insurance", "lock", "#8b5cf6"),
+                    ("Interest & loan fees", "landmark", "#475569"),
+                    ("Legal & professional", "book-open", "#0f766e"),
+                    ("Office expenses", "building", "#0891b2"),
+                    ("Retirement plans", "target", "#059669"),
+                    ("Rent & leases", "home", "#0284c7"),
+                    ("Repairs & maintenance", "settings", "#b45309"),
+                    ("Supplies", "shopping-bag", "#d946ef"),
+                    ("Taxes & licenses", "receipt", "#94a3b8"),
+                    ("Travel", "arrow-up-right", "#3b82f6"),
+                    ("Meals", "utensils", "#f59e0b"),
+                    ("Utilities", "zap", "#eab308"),
+                    ("Phone & internet", "smartphone", "#06b6d4"),
+                    ("Wages & payroll", "user", "#16a34a"),
+                    ("Software & subscriptions", "database", "#7c3aed"),
+                    ("Bank & payment fees", "bank", "#78716c"),
+                    ("Shipping & postage", "package", "#ea580c"),
+                    ("Education & training", "book-open", "#2563eb"),
+                    ("Dues & memberships", "users", "#9333ea"),
+                    ("Other expenses", "tag", "#64748b"),
+                ],
+                start=1,
+            )
+        ],
+    },
+    {
+        # Moving money, never revenue or expense.
+        "name": "Owner & financing",
+        "kind": "expense",
+        "sort_order": 4,
+        "categories": [
+            _cat(OWNER_DRAWS, "arrow-up-right", "#64748b", 1, is_transfer=True),
+            _cat(OWNER_CONTRIBUTIONS, "arrow-down-left", "#64748b", 2, is_transfer=True),
+            _cat("Transfers", "arrow-left-right", "#64748b", 3, is_transfer=True),
+            _cat("Credit card payment", "credit-card", "#475569", 4, is_transfer=True),
+            _cat("Loans", "landmark", "#475569", 5, is_transfer=True),
+        ],
+    },
+]
+
+
+def _business_rule(name: str, pattern: str, category: str, **extra: Any) -> dict[str, Any]:
+    conditions: list[dict[str, Any]] = [{"field": "description", "op": "regex", "value": pattern}]
+    if extra.get("money_out"):
+        conditions.append({"field": "amount", "op": "lt", "value": "0"})
+    return {
+        "name": name,
+        "priority": extra.get("priority", 10),
+        "conditions_op": "and",
+        "conditions": conditions,
+        "actions": [{"op": "set_category_named", "value": category}],
+    }
+
+
+BUSINESS_DEFAULT_RULES: list[dict[str, Any]] = [
+    _business_rule(
+        "Transfers",
+        r"ONLINE TRANSFER|TRANSFER (TO|FROM)|INTERNAL TRANSFER",
+        "Transfers",
+        priority=5,
+    ),
+    _business_rule(
+        "Card payments",
+        r"PAYMENT THANK YOU|CARD PAYMENT|CRCARDPMT|EPAYMENT|AUTOPAY PAYMENT",
+        "Credit card payment",
+        priority=5,
+    ),
+    _business_rule(
+        "Bank fees",
+        r"SERVICE CHARGE|MONTHLY MAINTENANCE FEE|WIRE FEE|OVERDRAFT FEE|ATM FEE",
+        "Bank & payment fees",
+        money_out=True,
+    ),
+    _business_rule(
+        "Payroll",
+        r"\bPAYROLL\b|\bADP\b|GUSTO|PAYCHEX",
+        "Wages & payroll",
+        money_out=True,
+    ),
+    _business_rule(
+        "Shipping",
+        r"\bUSPS\b|\bUPS\b|FEDEX|\bDHL\b|STAMPS\.COM|PIRATE ?SHIP",
+        "Shipping & postage",
+        money_out=True,
+    ),
+    _business_rule(
+        "Phone & internet",
+        r"VERIZON|AT&T|T-MOBILE|TMOBILE|COMCAST|XFINITY|SPECTRUM",
+        "Phone & internet",
+        money_out=True,
+    ),
+    _business_rule(
+        "Fuel",
+        r"SHELL OIL|EXXON|MOBIL|CHEVRON|\bBP#|SUNOCO|CITGO|MARATHON PETRO|SPEEDWAY|"
+        r"WAWA|SHEETZ|PILOT|FLYING J|LOVE'S|CIRCLE K|QUIKTRIP|CASEY'S",
+        "Vehicle & fuel",
+        money_out=True,
+    ),
+    _business_rule(
+        "Software",
+        r"GOOGLE \*GSUITE|GOOGLE WORKSPACE|MICROSOFT|ADOBE|DROPBOX|INTUIT|QUICKBOOKS|"
+        r"ZOOM\.US|SLACK|GITHUB|AMAZON WEB SERVICES|\bAWS\b",
+        "Software & subscriptions",
+        money_out=True,
+    ),
+]
+
+# Only pairing: a business has no bills (decision 9 hides Bills).
+BUSINESS_MATCHING_RULES = [r for r in DEFAULT_MATCHING_RULES if r["rule_type"] == "transfer"]

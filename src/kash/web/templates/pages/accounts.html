@@ -143,8 +143,13 @@
           </select>
           <button type="submit" class="btn btn-sm bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl font-semibold text-xs">Replaces this account</button>
         </form>
-        <form method="POST" action="/connections/{{ conn.id }}/accounts/add">
+        <form method="POST" action="/connections/{{ conn.id }}/accounts/add" class="flex flex-col sm:flex-row gap-2">
           <input type="hidden" name="external_id" value="{{ ext.external_id }}">
+          {% if book_list | length > 1 %}
+          <select name="profile_id" aria-label="Which books it belongs to" class="select select-sm select-bordered w-full sm:flex-1 min-w-0 rounded-xl bg-white text-xs">
+            {% for b in book_list %}<option value="{{ b.id }}"{% if b.id == request.state.profile_id %} selected{% endif %}>In {{ b.name }}</option>{% endfor %}
+          </select>
+          {% endif %}
           <button type="submit" class="btn btn-sm w-full sm:w-auto btn-outline border-slate-200 text-slate-700 rounded-xl font-semibold text-xs">It's a new account</button>
         </form>
       </div>
@@ -501,6 +506,20 @@
         <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-xs transition-colors">Save Changes</button>
       </div>
     </form>
+    {% set other_books = book_list | rejectattr("id", "equalto", request.state.profile_id) | list %}
+    {% if other_books %}
+    <!-- Other books (ADR-023): the account moves with its whole history -->
+    <form id="move-account-form" method="POST" action="" class="mt-5 pt-4 border-t border-slate-100 space-y-2" hx-confirm="Move this account?">
+      <label class="block text-xs font-semibold text-slate-700" for="move-acc-to">Move to other books</label>
+      <div class="flex gap-2">
+        <select id="move-acc-to" name="to_profile" class="flex-1 min-w-0 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+          {% for b in other_books %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-100 text-sm font-semibold rounded-xl transition-colors">Move</button>
+      </div>
+      <p id="move-acc-help" class="text-[0.6875rem] text-slate-400">Its whole history goes with it. Categories are cleared there, and those books' rules file what they can.</p>
+    </form>
+    {% endif %}
   </div>
 </dialog>
 
@@ -513,9 +532,18 @@ function syncBalanceOption() {
   document.getElementById('edit-acc-balance-row').classList.toggle('hidden', !banking);
 }
 document.getElementById('edit-acc-type').addEventListener('change', syncBalanceOption);
+var TX_COUNTS = {{ tx_counts | tojson }};
 function openEditAccount(id, name, type, showInBalance, cashFlow) {
   const form = document.getElementById('edit-account-form');
   form.action = `/accounts/${id}/update`;
+  const move = document.getElementById('move-account-form');
+  if (move) {
+    // The confirmation says how much moves and that it will need categories again
+    move.action = `/accounts/${id}/move`;
+    const count = TX_COUNTS[id] || 0;
+    const what = count === 1 ? '1 transaction' : `${count} transactions`;
+    move.setAttribute('hx-confirm', `Move ${name} and its ${what}? Their categories are cleared, and the other books' rules, transfer pairing and deposit default file what they can. Bill payments matched to them come off.`);
+  }
   document.getElementById('edit-acc-name').value = name;
   document.getElementById('edit-acc-type').value = type;
   document.getElementById('edit-acc-balance').checked = showInBalance !== false;

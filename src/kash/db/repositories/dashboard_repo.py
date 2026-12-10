@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kash.db.models import (
@@ -126,7 +126,7 @@ class SqlDashboardRepository:
                 .join(CategoryGroupModel, CategoryModel.group_id == CategoryGroupModel.id)
                 .where(
                     CategoryModel.user_id == user_id,
-                    func.lower(func.trim(CategoryGroupModel.name)) == "income",
+                    CategoryGroupModel.kind == "income",
                 )
             )
             income_cats = set(income_cat_res.scalars().all())

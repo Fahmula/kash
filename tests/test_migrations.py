@@ -296,3 +296,40 @@ def test_0022_on_a_new_install_has_no_profile_until_setup(tmp_path) -> None:
     con = sqlite3.connect(db)
     assert con.execute("SELECT COUNT(*) FROM profiles").fetchone() == (0,)
     con.close()
+
+
+GROUP_KINDS = "a7d4e2c9f150"
+
+
+def test_0023_gives_category_groups_a_kind(tmp_path) -> None:
+    """A group named Income (any case or spacing) counts as income; the rest are spending.
+    Downgrading drops the column and keeps the groups."""
+    db = tmp_path / "kinds.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db}")
+    command.upgrade(config, PROFILES)
+    con = sqlite3.connect(db)
+    _seed_books(con)
+    con.execute(
+        "INSERT INTO category_groups (id, user_id, name, sort_order)"
+        " VALUES ('g2', ?, ' income ', 1)",
+        (OWNER_HEX,),
+    )
+    con.commit()
+    con.close()
+
+    command.upgrade(config, GROUP_KINDS)
+
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT id, kind FROM category_groups ORDER BY id").fetchall() == [
+        ("g1", "expense"),
+        ("g2", "income"),
+    ]
+    con.close()
+
+    command.downgrade(config, PROFILES)
+
+    con = sqlite3.connect(db)
+    columns = {r[1] for r in con.execute("PRAGMA table_info(category_groups)")}
+    assert "kind" not in columns
+    assert con.execute("SELECT COUNT(*) FROM category_groups").fetchone() == (2,)
+    con.close()

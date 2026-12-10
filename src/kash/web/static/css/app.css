@@ -554,3 +554,10 @@ body:has(.group-content):not(:has(.group-content:not(.hidden))) .kash-expand-all
   .kash-settings-section .toggle-sm { --handleoffset: 1.5rem; height: 1.5rem; width: 3rem; }
   .kash-settings-section .checkbox-sm { height: 1.25rem; width: 1.25rem; }
 }
+
+/* A business profile's accent (ADR-022): indigo where personal is emerald. */
+.kash-bottom-nav.kash-business .kash-nav-item.active { color: #4f46e5 !important; }
+.kash-bottom-nav.kash-business .kash-nav-item.active svg { stroke: #4f46e5 !important; }
+
+/* The profile switcher (base.html) is a <details>: no disclosure triangle. */
+.kash-profile-menu > summary::-webkit-details-marker { display: none; }
