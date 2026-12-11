@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/Fahmula/kash/compare/v1.4.0...v1.4.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* a business no longer doubles your bank accounts, even with two logins at one bank ([#86](https://github.com/Fahmula/kash/issues/86)) ([329a27a](https://github.com/Fahmula/kash/commit/329a27a996d7c0372359c606a6af3fc6610de872))
+
 ## [1.4.0](https://github.com/Fahmula/kash/compare/v1.3.0...v1.4.0) (2026-12-11)
 
 
