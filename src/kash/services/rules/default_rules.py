@@ -169,7 +169,7 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
                 "op": "regex",
                 "value": (
                     r"YouTubePremium|YOUTUBEPREMIUM|SPOTIFY|Google / One|GOOGLE.*ONE|Workspace|"
-                    r"WORKSPACE|GOOGLE.*CLOUD|SVCSFAHMULATRUC|Twitch|TWITCH|Trucker Path|"
+                    r"WORKSPACE|GOOGLE.*CLOUD|Twitch|TWITCH|Trucker Path|"
                     r"TRUCKER PATH|CHATGPT|OPENAI|STARLINK|FRONTIER|TESLA.*SUBSCRIPTIO|"
                     r"SIMPLEFIN|DRUNKENSLUG|DKWEBHOSTIN|AMZNFreeTime"
                 ),
