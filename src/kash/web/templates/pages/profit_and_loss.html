@@ -84,16 +84,18 @@
     <p class="mt-1 text-sm text-base-content/60">Revenue and expenses show here once this business's accounts have transactions in that range.</p>
   </div>
   {% else %}
-  <!-- One column per period; the first column stays put while the rest scroll on a phone -->
+  <!-- One column per period; the first column stays put while the rest scroll on a phone.
+       A section's name takes no width (w-0): it runs on into its empty row, so the names'
+       column can be narrow and leave room for amounts. -->
   <div class="kash-card bg-base-100 border border-base-300 rounded-2xl shadow-sm overflow-hidden">
-    <div class="overflow-x-auto" id="pl-scroll">
+    <div class="overflow-x-auto snap-x snap-mandatory" id="pl-scroll">
       <table class="w-full text-sm" id="pl-table">
         <thead>
           <tr class="border-b border-base-300 text-xs text-base-content/60">
             <th scope="col" class="sticky left-0 z-10 bg-base-100 text-left font-semibold px-4 py-2.5 min-w-[9.5rem]"><span class="sr-only">Line</span></th>
             {% for head in heads %}
-            <th scope="col" class="px-3 py-2.5 text-right font-semibold whitespace-nowrap{% if loop.index > period_count %} bg-base-200/50{% endif %}">
-              {{ head.label }}{% if head.note %}<span class="block font-normal text-[0.625rem] text-base-content/50">{{ head.note }}</span>{% endif %}
+            <th scope="col" class="snap-start px-3 py-2.5 text-right font-semibold whitespace-nowrap{% if loop.index > period_count %} bg-base-200/50{% endif %}">
+              {{ head.label }}{% if head.note %}<span class="block font-normal text-[0.625rem] text-base-content/50 whitespace-normal">{{ head.note }}</span>{% endif %}
             </th>
             {% endfor %}
           </tr>
@@ -102,20 +104,20 @@
           {% for row in rows %}
           {% if row.style == "heading" %}
           <tr>
-            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1 whitespace-nowrap">{{ row.label }}</th>
+            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1"><span class="block w-0 whitespace-nowrap">{{ row.label }}</span></th>
             <td colspan="{{ heads | length }}"></td>
           </tr>
           {% else %}
           {% if row.style == "owner" and loop.previtem.style != "owner" %}
           <tr class="border-t-2 border-dashed border-base-300">
-            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1 whitespace-nowrap">Not part of profit</th>
+            <th scope="rowgroup" class="sticky left-0 z-10 bg-base-100 text-left text-[0.6875rem] uppercase tracking-wider font-semibold text-base-content/50 px-4 pt-4 pb-1"><span class="block w-0 whitespace-nowrap">Not part of profit</span></th>
             <td colspan="{{ heads | length }}"></td>
           </tr>
           {% endif %}
           {% set strong = row.style in ("total", "profit") %}
           <tr class="{% if row.style == 'total' %}border-t border-base-300 font-semibold{% elif row.style == 'profit' %}border-t border-base-300 font-bold{% elif row.style == 'margin' %}text-xs text-base-content/60{% endif %}">
             <th scope="row" class="sticky left-0 z-10 bg-base-100 text-left px-4 py-2 {% if row.style == 'line' %}pl-7 font-normal text-base-content/80{% elif row.style == 'total' %}font-semibold{% elif row.style == 'profit' %}font-bold{% else %}font-normal{% endif %}">
-              <span class="block max-w-[14rem] truncate" title="{{ row.label }}">{{ row.label }}</span>
+              <span class="block max-w-[14rem] truncate break-words" title="{{ row.label }}">{{ row.label }}</span>
             </th>
             {% for value, href in row.cells %}
             <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap{% if loop.index > period_count %} bg-base-200/50{% endif %}{% if row.style == 'profit' and value is not none %} {{ 'text-blue-600' if value >= 0 else 'text-rose-600' }}{% endif %}">
@@ -134,10 +136,55 @@
     </div>
   </div>
   <script>
-    // Too wide to fit (a phone, or many months): open on the newest periods and the total
+    // Too wide to fit (a phone, or many months): open on the newest periods and the total.
+    // The line names stay put while the amounts scroll under them, so the names' column is
+    // widened to leave room for whole columns only: none is half hidden behind it, and a
+    // swipe stops at a column's edge. Names keep to one line unless that leaves room for
+    // fewer than two columns (a phone): then they wrap, for the newest period beside the total.
     (function () {
       var box = document.getElementById("pl-scroll");
-      if (box && box.scrollWidth > box.clientWidth) box.scrollLeft = box.scrollWidth;
+      var table = document.getElementById("pl-table");
+      if (!box || !table) return;
+      var heads = table.tHead.rows[0].cells;
+      var names = heads[0];
+      var labels = table.querySelectorAll("tbody th[scope=row] > span");
+      function wrap(on) {
+        for (var i = 0; i < labels.length; i++) labels[i].classList.toggle("truncate", !on);
+      }
+      // The newest columns that fit beside the names: how many, and how wide together
+      function fitting() {
+        var room = box.clientWidth - names.getBoundingClientRect().width;
+        var count = 0, width = 0;
+        for (var i = heads.length - 1; i > 0; i--) {
+          var column = heads[i].getBoundingClientRect().width;
+          if (width + column > room) break;
+          count++;
+          width += column;
+        }
+        return { count: count, width: width };
+      }
+      function fit() {
+        names.style.minWidth = "";
+        box.style.scrollPaddingLeft = "";
+        wrap(false);
+        if (box.scrollWidth <= box.clientWidth) return;
+        var shown = fitting();
+        if (shown.count < 2) {
+          wrap(true);
+          var wrapped = fitting();
+          if (wrapped.count > shown.count) shown = wrapped;
+          else wrap(false);
+        }
+        if (shown.count) names.style.minWidth = box.clientWidth - shown.width + "px";
+        box.style.scrollPaddingLeft = names.getBoundingClientRect().width + "px";
+        box.scrollLeft = box.scrollWidth;
+      }
+      var width = box.clientWidth;
+      fit();
+      if (document.fonts) document.fonts.ready.then(fit);
+      if (window.ResizeObserver) new ResizeObserver(function () {
+        if (box.clientWidth !== width) { width = box.clientWidth; fit(); }
+      }).observe(box);
     })();
   </script>
   <p class="text-xs text-base-content/50">Each amount opens its transactions. Transfers, card payments and loans aren't counted; owner draws and contributions are shown below the profit.</p>
