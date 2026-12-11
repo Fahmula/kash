@@ -293,6 +293,31 @@ def test_a_dormant_account_at_a_working_bank_is_quiet(client, run, provider) -> 
     assert run(rules.sync_problems, _facts(provider), PREFS) == []
 
 
+def test_a_stalled_login_alerts_while_another_login_at_the_bank_works(
+    client, run, provider
+) -> None:
+    """A personal and a business login at one bank (linked twice in SimpleFIN Bridge):
+    SimpleFIN refreshes each on its own, so the personal one can stall alone."""
+    connection = _connection(run, provider)
+    quiet = NOW - timedelta(days=4)
+    _linked(run, provider, connection, name="Personal loan", as_of=quiet, login_id="me")
+    _linked(run, provider, connection, name="Checking", as_of=quiet, login_id="me")
+    _linked(run, provider, connection, name="Business Checking", login_id="biz")
+    assert _texts(run(rules.sync_problems, _facts(provider), PREFS)) == [
+        "Checking and 1 more haven't updated in 4 days"
+    ]
+
+
+def test_a_dormant_account_at_a_working_login_is_quiet(client, run, provider) -> None:
+    connection = _connection(run, provider)
+    _linked(
+        run, provider, connection, name="Old card", as_of=NOW - timedelta(days=30), login_id="me"
+    )
+    _linked(run, provider, connection, name="Checking", login_id="me")
+    _linked(run, provider, connection, name="Business Checking", login_id="biz")
+    assert run(rules.sync_problems, _facts(provider), PREFS) == []
+
+
 def test_a_stalled_bank_alerts_again_if_it_stalls_again(client, run, provider) -> None:
     connection = _connection(run, provider)
     account = _linked(run, provider, connection, as_of=NOW - timedelta(days=4))

@@ -94,7 +94,7 @@ def test_only_eligible_transactions_are_sent(client, run, provider) -> None:
 
 def test_payload_is_minimal_and_masked(client, run, provider) -> None:
     cats = _categories(run, provider)
-    acc = _account(run, provider, "Kasasa Cash Back 2738")
+    acc = _account(run, provider, "Rewards Checking 4821")
     _tx(
         run,
         provider,
@@ -128,7 +128,7 @@ def test_payload_is_minimal_and_masked(client, run, provider) -> None:
         "checking",
     )
     raw = json.dumps(payload)
-    for secret in ("private note", "Kasasa", "2738", "27", str(acc.id), "41.60"):
+    for secret in ("private note", "Rewards", "4821", "27", str(acc.id), "41.60"):
         assert secret not in raw.replace("2026-09", "")
     # Transfer and hidden categories can't be chosen; the user's own example is included.
     names = {c["name"] for c in payload["categories"]}

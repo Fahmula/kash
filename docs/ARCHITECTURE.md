@@ -212,6 +212,7 @@ class BankProvider(Protocol):
   - Kash schedules automated background sync every 12 hours (2 requests/day).
   - Sync uses 45-day overlapping windows to catch retroactive posted transactions while staying within the 90-day SimpleFIN query boundary.
 - **Profiles**: one connection can feed accounts in several profiles. Each transaction is saved in its account's profile with that profile's rules. After the import, transfers are linked within each profile, money between a business and a personal account is paired as an owner draw or contribution, a business's deposits are matched to its receivables (ADR-024, `services/receivables.py`), bills are refreshed (personal books only), a business's deposit default runs, and the AI goes last.
+- **Accounts** (`services/bank/identity.py`): matched by provider id; an unknown id is a re-added account (relinked when certain), another bank login's copy of one in the same answer (skipped: one bank linked twice in Bridge, told apart by SimpleFIN's `conn_id`), one another connection already syncs, a held question, or new.
 - **Deduplication**: A transaction is matched by its provider id, else (the id changed: pending posted under a new id, bank re-added in SimpleFIN) to a saved one whose id the provider no longer sends, by `fingerprint = hash(account_id, date, amount, description)` (kept on the bank's latest wording) or by the same date and amount with a description equal apart from masked reference numbers. Matches are updated in place, never duplicated.
 
 ---

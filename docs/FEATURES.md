@@ -229,7 +229,7 @@ Comprehensive user and system configuration.
   - **Bill due soon**, a chosen number of days before.
   - **Budget exceeded**, or past a chosen percentage, once a month per category.
   - **Transactions need a category**, only when new ones are waiting.
-  - **Bank sync problems**, within the hour: a bank needs reconnecting, keeps failing, or has stopped updating.
+  - **Bank sync problems**, within the hour: a bank needs reconnecting, keeps failing, or has stopped updating. Each login at a bank is watched on its own, so a personal login that stalls is noticed even while a business login at the same bank keeps updating.
   - **Large transaction**, money out at or above a chosen amount, once it posts. Quiet from 10 PM to 7 AM.
   - **Low balance**, with a limit per checking, savings or cash account, and again if it recovers and drops. Quiet from 10 PM to 7 AM.
 - **Data Backup & Restore**: One-click encrypted JSON backup export and database restore wizard.
@@ -249,6 +249,7 @@ Automated bank synchronization designed with an isolated provider architecture.
   - **Query Windows**: SimpleFIN limits requests to 90-day transaction windows. Initial connection performs chunked backfill; routine syncs use 45-day overlapping windows.
   - **Rate Limiting**: Adheres to SimpleFIN's 24 requests/day quota, with intelligent scheduling (every 12 hours) and manual refresh throttling.
 - **Disconnecting**: Removing a connection keeps its accounts and transaction history; they become manual accounts.
+- **Two logins at one bank**: A bank linked twice in SimpleFIN Bridge (a personal and a business login that both show the personal checking) reports that account twice, under two ids. Kash keeps one account: the other login's copy (same bank, name, last 4 digits and transactions) is skipped on every sync without asking, and if the login Kash follows is removed, the account carries on through the other one with its history.
 
 ---
 

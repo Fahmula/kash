@@ -340,7 +340,15 @@ class SimpleFINProvider:
                     provider_name=self.provider_name,
                 )
 
-            data = resp.json()
+            try:
+                data = resp.json()
+            except ValueError as exc:
+                # An empty or HTML body with a 200: a provider problem the sync can
+                # report (or, for the history of new accounts, go on without)
+                raise BankNetworkError(
+                    f"SimpleFIN sent an answer that isn't JSON (HTTP {resp.status_code}).",
+                    provider_name=self.provider_name,
+                ) from exc
             if not isinstance(data, dict):
                 raise BankNetworkError(
                     "Invalid JSON response structure from SimpleFIN.",
@@ -409,6 +417,7 @@ class SimpleFINProvider:
                     balance_as_of = None
 
             org_name = institution_id = None
+            login_id = str(raw_acc["conn_id"]) if raw_acc.get("conn_id") else None
             conn = connections.get(str(raw_acc.get("conn_id")))
             if conn:
                 org_name = conn.get("name")
@@ -430,6 +439,7 @@ class SimpleFINProvider:
                     institution_name=org_name or "SimpleFIN",
                     institution_id=str(institution_id) if institution_id else None,
                     balance_as_of=balance_as_of,
+                    login_id=login_id,
                 )
             )
         return accounts

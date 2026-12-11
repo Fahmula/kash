@@ -12,6 +12,7 @@ from kash.owner import OWNER_USER_ID
 from kash.services import business
 from kash.services.ai.categorize import run_after_sync
 from kash.services.ledger import balances_after_pending
+from kash.services.profiles import household_of, household_profile_ids
 from kash.services.transfers import mark_debt_payments
 from kash.web.deps import CurrentProfile, Provider, get_templates, in_profile, redirect_to
 
@@ -35,7 +36,9 @@ async def accounts(
     """Net worth, account groups, and bank connections."""
     user_id = profile_id
     account_list = await provider.accounts.list_accounts(user_id, include_inactive=True)
-    conns = await provider.bank_connections.list_connections(user_id)
+    # Bank connections are the household's: every set of books shows and syncs them
+    household = await household_of(provider, profile_id)
+    conns = await provider.bank_connections.list_connections(household)
     # Shown balances include pending transactions; the bank's own (posted) balance
     # is shown next to them
     pending = await provider.transactions.pending_totals(user_id)
@@ -54,8 +57,13 @@ async def accounts(
     total_banking = total(banking)
     total_investments = total(investments)
     total_liabilities = total(liabilities, absolute=True)
-    # for the "replacing which account?" choice on a new bank account (excluded ones too)
-    by_name = sorted(account_list, key=lambda a: a.name.lower())
+    # for the "replacing which account?" choice on a new bank account: any of the
+    # household's (the one it replaces may be in other books), excluded ones too
+    everyone = list(account_list)
+    for books_id in await household_profile_ids(provider, household):
+        if books_id != profile_id:
+            everyone += await provider.accounts.list_accounts(books_id, include_inactive=True)
+    by_name = sorted(everyone, key=lambda a: a.name.lower())
     books = list(getattr(request.state, "profiles", None) or [])
 
     return get_templates(request).TemplateResponse(

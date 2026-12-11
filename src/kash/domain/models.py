@@ -71,6 +71,7 @@ class Account(BaseDomainModel):
     # id (e.g. after a bank is removed and re-added in SimpleFIN). Set by sync only.
     provider_account_name: str | None = None  # the provider's name, before any rename
     institution_id: str | None = None  # SimpleFIN org id (or domain)
+    login_id: str | None = None  # the bank login it was last reported through (0026)
     created_at: datetime = Field(default_factory=_utc_now)
     updated_at: datetime = Field(default_factory=_utc_now)
 
@@ -129,6 +130,9 @@ class ExternalAccount(BaseDomainModel):
     institution_name: str | None = None
     institution_id: str | None = None  # stable id of the bank (SimpleFIN org id or domain)
     balance_as_of: datetime | None = None  # when the bank last reported this balance
+    # The bank login it came through (SimpleFIN conn_id): one bank linked twice in
+    # SimpleFIN Bridge (personal and business logins) is two logins at one bank
+    login_id: str | None = None
 
 
 class PendingAccount(BaseDomainModel):

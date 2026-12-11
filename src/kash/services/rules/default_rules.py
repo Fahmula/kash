@@ -115,7 +115,7 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
                 "value": (
                     r"Transfer to \*|Transfer from /|Transfer TO / :|Transfer FROM:|Withdrawal,|"
                     r"BARCLAYCARD|AMEX / EPAYMENT|DISCOVER DC / PYMNTS|SYF PAYMNT|"
-                    r"Stewart Oshane Visa Direct|PAYPAL / INSTANT TRANSFER"
+                    r"PAYPAL / INSTANT TRANSFER"
                 ),
             }
         ],
@@ -169,7 +169,7 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
                 "op": "regex",
                 "value": (
                     r"YouTubePremium|YOUTUBEPREMIUM|SPOTIFY|Google / One|GOOGLE.*ONE|Workspace|"
-                    r"WORKSPACE|GOOGLE.*CLOUD|SVCSFAHMULATRUC|Twitch|TWITCH|Trucker Path|"
+                    r"WORKSPACE|GOOGLE.*CLOUD|Twitch|TWITCH|Trucker Path|"
                     r"TRUCKER PATH|CHATGPT|OPENAI|STARLINK|FRONTIER|TESLA.*SUBSCRIPTIO|"
                     r"SIMPLEFIN|DRUNKENSLUG|DKWEBHOSTIN|AMZNFreeTime"
                 ),
