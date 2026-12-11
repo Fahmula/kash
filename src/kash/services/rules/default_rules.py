@@ -115,7 +115,7 @@ UNIVERSAL_DEFAULT_RULES: list[dict[str, Any]] = [
                 "value": (
                     r"Transfer to \*|Transfer from /|Transfer TO / :|Transfer FROM:|Withdrawal,|"
                     r"BARCLAYCARD|AMEX / EPAYMENT|DISCOVER DC / PYMNTS|SYF PAYMNT|"
-                    r"Stewart Oshane Visa Direct|PAYPAL / INSTANT TRANSFER"
+                    r"PAYPAL / INSTANT TRANSFER"
                 ),
             }
         ],
