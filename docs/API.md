@@ -1,13 +1,13 @@
 # Kash API v1
 
-Another app can send a business's invoices (receivables) to Kash under its own ids and read back whether they've been paid. Kash matches them to the deposits in that business's bank accounts (ADR-024) and tells the app only what it needs: the payment's date and amount, how it matched, a score and fixed reasons. The design and its reasons are ADR-025 and `docs/BUSINESS_PROFILE.md` section 6.
+Another app can send a business's invoices (receivables) to Kash under its own ids and read back whether they've been paid. Kash matches them to the deposits in that business's bank accounts (ADR-024) and tells the app only what it needs: the payment's date and amount, how it matched, a score and fixed reasons. An app you allow can also read the business's profit and loss. The design and its reasons are ADR-025 and `docs/BUSINESS_PROFILE.md` section 6.
 
 The same contract is in Kash itself, generated from the code: **Settings → Connected apps → API reference**, which can also download it as OpenAPI JSON. Only people logged in to Kash can see it.
 
 ## Connecting an app
 
 1. In Kash, add a business under Settings → Books, if there isn't one.
-2. Settings → **Connected apps** → Connect an app: a name ("Invoicing app") and, optionally, the revenue category for the deposits that pay its invoices (the business's own revenue category otherwise).
+2. Settings → **Connected apps** → Connect an app: a name ("Invoicing app"), what it may do (see [Scopes](#scopes)) and, optionally, the revenue category for the deposits that pay its invoices (the business's own revenue category otherwise).
 3. Kash shows the **Kash address** and the **token** once. Paste both into the app. If the token gets lost, make a new one: the old one stops working at once, and the app keeps its receivables.
 
 An app can be turned off (its token is refused until it's turned on again) or removed. Removing it keeps the invoices it sent in Kash, as if they'd been added by hand. Settings shows each app's token hint (`kash_7Hq2…`) and when it was last used.
@@ -30,8 +30,9 @@ With no app connected, every request to `/api/` is refused, so the API does noth
 | Scope | Opens |
 |---|---|
 | `receivables` | sending, reading and voiding the app's own receivables |
+| `reports` | reading the business's profit and loss: totals by category and period, with the category names |
 
-A `reports` scope (the profit and loss) comes with that endpoint. `/me` works with any valid token.
+A new app gets `receivables` only; tick `reports` in Settings to add it, for a new app or later. `/me` works with any valid token and lists the app's scopes.
 
 ## Endpoints
 
@@ -42,6 +43,7 @@ A `reports` scope (the profit and loss) comes with that endpoint. `/me` works wi
 | `GET /receivables/{external_id}` | receivables | One receivable. |
 | `GET /receivables` | receivables | What changed, oldest change first, in pages. |
 | `POST /receivables/{external_id}/void` | receivables | Stop expecting payment. Idempotent. |
+| `GET /reports/profit-and-loss` | reports | Revenue, costs and profit by month, quarter or year. |
 
 `external_id` is your own id for the invoice: 1 to 200 characters from `A–Z a–z 0–9 . _ : ~ -`, case-sensitive. Two apps can use the same ids without clashing.
 
@@ -141,6 +143,50 @@ Query: `updated_since` (RFC 3339, inclusive), `status` (comma-separated: `open,n
 
 Body (optional): `{"reason": "cancelled"}`, where the reason is `cancelled` (the default), `paid_elsewhere` (you marked it paid by hand in your app) or `written_off`. Returns the receivable. Voiding again returns `200` and changes nothing. A paid receivable gets `409 receivable_paid`.
 
+### `GET /reports/profit-and-loss`
+
+Query: `start` and `end` (dates, both required, inclusive) and `period` (`month`, the default, `quarter` or `year`). The same numbers as Reports → Profit and loss in Kash.
+
+```json
+{
+  "basis": "cash",
+  "currency": "USD",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "period": "month",
+  "periods": [
+    {
+      "start": "2026-01-01",
+      "end": "2026-01-31",
+      "revenue": "12000.00",
+      "cost_of_goods_sold": "2000.00",
+      "gross_profit": "10000.00",
+      "operating_expenses": "3150.00",
+      "operating_profit": "6850.00",
+      "owner_draws": "4000.00",
+      "owner_contributions": "0.00"
+    }
+  ],
+  "total": { "revenue": "31500.00", "cost_of_goods_sold": "5200.00", "...": "..." },
+  "lines": [
+    {
+      "section": "revenue",
+      "name": "Sales & services",
+      "uncategorized": false,
+      "amounts": ["12000.00", "9500.00", "10000.00"],
+      "total": "31500.00"
+    }
+  ]
+}
+```
+
+- **Cash basis:** money counts on the day it moved in the business's bank accounts, so an invoice counts when it's paid, not when it's sent. Pending transactions, transfers and accounts set not to count are left out.
+- **Periods** are calendar months, quarters or years; the first and last are clipped to `start` and `end`. At most 60 periods: for a longer range, ask by quarter or year.
+- `periods` has the totals of each period, `total` those of the whole range, and `lines` the amount per period of each category: revenue first, then `cost_of_goods_sold` (only with a cost of goods sold group), then `operating_expenses`. Within a section the largest comes first and the uncategorized money (`"uncategorized": true`) last.
+- Revenue is net of refunds to customers and expenses net of refunds from vendors, so an amount here can be zero or negative.
+- `owner_draws` and `owner_contributions` are money the owner took out or put in. They aren't in the profit.
+- Only totals leave Kash: category names and amounts, never transactions, bank text or accounts.
+
 ## Errors
 
 ```json
@@ -166,6 +212,9 @@ curl -X PUT "$KASH/api/v1/receivables/INV-1013" \
        "issued_on": "2026-12-05", "due_on": "2027-01-04", "reference": "INV-1013"}'
 
 curl "$KASH/api/v1/receivables?updated_since=2026-12-29T14:02:11.482113Z" \
+  -H "Authorization: Bearer $KASH_TOKEN"
+
+curl "$KASH/api/v1/reports/profit-and-loss?start=2026-01-01&end=2026-12-31&period=quarter" \
   -H "Authorization: Bearer $KASH_TOKEN"
 ```
 

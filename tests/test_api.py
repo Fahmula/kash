@@ -1,13 +1,15 @@
 """API v1 (ADR-025, docs/API.md): tokens, scopes, limits, the receivables an app sends,
-what it reads back, and Settings → Connected apps."""
+what it reads back, the profit and loss, and Settings → Connected apps."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 import pytest
 
+from kash.api.routes import money
 from kash.domain.models import (
     Account,
     AccountType,
@@ -20,6 +22,7 @@ from kash.domain.models import (
 from kash.owner import OWNER_USER_ID
 from kash.services import connected_apps
 from tests.test_business_profile import _add_business, _business, _categories
+from tests.test_profit_and_loss import _seed, _tx
 from tests.test_receivables import DUE, _deposit, _owed
 
 API = "/api/v1"
@@ -103,6 +106,7 @@ def test_with_no_app_connected_every_request_is_refused(client) -> None:
         ("GET", "/receivables/INV-1"),
         ("PUT", "/receivables/INV-1"),
         ("POST", "/receivables/INV-1/void"),
+        ("GET", "/reports/profit-and-loss?start=2026-01-01&end=2026-01-31"),
     ):
         assert client.request(method, API + path).status_code == 401, path
 
@@ -128,12 +132,19 @@ def test_a_turned_off_app_is_refused_until_turned_on(client, run, provider, shop
     assert client.get(f"{API}/me", headers=auth).status_code == 200
 
 
-def test_an_app_without_the_receivables_scope_reads_nothing(client, run, provider, shop) -> None:
+def test_an_app_without_the_receivables_scope_reads_no_receivables(
+    client, run, provider, shop
+) -> None:
     profile, _ = shop
-    _, auth = _connect(run, provider, profile, scopes=("reports",))  # not served yet
-    assert client.get(f"{API}/me", headers=auth).json()["scopes"] == []
-    response = client.get(f"{API}/receivables", headers=auth)
-    assert response.status_code == 403 and _error(response)["code"] == "insufficient_scope"
+    _, auth = _connect(run, provider, profile, scopes=("reports",))
+    assert client.get(f"{API}/me", headers=auth).json()["scopes"] == ["reports"]
+    for response in (
+        client.get(f"{API}/receivables", headers=auth),
+        _put(client, auth),
+        client.get(f"{API}/receivables/INV-1013", headers=auth),
+    ):
+        assert response.status_code == 403 and _error(response)["code"] == "insufficient_scope"
+        assert "receivables scope" in _error(response)["message"]
 
 
 def test_an_app_may_make_so_many_requests_a_minute(client, run, provider, shop, monkeypatch):
@@ -408,6 +419,139 @@ def test_removing_an_app_keeps_its_receivables_as_if_added_by_hand(
     assert "INV-1013" in client.get("/receivables").text
 
 
+# --- the profit and loss -----------------------------------------------------------------
+
+FIRST_HALF = {"start": "2026-01-01", "end": "2026-06-30"}
+
+
+@pytest.fixture
+def books(client: Any, run: Any, provider: Any) -> tuple[Profile, dict[str, str]]:
+    """A business with six months of books (tests/test_profit_and_loss.py) and an app
+    that may read its reports."""
+    _add_business(client)
+    profile = _business(run, provider)
+    run(_seed, provider, profile.id)
+    _, auth = _connect(run, provider, profile, scopes=("reports",))
+    return profile, auth
+
+
+def _report(client: Any, auth: dict[str, str], **params: str) -> Any:
+    return client.get(f"{API}/reports/profit-and-loss", params=params, headers=auth)
+
+
+def test_the_profit_and_loss_has_the_same_numbers_as_in_kash(client, books) -> None:
+    _, auth = books
+    response = _report(client, auth, **FIRST_HALF)
+    assert response.status_code == 200
+    report = response.json()
+    assert {k: report[k] for k in ("basis", "currency", "start", "end", "period")} == {
+        "basis": "cash",
+        "currency": "USD",
+        "start": "2026-01-01",
+        "end": "2026-06-30",
+        "period": "month",
+    }
+    assert [(p["start"], p["end"]) for p in report["periods"]][:2] == [
+        ("2026-01-01", "2026-01-31"),
+        ("2026-02-01", "2026-02-28"),
+    ]
+    assert report["periods"][0] == {
+        "start": "2026-01-01",
+        "end": "2026-01-31",
+        "revenue": "1000.00",
+        "cost_of_goods_sold": "200.00",
+        "gross_profit": "800.00",
+        "operating_expenses": "30.00",
+        "operating_profit": "770.00",
+        "owner_draws": "0.00",
+        "owner_contributions": "0.00",
+    }
+    profit = [p["operating_profit"] for p in report["periods"]]
+    assert profit == ["770.00", "410.00", "0.00", "10.00", "0.00", "0.00"]
+    assert report["total"] == {
+        "revenue": "1450.00",
+        "cost_of_goods_sold": "200.00",
+        "gross_profit": "1250.00",
+        "operating_expenses": "60.00",
+        "operating_profit": "1190.00",
+        "owner_draws": "300.00",
+        "owner_contributions": "100.00",
+    }
+    lines = [(x["section"], x["name"], x["uncategorized"], x["total"]) for x in report["lines"]]
+    assert lines == [
+        ("revenue", "Sales & services", False, "1400.00"),
+        ("revenue", "Uncategorized deposits", True, "50.00"),
+        ("cost_of_goods_sold", "Inventory & materials", False, "200.00"),
+        ("operating_expenses", "Software & subscriptions", False, "20.00"),
+        ("operating_expenses", "Uncategorized", True, "40.00"),
+    ]
+    assert report["lines"][0]["amounts"] == ["1000.00", "400.00", "0.00", "0.00", "0.00", "0.00"]
+    # Only totals leave Kash: no transactions, bank text, accounts or ids
+    text = response.text
+    assert "TX " not in text and "Studio Checking" not in text and '"id"' not in text
+
+
+def test_periods_are_clipped_to_the_range(client, books) -> None:
+    _, auth = books
+    report = _report(client, auth, start="2026-02-15", end="2026-05-10", period="quarter").json()
+    assert [(p["start"], p["end"]) for p in report["periods"]] == [
+        ("2026-02-15", "2026-03-31"),
+        ("2026-04-01", "2026-05-10"),
+    ]
+    year = _report(client, auth, start="2025-07-01", end="2026-06-30", period="year").json()
+    assert [p["revenue"] for p in year["periods"]] == ["0.00", "1450.00"]
+
+
+def test_the_report_counts_only_this_business(client, run, provider, books) -> None:
+    _, auth = books
+    home = run(
+        provider.accounts.create_account,
+        Account(user_id=OWNER_USER_ID, name="Home Checking", account_type=AccountType.CHECKING),
+    )
+    run(_tx, provider, home, date(2026, 2, 1), "3210.00")
+    assert _report(client, auth, **FIRST_HALF).json()["total"]["revenue"] == "1450.00"
+
+
+def test_the_report_needs_the_reports_scope(client, run, provider, books) -> None:
+    profile, _ = books
+    _, auth = _connect(run, provider, profile, name="Billing")  # receivables only
+    response = _report(client, auth, **FIRST_HALF)
+    assert response.status_code == 403 and _error(response)["code"] == "insufficient_scope"
+    assert "reports scope" in _error(response)["message"]
+
+
+@pytest.mark.parametrize(
+    ("params", "field"),
+    [
+        ({"end": "2026-06-30"}, "start"),
+        ({"start": "2026-01-01"}, "end"),
+        ({**FIRST_HALF, "start": "2026-13-01"}, "start"),
+        ({**FIRST_HALF, "start": "20260101"}, "start"),
+        ({**FIRST_HALF, "end": "June"}, "end"),
+        ({"start": "2026-06-30", "end": "2026-01-01"}, "end"),
+        ({**FIRST_HALF, "period": "week"}, "period"),
+        ({"start": "2020-01-01", "end": "2026-06-30", "period": "month"}, "period"),
+    ],
+)
+def test_a_report_asked_for_wrongly_says_why(client, books, params, field) -> None:
+    _, auth = books
+    response = _report(client, auth, **params)
+    assert response.status_code == 422
+    assert _error(response)["code"] == "invalid_field" and _error(response)["field"] == field
+
+
+def test_sixty_months_is_the_most_by_month(client, books) -> None:
+    _, auth = books
+    report = _report(client, auth, start="2022-01-01", end="2026-12-31").json()
+    assert len(report["periods"]) == 60
+    assert _report(client, auth, start="2000-01-01", end="2026-12-31", period="year").is_success
+
+
+def test_money_is_never_minus_zero() -> None:
+    assert money(Decimal("-0.00")) == "0.00"
+    assert money(Decimal("-12.5")) == "-12.50"
+
+
 # --- Settings → Connected apps ------------------------------------------------------------
 
 
@@ -454,6 +598,25 @@ def test_settings_connects_an_app_and_shows_its_token_once(client, run, provider
     assert saved.name == "Billing" and saved.revenue_category_id is None
 
 
+def test_settings_gives_the_reports_scope_only_when_asked(client, run, provider, shop) -> None:
+    profile, _ = shop
+    page = client.get("/settings").text
+    connect = page[page.index('action="/settings/apps"') :]
+    assert re.search(r'value="receivables"[^>]*checked', connect)
+    assert not re.search(r'value="reports"[^>]*checked', connect)
+    client.post(
+        "/settings/apps",
+        data={"profile_id": str(profile.id), "name": "Books", "scopes": "reports"},
+    )
+    (app,) = run(provider.api_clients.list_clients, profile.id)
+    assert app.scopes == ["reports"]
+    client.post(
+        f"/settings/apps/{app.id}/update",
+        data={"name": "Books", "scopes": ["receivables", "reports"]},
+    )
+    assert run(provider.api_clients.get_client, app.id).scopes == ["receivables", "reports"]
+
+
 @pytest.mark.parametrize(
     ("form", "error"),
     [
@@ -479,8 +642,9 @@ def test_the_api_reference_is_behind_the_login(client) -> None:
     page = client.get("/settings/api")
     assert page.status_code == 200
     assert "/api/v1/receivables/{external_id}" in page.text and "ReceivableIn" in page.text
+    assert "/api/v1/reports/profit-and-loss" in page.text and "ProfitAndLossOut" in page.text
     schema = client.get("/settings/api/openapi.json").json()
-    assert "/receivables/{external_id}" in schema["paths"]
+    assert {"/receivables/{external_id}", "/reports/profit-and-loss"} <= set(schema["paths"])
     assert client.get(f"{API}/openapi.json").status_code in (401, 404)
     client.cookies.clear()
     assert client.get("/settings/api", follow_redirects=False).status_code == 303

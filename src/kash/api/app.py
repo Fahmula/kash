@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from kash.api import routes
+from kash.api import reports, routes
 from kash.api.errors import ApiError, body, http_error, validation_error
 
 PREFIX = "/api/v1"
@@ -19,7 +19,8 @@ MAX_BODY = 64 * 1024
 
 DESCRIPTION = """Send a business's invoices (receivables) to Kash by your own ids, and read
 back whether they've been paid. Kash matches them to the deposits in the business's bank
-accounts; it never sends bank text, accounts or other transactions.
+accounts; it never sends bank text, accounts or other transactions. An app given the
+reports scope can also read the business's profit and loss.
 
 Every request needs `Authorization: Bearer <token>`. Make the token in Kash under
 Settings → Connected apps. Money is a string with up to two decimals (`"3350.00"`),
@@ -74,6 +75,7 @@ def create_api() -> FastAPI:
     api.add_exception_handler(RequestValidationError, validation_error)
     api.add_middleware(BodyLimit)
     api.include_router(routes.router)
+    api.include_router(reports.router)
     return api
 
 

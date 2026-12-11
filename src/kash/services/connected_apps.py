@@ -30,11 +30,13 @@ NAME_LENGTH = 100
 MAX_APPS = 20  # per business
 REQUESTS_PER_MINUTE = 60
 TOUCH_EVERY = timedelta(minutes=1)  # how often last_used_at is written
-# The scopes an app can be given: each comes with the endpoints it opens, so "reports"
-# joins when the profit and loss is served (build step 6).
+# The scopes an app can be given, as Settings words them. A new app gets only receivables:
+# the profit and loss shows the business's category names and totals, so it's asked for.
 SCOPES: dict[str, str] = {
     ApiScope.RECEIVABLES.value: "Send invoices and read whether they're paid",
+    ApiScope.REPORTS.value: "Read the profit and loss: totals by category and period",
 }
+DEFAULT_SCOPES = [ApiScope.RECEIVABLES.value]
 
 
 def token_hash(token: str) -> str:

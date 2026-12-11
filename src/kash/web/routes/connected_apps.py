@@ -78,6 +78,7 @@ async def apps_context(request: Request, provider: DataProvider) -> dict[str, An
         "apps": apps,
         "app_count": sum(len(found) for found in apps.values()),
         "app_scopes": connected_apps.SCOPES,
+        "app_default_scopes": connected_apps.DEFAULT_SCOPES,
         "new_token": new_token,
         "kash_address": kash_address(request),
         "api_insecure": request.url.scheme != "https",

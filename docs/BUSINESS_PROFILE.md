@@ -382,7 +382,7 @@ CREATE TABLE api_clients (
 
 - **The app, not the token, owns its receivables.** Rotating the token (new token, old one stops working at once) keeps them. Removing the app keeps its receivables in Kash as if added by hand (`client_id` becomes NULL).
 - **Token:** `kash_` followed by 32 random bytes in base64url. The prefix lets secret scanners spot a leaked token. It's random enough that SHA-256 is the right hash (as for invite links, ADR-019). Lookup is by hash, so there's no comparison to time.
-- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Read and write stay together (decision 13). As built (step 5), Settings offers only `receivables`; `reports` comes with its endpoint in step 6.
+- **Scopes:** `receivables` (read and write its own receivables) and `reports` (read the profit and loss). Read and write stay together (decision 13). As built, a new app gets `receivables` only; `reports` is ticked by hand.
 - `Authorization: Bearer <token>` on every request. The session cookie never works on `/api/`, so the API needs no CSRF protection, and the middleware skips its login redirect and same-origin check there.
 - **Limits** (in memory, one worker, ADR-016): 60 requests a minute per app, then `429` with `Retry-After`. Failed tokens are limited per address like failed logins. Request bodies are capped at 64 KB.
 - `last_used_at` is updated at most once a minute and shown in Settings.
@@ -396,7 +396,7 @@ CREATE TABLE api_clients (
 | `GET /api/v1/receivables/{external_id}` | receivables | One receivable. |
 | `GET /api/v1/receivables?updated_since=…` | receivables | What changed since then, oldest change first, paged. |
 | `POST /api/v1/receivables/{external_id}/void` | receivables | Stop expecting payment. Idempotent. |
-| `GET /api/v1/reports/profit-and-loss` | reports | Later (build step 6). |
+| `GET /api/v1/reports/profit-and-loss` | reports | Revenue, costs and profit by period and category (build step 6). |
 
 `external_id`: 1–200 characters from `A–Z a–z 0–9 . _ : ~ -`, case-sensitive. Two apps can use the same ids without clashing.
 
@@ -495,9 +495,9 @@ A receivable can go from `paid` back to `open` (Mark unpaid in Kash, or its acco
 
 **API reference:** FastAPI's generated OpenAPI for `/api/v1`, shown to logged-in people at Settings → Connected apps → API reference. `docs/API.md` gets the same contract in prose.
 
-#### Later: `GET /api/v1/reports/profit-and-loss`
+#### `GET /api/v1/reports/profit-and-loss`
 
-`?from=2026-01-01&to=2026-12-31&period=month|quarter|year` returns `basis: "cash"`, one column per period (revenue, cost of goods sold, gross profit, operating expenses, operating profit) and the lines by category (name, kind, amount per period). Owner draws and contributions come separately. The scope is `reports`; the category names are the user's own, and they chose to share them by granting that scope.
+As built (step 6), the query is `?start=2026-01-01&end=2026-12-31&period=month|quarter|year` (at most 60 periods), and the full shape is in `docs/API.md`. It returns `basis: "cash"`, one column per period (revenue, cost of goods sold, gross profit, operating expenses, operating profit) and the lines by category (name, kind, amount per period). Owner draws and contributions come separately. The scope is `reports`; the category names are the user's own, and they chose to share them by granting that scope.
 
 ---
 
