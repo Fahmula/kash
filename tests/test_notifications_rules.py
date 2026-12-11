@@ -301,10 +301,10 @@ def test_a_stalled_login_alerts_while_another_login_at_the_bank_works(
     connection = _connection(run, provider)
     quiet = NOW - timedelta(days=4)
     _linked(run, provider, connection, name="Personal loan", as_of=quiet, login_id="me")
-    _linked(run, provider, connection, name="Kasasa", as_of=quiet, login_id="me")
+    _linked(run, provider, connection, name="Checking", as_of=quiet, login_id="me")
     _linked(run, provider, connection, name="Business Checking", login_id="biz")
     assert _texts(run(rules.sync_problems, _facts(provider), PREFS)) == [
-        "Kasasa and 1 more haven't updated in 4 days"
+        "Checking and 1 more haven't updated in 4 days"
     ]
 
 

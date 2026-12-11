@@ -500,7 +500,7 @@ async def test_new_account_on_existing_connection_gets_its_history(env) -> None:
     env.bank.answer = ExternalAccountSet(accounts=[account("ACT-1")])
     await env.sync()
     env.bank.answer = ExternalAccountSet(
-        accounts=[account("ACT-1"), card("ACT-2", "3599", name="Store Card 3599")],
+        accounts=[account("ACT-1"), card("ACT-2", "7310", name="Store Card 7310")],
         transactions=[
             tx("TRN-1", "ACT-2", "-10.00", "RECENT", days_ago=1),
             tx("TRN-2", "ACT-2", "-20.00", "LAST MONTH", days_ago=30),
@@ -664,14 +664,14 @@ async def _second_connection(env) -> BankConnection:
 async def test_a_second_connection_adds_only_what_kash_does_not_have(env) -> None:
     """A second token on the same SimpleFIN account sees the accounts the first one
     syncs (same ids) and a bank login added since: only the new accounts are added."""
-    home = account("ACT-1", name="Kasasa Cash Back 2738", mask="2738")
+    home = account("ACT-1", name="Rewards Checking 4821", mask="4821")
     env.bank.answer = ExternalAccountSet(
         accounts=[home], transactions=[tx("TRN-1", "ACT-1", "-5.00", "COFFEE")]
     )
     await env.sync()
     second = await _second_connection(env)
     env.bank.answer = ExternalAccountSet(
-        accounts=[home, account("ACT-2", name="Business Checking 6336", mask="6336")],
+        accounts=[home, account("ACT-2", name="Business Checking 9150", mask="9150")],
         transactions=[
             tx("TRN-1", "ACT-1", "-5.00", "COFFEE"),
             tx("TRN-2", "ACT-2", "-9.00", "FUEL"),
@@ -681,7 +681,7 @@ async def test_a_second_connection_adds_only_what_kash_does_not_have(env) -> Non
     assert (first.new_accounts_count, first.new_transactions_count) == (1, 1)
     assert first.warnings == [
         "Already synced through your other SimpleFIN connection, so not added again: "
-        "Kasasa Cash Back 2738. One connection sees every bank you link in SimpleFIN Bridge."
+        "Rewards Checking 4821. One connection sees every bank you link in SimpleFIN Bridge."
     ]
     by_id = {a.external_id: a for a in await env.accounts()}
     assert set(by_id) == {"ACT-1", "ACT-2"}
@@ -709,12 +709,12 @@ async def test_a_second_connection_adds_only_what_kash_does_not_have(env) -> Non
 # reports the accounts it can see under its own ids
 
 
-def kasasa(ext_id: str, login: str, **kwargs) -> ExternalAccount:
+def shared_checking(ext_id: str, login: str, **kwargs) -> ExternalAccount:
     kwargs.setdefault("as_of", AS_OF_1 if login == "biz" else AS_OF_2)
-    return account(ext_id, name="Kasasa Cash Back 2738", mask="2738", login=login, **kwargs)
+    return account(ext_id, name="Rewards Checking 4821", mask="4821", login=login, **kwargs)
 
 
-def kasasa_activity(ext_id: str, suffix: str) -> list[ExternalTransaction]:
+def shared_activity(ext_id: str, suffix: str) -> list[ExternalTransaction]:
     """The same two bank transactions, under the ids one login gives them."""
     return [
         tx(f"TRN-1{suffix}", ext_id, "-5.00", "COFFEE"),
@@ -726,17 +726,17 @@ async def test_an_account_seen_through_two_logins_is_kept_once(env) -> None:
     """The personal login is linked next to the business one, which already shows the
     personal checking: its copy is skipped without asking, on every sync. When the
     login Kash follows goes away, the other copy carries on with the history."""
-    business = account("ACT-biz", name="Business Checking 6336", mask="6336", login="biz")
+    business = account("ACT-biz", name="Business Checking 9150", mask="9150", login="biz")
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), business],
-        transactions=kasasa_activity("ACT-b", "b"),
+        accounts=[shared_checking("ACT-b", "biz"), business],
+        transactions=shared_activity("ACT-b", "b"),
     )
     await env.sync()
     home = next(a for a in await env.accounts() if a.external_id == "ACT-b")
 
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), business, kasasa("ACT-p", "me")],
-        transactions=kasasa_activity("ACT-b", "b") + kasasa_activity("ACT-p", "p"),
+        accounts=[shared_checking("ACT-b", "biz"), business, shared_checking("ACT-p", "me")],
+        transactions=shared_activity("ACT-b", "b") + shared_activity("ACT-p", "p"),
     )
     for _ in range(2):
         result = await env.sync()
@@ -749,8 +749,8 @@ async def test_an_account_seen_through_two_logins_is_kept_once(env) -> None:
     # The business login is removed in SimpleFIN Bridge: Kash follows the personal
     # login's copy, keeps the history and adds only what is new
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-p", "me", balance="88.00")],
-        transactions=kasasa_activity("ACT-p", "p")
+        accounts=[shared_checking("ACT-p", "me", balance="88.00")],
+        transactions=shared_activity("ACT-p", "p")
         + [tx("TRN-3p", "ACT-p", "-12.00", "PHARMACY", days_ago=0.5)],
     )
     moved = await env.sync()
@@ -764,10 +764,10 @@ async def test_an_account_seen_through_two_logins_is_kept_once(env) -> None:
     # ...and the business login linked again (new ids) is a copy once more
     env.bank.answer = ExternalAccountSet(
         accounts=[
-            kasasa("ACT-p", "me", balance="88.00"),
-            kasasa("ACT-b2", "biz2", balance="88.00"),
+            shared_checking("ACT-p", "me", balance="88.00"),
+            shared_checking("ACT-b2", "biz2", balance="88.00"),
         ],
-        transactions=kasasa_activity("ACT-p", "p") + kasasa_activity("ACT-b2", "b2"),
+        transactions=shared_activity("ACT-p", "p") + shared_activity("ACT-b2", "b2"),
     )
     back = await env.sync()
     assert (back.new_accounts_count, back.relinked_accounts_count) == (0, 0)
@@ -783,8 +783,8 @@ async def test_a_first_sync_through_two_logins_adds_each_account_once(env) -> No
         for i in (1, 2)
     ]
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me"), *twins],
-        transactions=kasasa_activity("ACT-b", "b") + kasasa_activity("ACT-p", "p"),
+        accounts=[shared_checking("ACT-b", "biz"), shared_checking("ACT-p", "me"), *twins],
+        transactions=shared_activity("ACT-b", "b") + shared_activity("ACT-p", "p"),
     )
     result = await env.sync(trigger="initial")
     assert (result.outcome, result.new_accounts_count) == ("ok", 3)
@@ -797,17 +797,17 @@ async def test_copies_need_the_same_activity_or_balance(env) -> None:
     """Different activity, or no activity and different balances: not surely the same
     account, so asked about as before. Without last 4 digits, alike names and shared
     transactions aren't enough when the balances differ."""
-    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz")])
+    env.bank.answer = ExternalAccountSet(accounts=[shared_checking("ACT-b", "biz")])
     await env.sync()
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me", balance="7.00")]
+        accounts=[shared_checking("ACT-b", "biz"), shared_checking("ACT-p", "me", balance="7.00")]
     )
     await env.sync()
     (held,) = (await _connection(env)).pending_accounts
     assert held.account.external_id == "ACT-p"
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me")],
-        transactions=kasasa_activity("ACT-b", "b") + [tx("TRN-9", "ACT-p", "-1.00", "OTHER")],
+        accounts=[shared_checking("ACT-b", "biz"), shared_checking("ACT-p", "me")],
+        transactions=shared_activity("ACT-b", "b") + [tx("TRN-9", "ACT-p", "-1.00", "OTHER")],
     )
     await env.sync()
     assert len((await _connection(env)).pending_accounts) == 1
@@ -826,25 +826,28 @@ async def test_a_copy_answered_as_a_replacement_is_not_ignored_for_good(env) -> 
     """Before Kash recognized copies, the personal login's copy was answered "replaces
     this account", retiring the business login's id. Seen as a live copy, it is taken
     off that list, so it can take over when the personal login goes away."""
-    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz")])
+    env.bank.answer = ExternalAccountSet(accounts=[shared_checking("ACT-b", "biz")])
     await env.sync()
     home = (await env.accounts())[0]
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me", balance="7.00")]
+        accounts=[shared_checking("ACT-b", "biz"), shared_checking("ACT-p", "me", balance="7.00")]
     )
     await env.sync()
     await env.service.link_pending_account(env.connection.id, env.user_id, "ACT-p", home.id)
     assert (await _connection(env)).retired_account_ids == ["ACT-b"]
 
     env.bank.answer = ExternalAccountSet(
-        accounts=[kasasa("ACT-b", "biz", balance="7.00"), kasasa("ACT-p", "me", balance="7.00")]
+        accounts=[
+            shared_checking("ACT-b", "biz", balance="7.00"),
+            shared_checking("ACT-p", "me", balance="7.00"),
+        ]
     )
     result = await env.sync()
     assert (result.outcome, result.new_accounts_count) == ("ok", 0)
     conn = await _connection(env)
     assert (conn.retired_account_ids, conn.pending_accounts) == ([], [])
 
-    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz", balance="7.00")])
+    env.bank.answer = ExternalAccountSet(accounts=[shared_checking("ACT-b", "biz", balance="7.00")])
     moved = await env.sync()
     assert moved.relinked_accounts_count == 1
     (only,) = await env.accounts()
@@ -867,7 +870,7 @@ async def test_new_accounts_sync_without_history_when_that_request_fails(env) ->
 
     env.bank.fetch_account_set = no_history
     env.bank.answer = ExternalAccountSet(
-        accounts=[account("ACT-1"), card("ACT-2", "3599", name="Store Card 3599")],
+        accounts=[account("ACT-1"), card("ACT-2", "7310", name="Store Card 7310")],
         transactions=[tx("TRN-1", "ACT-2", "-10.00", "RECENT", days_ago=1)],
     )
     result = await env.sync()
