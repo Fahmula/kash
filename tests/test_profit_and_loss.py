@@ -240,7 +240,9 @@ def test_the_page_shows_the_table_with_links(client, biz) -> None:
     assert "/transactions?type=other_income&amp;start=2026-04-01&amp;end=2026-04-30" in html
     assert "/transactions?category_id=none&amp;type=expense&amp;start=2026-04-01" in html
     assert f"category_id={cats['Owner draws']}&amp;start=2026-02-01&amp;end=2026-02-28" in html
-    assert "4,444" not in html and "777" not in html and "999" not in html and "888" not in html
+    # With the cents: a bare "888" can turn up inside a random category id in a link
+    for amount in ("4,444.00", "777.00", "999.00", "888.00"):
+        assert amount not in html, amount
     assert "Previous" not in html  # until asked
 
     compared = client.get(PAGE, params={**FIRST_HALF, "compare": "1", "period": "quarter"}).text
