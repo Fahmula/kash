@@ -302,6 +302,8 @@ class AccountModel(Base, TimestampMixin):
     # Bank identity, to recognize the account under a new provider id (0017)
     provider_account_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     institution_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The bank login it was last reported through (SimpleFIN conn_id; 0026)
+    login_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Relationships
     profile: Mapped[ProfileModel] = relationship("ProfileModel", back_populates="accounts")

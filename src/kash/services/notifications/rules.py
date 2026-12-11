@@ -49,7 +49,7 @@ from kash.services.scheduler import Schedule
 
 BILL_LOOKBACK_DAYS = 60  # older missed bills stay quiet, so turning this on doesn't flood
 CATEGORY_LOOKBACK_DAYS = 30
-STALL_DAYS = 3  # a bank's data this old means it stopped updating (see stalled_banks)
+STALL_DAYS = 3  # a bank login's data this old means it stopped updating (stalled_banks)
 LARGE_TX_DAYS = 7  # matches how far back each sync re-reads, so late postings still count
 FIRST_IMPORT = timedelta(minutes=10)  # what a new account brings in is history, not news
 STALE_BALANCE_DAYS = 5
@@ -323,26 +323,30 @@ def _sync_grace(schedule: Schedule) -> timedelta:
 
 
 async def stalled_banks(facts: Facts) -> list[Alert]:
-    """Banks whose data stopped moving while syncs still succeed.
+    """Bank logins whose data stopped moving while syncs still succeed.
 
     SimpleFIN can stop refreshing one bank and report no error at all, so the connection
-    stays healthy; only the date the bank last reported gives it away. A bank counts when
-    all its accounts have gone quiet, so one dormant account at a working bank doesn't.
+    stays healthy; only the date the bank last reported gives it away. SimpleFIN refreshes
+    each login at a bank on its own, so a login counts when all its accounts have gone
+    quiet: a personal login can stall while a business login at the same bank keeps
+    going, and one dormant account at a working login doesn't count. Accounts whose login
+    isn't known yet (not synced since 0026) count with their bank.
     """
     healthy = {
         c.id: c for c in await facts.connections() if c.status == BankConnectionStatus.ACTIVE
     }
-    banks: dict[str, list[Account]] = defaultdict(list)
+    logins: dict[str, list[Account]] = defaultdict(list)
     for account in await facts.accounts():
         connection = healthy.get(account.connection_id) if account.connection_id else None
         if connection is None or account.balance_as_of is None:
             continue
         if account.external_id in connection.retired_account_ids:
             continue
-        banks[account.institution_id or str(connection.id)].append(account)
+        bank = account.institution_id or str(connection.id)
+        logins[f"{bank}:{account.login_id}" if account.login_id else bank].append(account)
 
     alerts = []
-    for bank, accounts in banks.items():
+    for login, accounts in logins.items():
         reported = max(_aware(a.balance_as_of) for a in accounts if a.balance_as_of)
         quiet = (facts.now - reported).days
         if quiet < STALL_DAYS:
@@ -350,7 +354,7 @@ async def stalled_banks(facts: Facts) -> list[Alert]:
         name = accounts[0].name
         subject = f"{name} and {len(accounts) - 1} more" if len(accounts) > 1 else name
         verb = "haven't" if len(accounts) > 1 else "hasn't"
-        key = f"stall:{bank}:{reported:%Y%m%d%H%M}"[:120]
+        key = f"stall:{login}:{reported:%Y%m%d%H%M}"[:120]
         alerts.append(Alert(key, name, f"{subject} {verb} updated in {_days(quiet)}"))
     return alerts
 

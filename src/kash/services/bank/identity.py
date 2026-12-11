@@ -18,8 +18,21 @@ three outcomes:
   like an existing account without being sure: it might replace one (a new card
   number), or be another one. Nothing is created or imported until the
   user answers on the Accounts page: new account, or replacing which one.
+- **elsewhere**: another of the household's Kash connections already syncs this
+  provider id. Every setup token of a SimpleFIN account sees every bank linked there,
+  under the same ids, so a second Kash connection reports the same accounts as the
+  first. Nothing is created or imported for it; the connection that has it keeps
+  syncing it (and if that connection is removed in Kash, it is relinked as above).
 - **new**: anything else (the first card at a bank, a bank newly added in SimpleFIN,
   a savings account next to a checking account). A connection's first sync never asks.
+
+Before any of that, **copies** are set aside (``seen_twice``): one bank account seen
+through two logins at its bank, such as a personal and a business login both linked in
+SimpleFIN Bridge, each reporting the personal checking under its own id. Kash keeps
+following the copy it has and skips the other one on every sync, storing nothing, so
+when the login it follows goes away the other copy is simply an account under a new id
+and is relinked. A retired id (a replaced card) that turns out to be such a copy is no
+longer ignored: a dead card never shows up through another login.
 """
 
 import re
@@ -73,6 +86,55 @@ def incoming_keys(transactions: Iterable[ExternalTransaction]) -> dict[str, Coun
 def overlap(a: Counter[TxKey], b: Counter[TxKey]) -> int:
     """How many transactions two histories have in common (each counted once)."""
     return sum((a & b).values())
+
+
+def seen_twice(a: ExternalAccount, b: ExternalAccount, keys: dict[str, Counter[TxKey]]) -> bool:
+    """``a`` and ``b``, both in one answer, are one bank account seen through two logins
+    at its bank: different logins, the same bank, currency, name and last 4 digits, and
+    the same activity (most of their transactions in common, or neither has any and the
+    balances match). Without last 4 digits the balances must match too. Two accounts of
+    one login are never copies of each other, however alike."""
+    if not (a.login_id and b.login_id) or a.login_id == b.login_id:
+        return False
+    if not a.institution_id or a.institution_id != b.institution_id:
+        return False
+    if a.currency.upper() != b.currency.upper() or a.mask != b.mask:
+        return False
+    if normalize_name(a.name) != normalize_name(b.name):
+        return False
+    same_balance = a.current_balance == b.current_balance
+    if not a.mask and not same_balance:
+        return False
+    a_keys, b_keys = keys.get(a.external_id, Counter()), keys.get(b.external_id, Counter())
+    if not a_keys and not b_keys:
+        return same_balance
+    shared = overlap(a_keys, b_keys)
+    # One login may be a refresh behind the other, so not all, but most
+    return 2 * shared > min(a_keys.total(), b_keys.total())
+
+
+def copies(
+    unknown: list[ExternalAccount],
+    followed: list[ExternalAccount],
+    keys: dict[str, Counter[TxKey]],
+) -> dict[str, str]:
+    """Accounts with unknown ids that are another login's copy of an account in the same
+    answer (``seen_twice``): provider id -> provider id of the copy Kash keeps. That is
+    the one Kash already follows (``followed``); among copies new to Kash, the one most
+    recently refreshed by the bank."""
+    out: dict[str, str] = {}
+    kept = list(followed)
+
+    def freshest(ext: ExternalAccount) -> tuple[float, str]:
+        return (-(ext.balance_as_of.timestamp() if ext.balance_as_of else 0.0), ext.external_id)
+
+    for ext in sorted(unknown, key=freshest):
+        twin = next((k for k in kept if seen_twice(ext, k, keys)), None)
+        if twin is None:
+            kept.append(ext)
+        else:
+            out[ext.external_id] = twin.external_id
+    return out
 
 
 def _same_name(ext: ExternalAccount, acc: Account) -> bool:
@@ -137,6 +199,8 @@ class Matches:
     relinks: list[Relink] = field(default_factory=list)
     # provider account id -> existing accounts it most likely replaces, best first
     ask: dict[str, list[Account]] = field(default_factory=dict)
+    # provider account id -> the account another connection already syncs it as
+    elsewhere: dict[str, Account] = field(default_factory=dict)
 
 
 def find_matches(
@@ -153,9 +217,25 @@ def find_matches(
     ``accounts`` are all the user's accounts; ``reported`` the provider ids in this
     answer; ``incoming``/``history`` transaction keys per incoming account id and per
     existing account. ``ask=False`` (a connection's first sync) never asks.
-    Accounts in neither result are new.
+    Accounts in no result are new.
     """
     out = Matches()
+    # Another of the household's connections already syncs this id (a removed
+    # connection's accounts have no connection): ids are random per account, so it is
+    # the same account
+    synced_elsewhere = {
+        a.external_id: a
+        for a in accounts
+        if a.external_id and a.connection_id not in (None, connection_id)
+    }
+    fresh: list[ExternalAccount] = []
+    for ext in unknown:
+        other = synced_elsewhere.get(ext.external_id)
+        if other is not None and other.currency.upper() == ext.currency.upper():
+            out.elsewhere[ext.external_id] = other
+        else:
+            fresh.append(ext)
+
     # Only accounts the provider isn't reporting can be the same account under a new id
     candidates = [
         a
@@ -175,7 +255,7 @@ def find_matches(
     for acc in candidates:
         if acc.connection_id is None:
             detached.setdefault(acc.external_id or "", []).append(acc)
-    for ext in unknown:
+    for ext in fresh:
         same_id = detached.get(ext.external_id, [])
         if len(same_id) == 1 and ext.currency.upper() == same_id[0].currency.upper():
             out.relinks.append(Relink(same_id[0], ext, "same provider account id"))

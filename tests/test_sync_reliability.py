@@ -7,6 +7,7 @@ in-memory database.
 
 import asyncio
 import logging
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -32,6 +33,7 @@ from kash.services.bank.exceptions import (
     BankNetworkError,
     BankRateLimitError,
 )
+from kash.services.bank.identity import seen_twice
 from kash.services.bank.simplefin import SimpleFINProvider, reset_rate_limit_tracker
 from kash.services.bank.sync import ALREADY_RUNNING, BankSyncService
 from kash.services.security import encrypt_credentials
@@ -51,6 +53,7 @@ def account(
     as_of: datetime = AS_OF_1,
     kind: AccountType = AccountType.CHECKING,
     currency: str = "USD",
+    login: str | None = None,
 ) -> ExternalAccount:
     return ExternalAccount(
         external_id=ext_id,
@@ -61,6 +64,7 @@ def account(
         mask=mask,
         institution_id=org,
         balance_as_of=as_of,
+        login_id=login,
     )
 
 
@@ -646,6 +650,236 @@ async def test_connection_removed_in_kash_and_added_again(env) -> None:
     assert len(await env.transactions()) == 1
 
 
+async def _second_connection(env) -> BankConnection:
+    return await env.provider.bank_connections.create_connection(
+        BankConnection(
+            user_id=env.user_id,
+            provider_name="scripted",
+            institution_name="SimpleFIN (bridge)",
+            encrypted_credentials=encrypt_credentials("second-token"),
+        )
+    )
+
+
+async def test_a_second_connection_adds_only_what_kash_does_not_have(env) -> None:
+    """A second token on the same SimpleFIN account sees the accounts the first one
+    syncs (same ids) and a bank login added since: only the new accounts are added."""
+    home = account("ACT-1", name="Kasasa Cash Back 2738", mask="2738")
+    env.bank.answer = ExternalAccountSet(
+        accounts=[home], transactions=[tx("TRN-1", "ACT-1", "-5.00", "COFFEE")]
+    )
+    await env.sync()
+    second = await _second_connection(env)
+    env.bank.answer = ExternalAccountSet(
+        accounts=[home, account("ACT-2", name="Business Checking 6336", mask="6336")],
+        transactions=[
+            tx("TRN-1", "ACT-1", "-5.00", "COFFEE"),
+            tx("TRN-2", "ACT-2", "-9.00", "FUEL"),
+        ],
+    )
+    first = await env.service.sync_connection(second.id, env.user_id, trigger="initial")
+    assert (first.new_accounts_count, first.new_transactions_count) == (1, 1)
+    assert first.warnings == [
+        "Already synced through your other SimpleFIN connection, so not added again: "
+        "Kasasa Cash Back 2738. One connection sees every bank you link in SimpleFIN Bridge."
+    ]
+    by_id = {a.external_id: a for a in await env.accounts()}
+    assert set(by_id) == {"ACT-1", "ACT-2"}
+    assert by_id["ACT-1"].connection_id == env.connection.id
+    assert by_id["ACT-2"].connection_id == second.id
+    assert len(await env.transactions()) == 2
+
+    # Later syncs leave it to the first connection, without asking or warning
+    again = await env.service.sync_connection(second.id, env.user_id)
+    assert (again.outcome, again.new_accounts_count) == ("ok", 0)
+    conn = await env.provider.bank_connections.get_connection(second.id)
+    assert conn.pending_accounts == [] and conn.last_error_message is None
+    assert len(await env.accounts()) == 2
+
+    # The first connection is removed in Kash: the second takes the account over
+    await env.provider.bank_connections.delete_connection(env.connection.id)
+    taken = await env.service.sync_connection(second.id, env.user_id)
+    assert (taken.relinked_accounts_count, taken.new_accounts_count) == (1, 0)
+    kept = next(a for a in await env.accounts() if a.external_id == "ACT-1")
+    assert (kept.id, kept.connection_id) == (by_id["ACT-1"].id, second.id)
+    assert len(await env.transactions()) == 2
+
+
+# One bank, two logins (personal and business) linked in SimpleFIN Bridge: each login
+# reports the accounts it can see under its own ids
+
+
+def kasasa(ext_id: str, login: str, **kwargs) -> ExternalAccount:
+    kwargs.setdefault("as_of", AS_OF_1 if login == "biz" else AS_OF_2)
+    return account(ext_id, name="Kasasa Cash Back 2738", mask="2738", login=login, **kwargs)
+
+
+def kasasa_activity(ext_id: str, suffix: str) -> list[ExternalTransaction]:
+    """The same two bank transactions, under the ids one login gives them."""
+    return [
+        tx(f"TRN-1{suffix}", ext_id, "-5.00", "COFFEE"),
+        tx(f"TRN-2{suffix}", ext_id, "-40.00", "GROCERY", days_ago=2),
+    ]
+
+
+async def test_an_account_seen_through_two_logins_is_kept_once(env) -> None:
+    """The personal login is linked next to the business one, which already shows the
+    personal checking: its copy is skipped without asking, on every sync. When the
+    login Kash follows goes away, the other copy carries on with the history."""
+    business = account("ACT-biz", name="Business Checking 6336", mask="6336", login="biz")
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), business],
+        transactions=kasasa_activity("ACT-b", "b"),
+    )
+    await env.sync()
+    home = next(a for a in await env.accounts() if a.external_id == "ACT-b")
+
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), business, kasasa("ACT-p", "me")],
+        transactions=kasasa_activity("ACT-b", "b") + kasasa_activity("ACT-p", "p"),
+    )
+    for _ in range(2):
+        result = await env.sync()
+        assert (result.outcome, result.warnings) == ("ok", [])
+        assert (result.new_accounts_count, result.new_transactions_count) == (0, 0)
+        assert (await _connection(env)).pending_accounts == []
+    assert len(await env.accounts()) == 2 and len(await env.transactions(home.id)) == 2
+    assert {a.id: a for a in await env.accounts()}[home.id].login_id == "biz"
+
+    # The business login is removed in SimpleFIN Bridge: Kash follows the personal
+    # login's copy, keeps the history and adds only what is new
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-p", "me", balance="88.00")],
+        transactions=kasasa_activity("ACT-p", "p")
+        + [tx("TRN-3p", "ACT-p", "-12.00", "PHARMACY", days_ago=0.5)],
+    )
+    moved = await env.sync()
+    assert (moved.relinked_accounts_count, moved.new_accounts_count) == (1, 0)
+    kept = {a.id: a for a in await env.accounts()}[home.id]
+    assert (kept.external_id, kept.current_balance) == ("ACT-p", Decimal("88.00"))
+    assert kept.login_id == "me"  # its stall alert now follows the personal login
+    assert await _descriptions(env, home.id) == ["COFFEE", "GROCERY", "PHARMACY"]
+    assert (await _connection(env)).retired_account_ids == []
+
+    # ...and the business login linked again (new ids) is a copy once more
+    env.bank.answer = ExternalAccountSet(
+        accounts=[
+            kasasa("ACT-p", "me", balance="88.00"),
+            kasasa("ACT-b2", "biz2", balance="88.00"),
+        ],
+        transactions=kasasa_activity("ACT-p", "p") + kasasa_activity("ACT-b2", "b2"),
+    )
+    back = await env.sync()
+    assert (back.new_accounts_count, back.relinked_accounts_count) == (0, 0)
+    assert (await _connection(env)).pending_accounts == []
+    assert len(await env.accounts()) == 2 and len(await env.transactions(home.id)) == 3
+
+
+async def test_a_first_sync_through_two_logins_adds_each_account_once(env) -> None:
+    """Both logins in a new connection: one account each, the most recently refreshed
+    copy followed; two alike accounts of one login are still two accounts."""
+    twins = [
+        account(f"ACT-s{i}", name="Share Savings", mask=None, balance="5.00", login="me")
+        for i in (1, 2)
+    ]
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me"), *twins],
+        transactions=kasasa_activity("ACT-b", "b") + kasasa_activity("ACT-p", "p"),
+    )
+    result = await env.sync(trigger="initial")
+    assert (result.outcome, result.new_accounts_count) == ("ok", 3)
+    by_id = {a.external_id: a for a in await env.accounts()}
+    assert set(by_id) == {"ACT-p", "ACT-s1", "ACT-s2"}  # the personal login refreshed last
+    assert len(await env.transactions(by_id["ACT-p"].id)) == 2
+
+
+async def test_copies_need_the_same_activity_or_balance(env) -> None:
+    """Different activity, or no activity and different balances: not surely the same
+    account, so asked about as before. Without last 4 digits, alike names and shared
+    transactions aren't enough when the balances differ."""
+    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz")])
+    await env.sync()
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me", balance="7.00")]
+    )
+    await env.sync()
+    (held,) = (await _connection(env)).pending_accounts
+    assert held.account.external_id == "ACT-p"
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me")],
+        transactions=kasasa_activity("ACT-b", "b") + [tx("TRN-9", "ACT-p", "-1.00", "OTHER")],
+    )
+    await env.sync()
+    assert len((await _connection(env)).pending_accounts) == 1
+
+    keys = {"A": Counter({(NOW.date(), Decimal("-5.00"), "coffee"): 1})}
+    keys["B"] = keys["A"]
+    plain = {"name": "Checking", "mask": None, "login": "biz"}
+    a = account("A", balance="10.00", **plain)
+    b = account("B", balance="11.00", **{**plain, "login": "me"})
+    assert not seen_twice(a, b, keys)
+    assert seen_twice(a, b.model_copy(update={"current_balance": Decimal("10.00")}), keys)
+    assert not seen_twice(a, a.model_copy(update={"external_id": "B"}), keys)  # one login
+
+
+async def test_a_copy_answered_as_a_replacement_is_not_ignored_for_good(env) -> None:
+    """Before Kash recognized copies, the personal login's copy was answered "replaces
+    this account", retiring the business login's id. Seen as a live copy, it is taken
+    off that list, so it can take over when the personal login goes away."""
+    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz")])
+    await env.sync()
+    home = (await env.accounts())[0]
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz"), kasasa("ACT-p", "me", balance="7.00")]
+    )
+    await env.sync()
+    await env.service.link_pending_account(env.connection.id, env.user_id, "ACT-p", home.id)
+    assert (await _connection(env)).retired_account_ids == ["ACT-b"]
+
+    env.bank.answer = ExternalAccountSet(
+        accounts=[kasasa("ACT-b", "biz", balance="7.00"), kasasa("ACT-p", "me", balance="7.00")]
+    )
+    result = await env.sync()
+    assert (result.outcome, result.new_accounts_count) == ("ok", 0)
+    conn = await _connection(env)
+    assert (conn.retired_account_ids, conn.pending_accounts) == ([], [])
+
+    env.bank.answer = ExternalAccountSet(accounts=[kasasa("ACT-b", "biz", balance="7.00")])
+    moved = await env.sync()
+    assert moved.relinked_accounts_count == 1
+    (only,) = await env.accounts()
+    assert (only.id, only.external_id) == (home.id, "ACT-b")
+
+
+async def test_new_accounts_sync_without_history_when_that_request_fails(env) -> None:
+    """The extra request for a new account's history fails (SimpleFIN sent no JSON):
+    the sync still saves what the first request brought, with a warning."""
+    env.bank.answer = ExternalAccountSet(accounts=[account("ACT-1")])
+    await env.sync()
+    fetch = env.bank.fetch_account_set
+
+    async def no_history(credentials, since=None, account_ids=None):
+        if account_ids:
+            raise BankNetworkError(
+                "SimpleFIN sent an answer that isn't JSON (HTTP 200).", provider_name="x"
+            )
+        return await fetch(credentials, since=since, account_ids=account_ids)
+
+    env.bank.fetch_account_set = no_history
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-1"), card("ACT-2", "3599", name="Store Card 3599")],
+        transactions=[tx("TRN-1", "ACT-2", "-10.00", "RECENT", days_ago=1)],
+    )
+    result = await env.sync()
+    assert (result.outcome, result.new_accounts_count, result.new_transactions_count) == (
+        "partial",
+        1,
+        1,
+    )
+    assert any("Couldn't fetch older history" in w for w in result.warnings)
+    assert (await _connection(env)).status == BankConnectionStatus.ACTIVE
+
+
 # ==============================================================================
 # Task 2: balances never get ahead of transactions; failures are reported
 # ==============================================================================
@@ -855,37 +1089,36 @@ async def test_simplefin_sync_is_one_request_without_end_date(env) -> None:
     seen: list[httpx.Request] = []
     epoch = int(NOW.timestamp())
 
+    body = {
+        "errlist": [],
+        "connections": [
+            {"conn_id": "CON-1", "name": "Example CU", "org_id": "ORG-9", "sfin_url": "x"}
+        ],
+        "accounts": [
+            {
+                "id": "ACT-1",
+                "conn_id": "CON-1",
+                "name": "Share Draft 1234",
+                "currency": "USD",
+                "balance": "10.00",
+                "balance-date": epoch,
+                "transactions": [
+                    {
+                        "id": "TRN-1",
+                        "posted": epoch - 60,
+                        "amount": "-1.00",
+                        "description": "A",
+                    },
+                    {"id": "", "posted": epoch, "amount": "-2.00", "description": "no id"},
+                    {"id": "TRN-3", "posted": epoch, "amount": "abc", "description": "bad"},
+                ],
+            }
+        ],
+    }
+
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(
-            200,
-            json={
-                "errlist": [],
-                "connections": [
-                    {"conn_id": "CON-1", "name": "Example CU", "org_id": "ORG-9", "sfin_url": "x"}
-                ],
-                "accounts": [
-                    {
-                        "id": "ACT-1",
-                        "conn_id": "CON-1",
-                        "name": "Share Draft 1234",
-                        "currency": "USD",
-                        "balance": "10.00",
-                        "balance-date": epoch,
-                        "transactions": [
-                            {
-                                "id": "TRN-1",
-                                "posted": epoch - 60,
-                                "amount": "-1.00",
-                                "description": "A",
-                            },
-                            {"id": "", "posted": epoch, "amount": "-2.00", "description": "no id"},
-                            {"id": "TRN-3", "posted": epoch, "amount": "abc", "description": "bad"},
-                        ],
-                    }
-                ],
-            },
-        )
+        return httpx.Response(200, json=body)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         env.service.register_provider("scripted", SimpleFINProvider(client=client))
@@ -898,6 +1131,8 @@ async def test_simplefin_sync_is_one_request_without_end_date(env) -> None:
     assert result.outcome == "partial"  # the two unreadable ones are reported
     (acc,) = await env.accounts()
     assert acc.institution_id == "ORG-9" and acc.provider_account_name == "Share Draft 1234"
+    (parsed,) = SimpleFINProvider()._parse_accounts(body)
+    assert parsed.login_id == "CON-1"  # which bank login it came through
     reset_rate_limit_tracker()
 
 
@@ -934,5 +1169,18 @@ async def test_simplefin_body_errors_only_fail_without_accounts() -> None:
         with pytest.raises(BankAuthenticationError):
             await sf.fetch_account_set("https://u:p@sf.example/simplefin")
         with pytest.raises(BankNetworkError, match="Temporarily unavailable"):
+            await sf.fetch_account_set("https://u:p@sf.example/simplefin")
+    reset_rate_limit_tracker()
+
+
+async def test_simplefin_answer_that_is_not_json_is_a_provider_error() -> None:
+    reset_rate_limit_tracker()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        sf = SimpleFINProvider(client=client)
+        with pytest.raises(BankNetworkError, match="isn't JSON"):
             await sf.fetch_account_set("https://u:p@sf.example/simplefin")
     reset_rate_limit_tracker()

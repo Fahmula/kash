@@ -11,6 +11,7 @@ from kash.domain.models import (
     Account,
     AccountType,
     AISuggestion,
+    BankConnection,
     Bill,
     BillFrequency,
     BillOccurrence,
@@ -29,6 +30,7 @@ from kash.services import business
 from kash.services import profiles as profile_service
 from kash.services.ai.prompt import BUSINESS_NOTE, system_prompt
 from kash.services.ledger import cost_of_sales_category_ids, income_category_ids
+from kash.services.security import encrypt_credentials
 from kash.web.middleware import PROFILE_COOKIE
 from tests.test_sync_reliability import account, env, tx  # noqa: F401 (env: a fixture)
 
@@ -603,3 +605,77 @@ async def test_a_new_bank_account_can_go_straight_to_a_business(env) -> None:  #
     await env.service.add_pending_account(env.connection.id, env.user_id, "ACT-new", biz.id)
     in_business = await env.provider.accounts.list_accounts(biz.id, include_inactive=True)
     assert [a.external_id for a in in_business] == ["ACT-new"]
+
+
+async def test_a_connection_added_in_a_business_adds_its_new_accounts_there(env) -> None:  # noqa: F811
+    home = account("ACT-home", name="Home 0001", mask="0001")
+    env.bank.answer = ExternalAccountSet(accounts=[home], transactions=[])
+    await env.sync()
+    biz = await profile_service.create_business_profile(
+        env.provider,
+        "Northwind",
+        household=env.user_id,
+        session_factory=env.provider._session_factory,
+    )
+
+    async def connect(books: UUID) -> None:
+        added = await env.provider.bank_connections.create_connection(
+            BankConnection(
+                user_id=env.user_id,
+                provider_name="scripted",
+                institution_name="SimpleFIN (bridge)",
+                encrypted_credentials=encrypt_credentials(f"token-{books}"),
+            )
+        )
+        await env.service.sync_connection(
+            added.id, env.user_id, trigger="initial", new_accounts_to=books
+        )
+
+    shop = account("ACT-shop", name="Shop 0002", mask="0002")
+    env.bank.answer = ExternalAccountSet(
+        accounts=[home, shop], transactions=[tx("T1", "ACT-shop", "-9.00", "FUEL", 1)]
+    )
+    await connect(biz.id)
+    assert [a.external_id for a in await env.accounts()] == ["ACT-home"]  # not doubled
+    in_business = await env.provider.accounts.list_accounts(biz.id, include_inactive=True)
+    assert [a.external_id for a in in_business] == ["ACT-shop"]
+    (fuel,) = await env.provider.transactions.list_transactions(biz.id, limit=10)
+    assert fuel.original_description == "FUEL"
+
+    # Books that aren't the household's mean personal
+    env.bank.answer = ExternalAccountSet(
+        accounts=[account("ACT-x", name="Other 0003", mask="0003")]
+    )
+    await connect(uuid4())
+    assert {a.external_id for a in await env.accounts()} == {"ACT-home", "ACT-x"}
+
+
+def test_every_book_shows_the_bank_connection_and_can_add_one(client, run, provider) -> None:
+    from kash.main import app
+    from kash.web.deps import get_bank_providers
+    from tests.fakes import ScriptedBankProvider
+
+    home = account("ACT-home", name="Home 0001", mask="0001")
+    bank = ScriptedBankProvider(ExternalAccountSet(accounts=[home]))
+    app.dependency_overrides[get_bank_providers] = lambda: {"scripted": bank}
+    _add_business(client)  # and switches to it
+    biz = _business(run, provider)
+    page = client.get("/accounts").text
+    assert "Connect SimpleFIN" in page and "The accounts it finds go to" in page
+
+    client.get("/accounts", params={"profile": str(OWNER_USER_ID)})
+    client.post("/connections/create", data={"token": "t1", "provider_type": "scripted"})
+    client.get("/accounts", params={"profile": str(biz.id)})
+    page = client.get("/accounts").text  # Personal's connection shows in the business too
+    assert "Sync with Bank" in page and "Connect SimpleFIN" not in page
+    assert "You're already connected" in page
+
+    # A second token anyway (it sees the same accounts): only what's new is added, here
+
+    bank.answer = ExternalAccountSet(
+        accounts=[home, account("ACT-shop", name="Shop 0002", mask="0002")]
+    )
+    client.post("/connections/create", data={"token": "t2", "provider_type": "scripted"})
+    assert [a.external_id for a in run(provider.accounts.list_accounts, biz.id)] == ["ACT-shop"]
+    personal = run(provider.accounts.list_accounts, OWNER_USER_ID)
+    assert [a.external_id for a in personal] == ["ACT-home"]

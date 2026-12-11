@@ -4,7 +4,8 @@ One sync of a connection, whatever started it (the Sync button, the schedule, or
 first sync after connecting), runs the same steps:
 
 1. one provider request for accounts, balances and transactions together;
-2. match accounts (by provider id, else recognize a re-added one: ``identity.py``);
+2. match accounts (by provider id, else recognize a re-added one, another bank login's
+   copy of one, or one another connection already syncs: ``identity.py``);
 3. save transactions (deduplicated), drop pending ones the bank stopped sending;
 4. pair transfers, bill matching;
 5. only then save the new balances and mark the connection synced.
@@ -192,19 +193,23 @@ class BankSyncService:
         now: datetime,
         result: BankSyncResult,
         log: SyncLog,
+        books: UUID,
     ) -> _Accounts:
         """Match the provider's accounts to Kash accounts (``identity.py``).
 
-        Known ids are matched; retired ones (replaced cards) are ignored; an account
-        under a new id is relinked when that is certain; new accounts the user is asked
-        about are held; the rest are created. Existing accounts are only looked up
-        here: their balances are saved after the transactions (``_save_balances``).
-        Accounts the user excluded from sync are matched (so they are not created again)
-        but get no transactions.
+        Known ids are matched; retired ones (replaced cards) are ignored; another bank
+        login's copy of an account is skipped; an account under a new id is relinked when
+        that is certain; one another connection already syncs is left to it; new accounts
+        the user is asked about are held; the rest are created, in ``books``. Existing
+        accounts are only looked up here: their balances
+        are saved after the transactions (``_save_balances``). Accounts the user
+        excluded from sync are matched (so they are not created again) but get no
+        transactions.
         """
         accounts = self.data_provider.accounts
         out = _Accounts()
         unknown: list[ExternalAccount] = []
+        retired_seen: list[ExternalAccount] = []
         retired = set(connection.retired_account_ids)
         for ext_acc in answer.accounts:
             existing = await accounts.get_by_external_id(connection.id, ext_acc.external_id)
@@ -213,9 +218,26 @@ class BankSyncService:
                 if existing.is_active:
                     out.ids[ext_acc.external_id] = existing.id
             elif ext_acc.external_id in retired:
-                log.info("account_retired_skipped", provider_id=ext_acc.external_id)
+                retired_seen.append(ext_acc)
             else:
                 unknown.append(ext_acc)
+
+        # One account seen through two logins at its bank: keep the copy Kash follows
+        keys = identity.incoming_keys(answer.transactions)
+        followed = [ext_acc for _, ext_acc in out.updates]
+        for ext_acc in retired_seen:
+            if any(identity.seen_twice(ext_acc, f, keys) for f in followed):
+                # Answered as a replacement, but it is a live copy: never ignore it for good
+                connection.retired_account_ids = [
+                    i for i in connection.retired_account_ids if i != ext_acc.external_id
+                ]
+                log.info("account_unretired", provider_id=ext_acc.external_id)
+            else:
+                log.info("account_retired_skipped", provider_id=ext_acc.external_id)
+        seen_twice = identity.copies(unknown, followed, keys)
+        for ext_id, kept in seen_twice.items():
+            log.info("account_seen_twice", provider_id=ext_id, kept=kept)
+        unknown = [ext_acc for ext_acc in unknown if ext_acc.external_id not in seen_twice]
         if not unknown:
             return out
 
@@ -231,9 +253,17 @@ class BankSyncService:
             if account.is_active:
                 out.ids[relink.external.external_id] = account.id
             result.relinked_accounts_count += 1
+        for ext_id, acc in matches.elsewhere.items():
+            log.info("account_synced_elsewhere", provider_id=ext_id, account=acc.id.hex[:8])
+        if matches.elsewhere and first_sync:
+            names = ", ".join(sorted(a.name for a in matches.elsewhere.values()))
+            result.warnings.append(
+                f"Already synced through your other SimpleFIN connection, so not added again: "
+                f"{names}. One connection sees every bank you link in SimpleFIN Bridge."
+            )
         relinked = {r.external.external_id for r in matches.relinks}
         for ext_acc in unknown:
-            if ext_acc.external_id in relinked:
+            if ext_acc.external_id in relinked or ext_acc.external_id in matches.elsewhere:
                 continue
             suggested = matches.ask.get(ext_acc.external_id)
             if suggested:
@@ -250,7 +280,7 @@ class BankSyncService:
                     "Answer on the Accounts page; nothing is imported for it until then."
                 )
                 continue
-            created = await accounts.create_account(_new_account(user_id, connection, ext_acc, now))
+            created = await accounts.create_account(_new_account(books, connection, ext_acc, now))
             log.info("account_created", account=created.id.hex[:8])
             out.ids[ext_acc.external_id] = created.id
             out.needs_history.append(ext_acc.external_id)
@@ -316,6 +346,7 @@ class BankSyncService:
                 existing.name = ext_acc.name
             existing.provider_account_name = ext_acc.name
             existing.institution_id = ext_acc.institution_id or existing.institution_id
+            existing.login_id = ext_acc.login_id or existing.login_id
             if existing.is_active:
                 if (
                     ext_acc.account_type == AccountType.INVESTMENT
@@ -701,15 +732,23 @@ class BankSyncService:
         user_id: UUID,
         force_window_days: int | None = None,
         trigger: str = "manual",
+        new_accounts_to: UUID | None = None,
     ) -> BankSyncResult:
         """Synchronize accounts and transactions for a given BankConnection.
 
         ``trigger`` (manual, scheduled, initial) only labels the logs and the result;
-        every trigger runs the same steps.
+        every trigger runs the same steps. Accounts it creates go to ``new_accounts_to``
+        (the books a connection was added from) when that is one of the household's,
+        else to personal.
         """
         connection = await self.data_provider.bank_connections.get_connection(connection_id)
         if not connection or connection.user_id != user_id:
             raise ValueError(f"Bank connection {connection_id} not found for user {user_id}")
+        books = user_id
+        if new_accounts_to is not None and new_accounts_to in await household_profile_ids(
+            self.data_provider, user_id
+        ):
+            books = new_accounts_to
 
         result = BankSyncResult(connection_id=connection_id, trigger=trigger)
         log = SyncLog(trigger, connection_id)
@@ -721,7 +760,7 @@ class BankSyncService:
         async with lock:
             started = time.monotonic()
             log.info("started", provider=connection.provider_name, status=connection.status.value)
-            await self._sync(connection, user_id, force_window_days, result, log)
+            await self._sync(connection, user_id, books, force_window_days, result, log)
             log_finish = log.info if result.outcome == "ok" else log.warning
             log_finish(
                 "finished",
@@ -746,6 +785,7 @@ class BankSyncService:
         self,
         connection: BankConnection,
         user_id: UUID,
+        books: UUID,
         force_window_days: int | None,
         result: BankSyncResult,
         log: SyncLog,
@@ -793,7 +833,7 @@ class BankSyncService:
             # 2. Match accounts
             stage = "accounts"
             reconciled = await self._reconcile_accounts(
-                user_id, connection, answer, since, now, result, log
+                user_id, connection, answer, since, now, result, log, books
             )
             ext_transactions = answer.transactions
 
@@ -975,6 +1015,7 @@ def _new_account(
         balance_as_of=ext_acc.balance_as_of,
         provider_account_name=ext_acc.name,
         institution_id=ext_acc.institution_id,
+        login_id=ext_acc.login_id,
     )
 
 

@@ -17,6 +17,7 @@ from kash.services.security import encrypt_credentials
 from kash.web.deps import (
     OWNER_USER_ID,
     BankProviders,
+    CurrentProfile,
     Provider,
     redirect_to,
     safe_local_path,
@@ -39,13 +40,17 @@ async def connections_page() -> RedirectResponse:
 @router.post("/connections/create")
 async def create_connection(
     provider: Provider,
+    profile_id: CurrentProfile,
     bank_providers: BankProviders,
     background: BackgroundTasks,
     token: Annotated[str, Form()] = "",
     provider_type: Annotated[str, Form()] = DEFAULT_PROVIDER,
     redirect_url: Annotated[str, Form()] = ACCOUNTS_PAGE,
 ) -> RedirectResponse:
-    """Claim a setup token, store the encrypted credentials, and run the first sync."""
+    """Claim a setup token, store the encrypted credentials, and run the first sync.
+
+    The connection is the household's; the accounts its first sync adds go to the
+    books it was added from."""
     target = safe_local_path(redirect_url, ACCOUNTS_PAGE)
     token = token.strip()
     if not token:
@@ -76,7 +81,7 @@ async def create_connection(
     )
     result = await BankSyncService(
         provider, providers=bank_providers, on_transactions_imported=after_import_hook(provider)
-    ).sync_connection(saved.id, OWNER_USER_ID, trigger="initial")
+    ).sync_connection(saved.id, OWNER_USER_ID, trigger="initial", new_accounts_to=profile_id)
     await _follow_up(provider, background)
     if result.errors:
         return redirect_to(target, error="; ".join(result.errors))

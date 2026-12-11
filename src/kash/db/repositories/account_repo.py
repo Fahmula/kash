@@ -74,6 +74,7 @@ class SqlAccountRepository:
                 balance_as_of=account.balance_as_of,
                 provider_account_name=account.provider_account_name,
                 institution_id=account.institution_id,
+                login_id=account.login_id,
             )
             session.add(model)
             await session.commit()
@@ -101,6 +102,7 @@ class SqlAccountRepository:
             model.balance_as_of = account.balance_as_of
             model.provider_account_name = account.provider_account_name
             model.institution_id = account.institution_id
+            model.login_id = account.login_id
 
             await session.commit()
             await session.refresh(model)

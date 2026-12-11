@@ -401,6 +401,17 @@
         <input type="hidden" name="provider_type" value="simplefin">
         <input type="hidden" name="redirect_url" value="/accounts">
 
+        {% set here = request.state.profile | default(none) %}
+        {% if connections %}
+        <p class="text-xs text-slate-500 rounded-xl bg-slate-50 border border-slate-100 p-3">
+          You're already connected, and that connection sees every bank and login you link in SimpleFIN Bridge, for all your books. To add one, link it there and press <span class="font-semibold text-slate-700">Sync with Bank</span>. A new token is only needed for a different SimpleFIN account.
+        </p>
+        {% elif book_list | length > 1 and here %}
+        <p class="text-xs text-slate-500 rounded-xl bg-slate-50 border border-slate-100 p-3">
+          The connection is shared by all your books. The accounts it finds go to <span class="font-semibold text-slate-700">{{ here.name }}</span>; you can move any of them later.
+        </p>
+        {% endif %}
+
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
             SimpleFIN Setup Token

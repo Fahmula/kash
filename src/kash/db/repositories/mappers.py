@@ -64,6 +64,7 @@ def account_to_domain(m: AccountModel) -> Account:
         balance_as_of=m.balance_as_of,
         provider_account_name=m.provider_account_name,
         institution_id=m.institution_id,
+        login_id=m.login_id,
         created_at=m.created_at,
         updated_at=m.updated_at,
     )
