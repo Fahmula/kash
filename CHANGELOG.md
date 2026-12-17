@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/Fahmula/kash/compare/v1.4.1...v1.5.0) (2026-12-17)
+
+
+### Features
+
+* make Settings and everyday navigation smoother across phones and desktops ([#90](https://github.com/Fahmula/kash/issues/90)) ([7bba4af](https://github.com/Fahmula/kash/commit/7bba4af705bbcd50cf53f2cf13f1b550b03a3e17))
+
+
+### Bug Fixes
+
+* **deps:** bump the runtime group with 4 updates ([#89](https://github.com/Fahmula/kash/issues/89)) ([04a954f](https://github.com/Fahmula/kash/commit/04a954fa0dd512f405797eeafff0bbd918aa8233))
+
 ## [1.4.1](https://github.com/Fahmula/kash/compare/v1.4.0...v1.4.1) (2026-12-11)
 
 
