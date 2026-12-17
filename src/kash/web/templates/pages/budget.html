@@ -5,77 +5,60 @@
 {% block content %}
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
-  <!-- Mobile Top Bar: Month Selector & Add Budget Button -->
-  <div class="flex items-center justify-between pt-1 pb-1">
+  <div class="kash-header">
+    {{ page_title("Budget") }}
     <div class="flex items-center gap-2">
-      <a href="/budget?month={{ prev_month }}" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Previous Month">
-        {{ icon("chevron-left", "w-4 h-4") }}
-      </a>
-      <div class="flex items-center gap-1.5 font-extrabold text-base text-slate-900">
-        <span>{{ period_label }}</span>
-      </div>
-      <a href="/budget?month={{ next_month }}" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Next Month">
-        {{ icon("chevron-right", "w-4 h-4") }}
-      </a>
+      {{ add_button("Set Category Budget", "openBudgetModal('', '', '')") }}
     </div>
-    <button onclick="openBudgetModal('', '', '')" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Set Category Budget">
-      {{ icon("plus", "w-4 h-4") }}
-    </button>
+  </div>
+  <div class="kash-period">
+    <a href="/budget?month={{ prev_month }}" aria-label="Previous Month">{{ icon("chevron-left") }}</a>
+    <span>{{ period_label }}</span>
+    <a href="/budget?month={{ next_month }}" aria-label="Next Month">{{ icon("chevron-right") }}</a>
   </div>
 
-  <!-- Circular Budget Progress Donut Gauge -->
-  <div class="kash-card p-6 bg-white border border-slate-100 shadow-sm rounded-2xl flex flex-col items-center">
-    <div class="relative w-48 h-48 flex items-center justify-center my-2">
-      <!-- SVG Gauge Ring -->
+  <div class="kash-hero-card kash-budget">
+    <div>
+      <p>Remaining budget</p>
+      <strong>{{ available_funds | money }}</strong>
+      <dl>
+        <div><dt>Spent</dt><dd>{{ total_spent | money }}</dd></div>
+        <div><dt>Budgeted</dt><dd>{{ total_budgeted | money }}</dd></div>
+      </dl>
+    </div>
+    <div class="kash-gauge">
       {% set pct_clamped = [budget_pct_used, 100] | min %}
       {% set dash_offset = (301.6 * (100 - pct_clamped) / 100) %}
-      <svg class="w-full h-full donut-gauge-ring" viewBox="0 0 120 120">
+      <svg aria-hidden="true" class="w-full h-full donut-gauge-ring" viewBox="0 0 120 120">
         <!-- Background Track -->
-        <circle cx="60" cy="60" r="48" stroke="var(--kash-border)" stroke-width="11" fill="none" />
+        <circle cx="60" cy="60" r="48" stroke="#ffffff26" stroke-width="11" fill="none" />
         <!-- Progress Fill -->
         <circle 
           cx="60" 
           cy="60" 
           r="48" 
-          stroke="{% if budget_pct_used > 100 %}#ef4444{% elif budget_pct_used > 85 %}#f59e0b{% else %}#059669{% endif %}" 
+          stroke="{% if budget_pct_used > 100 %}#ef4444{% elif budget_pct_used > 85 %}#f59e0b{% else %}#50e3b4{% endif %}"
           stroke-width="11" 
           stroke-dasharray="301.6" 
           stroke-dashoffset="{{ dash_offset }}" 
           stroke-linecap="round" 
-          fill="none" 
+          fill="none"
         />
       </svg>
 
-      <!-- Center Metric Content -->
-      <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">{{ budget_pct_used }}%</span>
-        <span class="text-xs font-bold text-slate-700 mt-1">{{ available_funds | money }}</span>
-        <span class="text-[0.625rem] text-slate-400 font-medium">remaining</span>
-      </div>
-    </div>
-
-    <!-- Spent vs Budgeted Summary Stats -->
-    <div class="grid grid-cols-2 gap-8 w-full max-w-xs pt-4 mt-2 border-t border-slate-100 text-center">
-      <div>
-        <span class="text-[0.6875rem] text-slate-400 font-medium">Spent</span>
-        <p class="text-base font-bold text-slate-900 mt-0.5">{{ total_spent | money }}</p>
-      </div>
-      <div>
-        <span class="text-[0.6875rem] text-slate-400 font-medium">Budgeted</span>
-        <p class="text-base font-bold text-slate-900 mt-0.5">{{ total_budgeted | money }}</p>
-      </div>
+      <div><b>{{ budget_pct_used }}%</b> used</div>
     </div>
     {% if unbudgeted_spent > 0 %}
-    <p class="text-[0.6875rem] text-slate-400 text-center">+ {{ unbudgeted_spent | money }} in categories without a budget (listed below)</p>
+    <p class="text-xs">+ {{ unbudgeted_spent | money }} in categories without a budget (listed below)</p>
     {% endif %}
   </div>
 
-  <!-- Category Envelopes -->
-  <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 md:p-5 space-y-4">
+  <h3 class="ks-caption">Categories</h3>
+  <div class="kash-envelopes kash-card bg-white border border-slate-100 shadow-sm rounded-2xl p-4 md:p-5 space-y-4">
     {% for cp in category_progress %}
     <div role="button" tabindex="0" title="Edit budget"
       onclick="openBudgetModal('{{ cp.category_id }}', {{ cp.category_name | tojson | forceescape }}, '{{ '%.2f' | format(cp.budgeted) if cp.budgeted > 0 else '' }}')"
-      onkeydown="if (event.key === 'Enter') this.click()"
+      onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
       class="space-y-2 -mx-2 px-2 py-1.5 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors">
       <div class="flex items-center justify-between text-xs">
         <div class="flex items-center gap-2.5">

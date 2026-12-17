@@ -1,4 +1,15 @@
 {% from "components/icons.html" import icon %}
+{% macro page_title(title, back=false) -%}
+<div class="kash-heading">
+  {% if back %}<a href="/more" class="kash-back" aria-label="Back to More">{{ icon("chevron-left") }}</a>{% endif %}
+  <h2>{{ title }}</h2>
+</div>
+{%- endmacro %}
+{% macro add_button(label, action) -%}
+<button type="button" class="kash-action kash-add" onclick="{{ action }}" aria-label="{{ label }}" title="{{ label }}">
+  {{ icon("plus") }}<span>{{ label }}</span>
+</button>
+{%- endmacro %}
 <!DOCTYPE html>
 {% set ui = display() %}
 {# Theme and text size are per person (middleware); login pages use the household's. #}
@@ -18,7 +29,7 @@
     })();
   </script>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block title %}Kash - Personal Finance{% endblock %}</title>
   
   {# DaisyUI components first, then Tailwind utilities so utility classes win #}
@@ -34,7 +45,7 @@
   <script src="{{ static_url("js/kash.js") }}"></script>
   {% include "components/pwa_head.html" %}
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col md:flex-row" hx-boost="true" hx-indicator="#kash-progress">
+<body class="antialiased min-h-screen flex flex-col md:flex-row" hx-boost="true" hx-indicator="#kash-progress">
   <div id="kash-progress" aria-hidden="true"></div>
 
   {# Which books this page shows (ADR-022). A business profile has its own menu and accent. #}
@@ -98,7 +109,7 @@
     <!-- Navigation Menu Links -->
     <nav class="flex-1 space-y-1 overflow-y-auto px-1">
       {% for href, key, ico, label, shown in nav_items if shown %}
-      <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == key %}{{ nav_on }}{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
+      <a href="{{ href }}"{% if active_page == key %} aria-current="page"{% endif %} class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_page == key %}{{ nav_on }}{% else %}text-slate-400 hover:text-white hover:bg-white/5{% endif %}">
         {{ icon(ico, "w-4 h-4") }}
         <span>{{ label }}</span>
       </a>
@@ -157,7 +168,7 @@
       </form>
 
       <div class="flex items-center gap-3">
-        <a href="/settings" class="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors">
+        <a href="/settings" aria-label="Settings" class="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors">
           {{ icon("settings", "w-4 h-4") }}
         </a>
         <div class="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs" title="{{ (request.state.user_name | default("")) or "Kash" }}">
@@ -167,7 +178,7 @@
     </header>
 
     <!-- Main content -->
-    <main id="main-content" class="flex-1 px-4 py-3 md:px-8 md:py-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto" data-kash-profile="{{ request.state.profile_id | default('') }}">
+    <main id="main-content" class="flex-1 px-4 py-3 md:px-8 md:py-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto" data-kash-page="{{ active_page }}" data-kash-profile="{{ request.state.profile_id | default('') }}">
       {% if profiles | length > 1 %}
       {# Phones: which books, and the switch, above every page #}
       <details class="kash-profile-menu md:hidden relative mb-3">
@@ -214,18 +225,15 @@
     ("/accounts", "accounts", "credit-card", "Accounts"),
   ] %}
   {% set from_more = ('more', 'settings', 'transactions', 'categories', 'rules', 'ai_review') if business else ('more', 'settings', 'reports', 'goals', 'categories', 'rules', 'ai_review') %}
-  <nav class="kash-bottom-nav md:hidden{% if business %} kash-business{% endif %}">
-    {% for href, key, ico, label in bottom_items %}
-    <a href="{{ href }}" class="kash-nav-item {% if active_page == key %}active{% endif %}">
+  <nav aria-label="Main" class="kash-bottom-nav md:hidden{% if business %} kash-business{% endif %}">
+    {% for href, key, ico, label in bottom_items + [("/more", "more", "more", "More")] %}
+    {% set selected = active_page in from_more if key == "more" else active_page == key %}
+    <a href="{{ href }}" class="kash-nav-item {% if selected %}active{% endif %}"{% if selected %} aria-current="page"{% endif %}>
+      {% if selected %}<span class="kash-indicator" aria-hidden="true"></span>{% endif %}
       {{ icon(ico, "w-5 h-5") }}
       <span>{{ label }}</span>
     </a>
     {% endfor %}
-    {# More stays marked on the pages you open from it #}
-    <a href="/more" class="kash-nav-item {% if active_page in from_more %}active{% endif %}">
-      {{ icon("more", "w-5 h-5") }}
-      <span>More</span>
-    </a>
   </nav>
 
   <script>

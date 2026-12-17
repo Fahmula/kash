@@ -1,0 +1,10 @@
+{% from "components/icons.html" import icon %}
+{% macro profile_card(account_name, caption) -%}
+  {% set names = (account_name or caption or "K").split() or ["K"] %}
+  <span class="ks-avatar" aria-hidden="true">{{ (names[0][:1] ~ (names[-1][:1] if names|length > 1 else "")) | upper }}</span>
+  <span class="min-w-0">
+    <strong class="block truncate">{{ account_name or "Your account" }}</strong>
+    <small class="block truncate">{{ caption }}</small>
+  </span>
+  <span class="ks-arrow">{{ icon("chevron-right") }}</span>
+{%- endmacro %}
