@@ -5,89 +5,80 @@
 {% block content %}
 <div class="space-y-4 max-w-5xl mx-auto pb-4">
 
-  <!-- Header -->
-  <div class="flex items-center justify-between pt-1 pb-1">
-    <div>
-      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Transactions</h2>
-      <p class="text-xs text-slate-400 mt-0.5">Search, filter, and inspect your financial ledger</p>
-    </div>
-    <div class="flex-shrink-0">
-      {# Phones: small round + like Accounts; computers: labeled button #}
-      <button onclick="add_tx_modal.showModal()" class="sm:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="New Transaction" aria-label="New Transaction">
-        {{ icon("plus", "w-4 h-4") }}
-      </button>
-      <button onclick="add_tx_modal.showModal()" class="hidden sm:flex px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors items-center gap-1.5">
-        {{ icon("plus", "w-3.5 h-3.5") }}
-        <span>New Transaction</span>
-      </button>
+  <div class="kash-header">
+    {{ page_title("Transactions", business) }}
+    <div class="flex items-center gap-2">
+      {{ add_button("New Transaction", "add_tx_modal.showModal()") }}
     </div>
   </div>
 
   <!-- Search & Filter Controls -->
-  <div class="kash-card p-3.5 bg-white border border-slate-100 shadow-sm rounded-2xl">
-    {# Typing or picking an account/category refreshes just the list (and the address);
-       the month controls load the whole page (kashTxMonth). #}
-    <form
-      action="/transactions"
-      method="get"
-      class="grid grid-cols-1 md:grid-cols-4 gap-3"
-      hx-get="/transactions"
-      hx-target="#tx-table-container"
-      hx-swap="outerHTML"
-      hx-trigger="submit, input[target.name !== 'month'] changed delay:300ms"
-      hx-sync="this:replace"
-      hx-push-url="true"
-    >
-      {# Keep filters from dashboard/report links while searching; a whole month is in the month picker #}
-      {% set range_fields = () if selected_month else (("start", current_start), ("end", current_end)) %}
-      {% for name, value in (("type", current_type), ("account_type", current_account_type)) + range_fields %}
-      {% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}
-      {% endfor %}
+  {# Typing or picking an account/category refreshes just the list (and the address);
+     the month controls load the whole page (kashTxMonth). #}
+  <form
+    action="/transactions"
+    method="get"
+    class="kash-search"
+    hx-get="/transactions"
+    hx-target="#tx-table-container"
+    hx-swap="outerHTML"
+    hx-trigger="submit, input[target.name !== 'month'] changed delay:300ms"
+    hx-sync="this:replace"
+    hx-push-url="true"
+  >
+    {# Keep filters from dashboard/report links while searching; a whole month is in the month picker #}
+    {% set range_fields = () if selected_month else (("start", current_start), ("end", current_end)) %}
+    {% for name, value in (("type", current_type), ("account_type", current_account_type)) + range_fields %}
+    {% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}
+    {% endfor %}
 
-      {# Month picker: changing it reloads the page (keeps search, account, category, type) #}
-      <div class="md:col-span-4 flex items-center gap-1">
-        {% if selected_month %}
-        <button type="button" onclick="kashTxMonth('{{ selected_month.prev_period }}')" class="w-8 h-8 flex-shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Previous month" aria-label="Previous month">
-          {{ icon("chevron-left", "w-4 h-4") }}
-        </button>
-        {% endif %}
-        <select name="month" aria-label="Month" onchange="kashTxMonth(this.value)"
-          class="py-1.5 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
-          <option value="" {% if not selected_month %}selected{% endif %}>All months</option>
-          {% for value, label in month_options %}
-          <option value="{{ value }}" {% if selected_month and value == selected_month.period %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-        {% if selected_month %}
-        <button type="button" onclick="kashTxMonth('{{ selected_month.next_period }}')" class="w-8 h-8 flex-shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Next month" aria-label="Next month">
-          {{ icon("chevron-right", "w-4 h-4") }}
-        </button>
-        {% endif %}
-      </div>
-      <div class="md:col-span-2 relative">
-        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-          {{ icon("search", "w-4 h-4") }}
-        </span>
-        <input 
-          type="text" 
-          name="search" 
-          value="{{ search_query or '' }}"
-          placeholder="Search by merchant, note, or keyword..." 
-          class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-        />
-      </div>
+    {# Month picker: changing it reloads the page (keeps search, account, category, type) #}
+    <div class="kash-period">
+      {% if selected_month %}
+      <button type="button" onclick="kashTxMonth('{{ selected_month.prev_period }}')" title="Previous month" aria-label="Previous month">
+        {{ icon("chevron-left", "w-4 h-4") }}
+      </button>
+      {% endif %}
+      <select name="month" aria-label="Month" onchange="kashTxMonth(this.value)">
+        <option value="" {% if not selected_month %}selected{% endif %}>All months</option>
+        {% for value, label in month_options %}
+        <option value="{{ value }}" {% if selected_month and value == selected_month.period %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% if selected_month %}
+      <button type="button" onclick="kashTxMonth('{{ selected_month.next_period }}')" title="Next month" aria-label="Next month">
+        {{ icon("chevron-right", "w-4 h-4") }}
+      </button>
+      {% endif %}
+    </div>
+    <div class="relative">
+      <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+        {{ icon("search", "w-4 h-4") }}
+      </span>
+      <input
+        type="text"
+        name="search"
+        value="{{ search_query or '' }}"
+        aria-label="Search transactions" placeholder="Search transactions"
+        class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+      />
+    </div>
 
+    {% set filtering = selected_category_id or selected_account_id %}
+    <button type="button" class="kash-action md:hidden" aria-label="Filter transactions" aria-controls="tx-filters"
+      aria-expanded="{{ 'true' if filtering else 'false' }}"
+      onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">
+      {{ icon("sliders") }}
+    </button>
+    <div id="tx-filters">
       <div>
-        <select name="account_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <select aria-label="Account" name="account_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           <option value="">All Accounts</option>
           {% for acc in accounts %}
           <option value="{{ acc.id }}" {% if selected_account_id == acc.id|string %}selected{% endif %}>{{ acc.name }}</option>
           {% endfor %}
         </select>
-      </div>
-
-      <div>
-        <select name="category_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
+        <select aria-label="Category" name="category_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500">
           <option value="">All Categories</option>
           <option value="none" {% if selected_category_id == "none" %}selected{% endif %}>Uncategorized</option>
           {% for cat in categories %}
@@ -95,8 +86,8 @@
           {% endfor %}
         </select>
       </div>
-    </form>
-  </div>
+    </div>
+  </form>
 
   <script>
     // Go to a month (or "" for all), keeping the other filters; a month replaces a date range.

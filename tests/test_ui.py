@@ -372,6 +372,18 @@ def test_dashboard_month_range_shows_in_month_picker(client, run, provider) -> N
     assert 'name="start" value="2026-09-05"' in partial  # not a whole month: range kept
 
 
-def test_new_transaction_button_is_small_on_phones(client) -> None:
+def test_new_transaction_button_has_a_label_even_when_icon_only(client) -> None:
     html = client.get("/transactions").text
-    assert 'class="sm:hidden w-9 h-9 rounded-full' in html
+    assert 'class="kash-action kash-add" onclick="add_tx_modal.showModal()"' in html
+    assert 'aria-label="New Transaction"' in html
+    assert "<span>New Transaction</span>" in html
+
+
+def test_transaction_filters_open_for_filtered_links(client) -> None:
+    for query, expanded in [("", "false"), ("?category_id=none", "true")]:
+        html = client.get(f"/transactions{query}").text
+        toggle = html.split('aria-controls="tx-filters"', 1)[1].split(">", 1)[0]
+        assert f'aria-expanded="{expanded}"' in toggle
+        filters = html.split('id="tx-filters"', 1)[1].split("</form>", 1)[0]
+        assert 'name="category_id"' in filters
+        assert 'name="account_id"' in filters

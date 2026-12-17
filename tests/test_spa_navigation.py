@@ -160,28 +160,35 @@ def test_downloads_and_full_reloads_opt_out_of_boosting(client) -> None:
     assert 'action="/logout" hx-boost="false"' in settings
 
 
-def test_settings_menu_on_phones_and_one_section_per_screen(client) -> None:
+def test_settings_menu_and_single_active_panel(client) -> None:
     menu = client.get("/settings").text
-    for section in ("display", "sync", "notifications", "ai", "account", "books", "people", "data"):
-        assert f'href="/settings?section={section}"' in menu
-    assert "Light mode · USD" in menu and "Just you" in menu  # live summaries
-    # Your account is the profile card on top; the rest are grouped; Log out is at the bottom
+    assert 'class="ks-settings" data-section=""' in menu  # menu only on phones
+    assert 'id="account" class="kash-settings-section space-y-5"' in menu  # desktop default
+    assert "Light · USD" in menu and "Just you" in menu
     assert menu.index('href="/settings?section=account"') < menu.index(">Preferences</h3>")
-    assert ">Automation</h3>" in menu and ">Household</h3>" in menu
-    assert 'href="/more" class="md:hidden' in menu  # back to More on phones
-    assert menu.count('action="/logout"') == 2  # the sidebar's and the phone menu's
-    # Without a section, every card is hidden on phones (the menu shows instead)
-    assert menu.count("kash-settings-section max-lg:hidden") == 8
+    assert menu.index(">Automation</h3>") < menu.index('data-settings-link="sync"')
+    assert ">Household</h3>" in menu
+    assert 'aria-label="Back to More"' in menu
+    assert menu.count('action="/logout"') == 2
+    assert "/static/js/settings.js?v=" in menu
 
-    ai = client.get("/settings?section=ai").text
-    assert 'href="/settings" class="lg:hidden' in ai  # back to the menu
-    assert 'id="ai" method="post" action="/settings/ai" class="kash-settings-section scroll' in ai
-    assert ai.count("kash-settings-section max-lg:hidden") == 7
-    assert 'href="/settings?section=display"' not in ai  # no menu on a section's screen
-    assert ai.count('action="/logout"') == 1  # only the sidebar's
+    # The same menu and forms stay mounted so switching panels needs no request.
+    sections = ("display", "sync", "notifications", "ai", "account", "books", "people", "data")
+    for section in sections:
+        assert f'href="/settings?section={section}"' in menu
+        page = client.get(f"/settings?section={section}", headers=BOOSTED).text
+        assert f'class="ks-settings" data-section="{section}"' in page
+        assert 'aria-label="Back to Settings"' in page
+        assert page.count('class="kash-settings-section hidden') == len(sections) - 1
+        active = page.split(f'id="{section}"', 1)[1].split(">", 1)[0]
+        assert "kash-settings-section" in active and "hidden" not in active
+        link = page.split(f'data-settings-link="{section}"', 1)[1].split(">", 1)[0]
+        assert 'aria-current="page"' in link
 
-    unknown = client.get("/settings?section=nope").text
-    assert unknown.count("kash-settings-section max-lg:hidden") == 8
+    for unavailable in ("nope", "apps"):
+        page = client.get(f"/settings?section={unavailable}").text
+        assert 'class="ks-settings" data-section=""' in page
+        assert 'data-settings-link="apps"' not in page
 
 
 def test_more_page_tiles_and_one_settings_entry(client, run, provider) -> None:

@@ -14,22 +14,15 @@
 {% if acc.connection_id and amount %}<div class="{{ classes }} text-[0.6875rem] text-slate-400 mt-0.5" title="Your bank's balance leaves out transactions that haven't posted yet; the balance shown includes them"><span class="whitespace-nowrap">{{ posted | money }} posted</span> · <span class="whitespace-nowrap">{{ amount | money }} pending</span></div>{% endif %}
 {%- endmacro %}
 {% block content %}
-<div class="space-y-5 max-w-4xl mx-auto pb-6">
+<div class="space-y-4 max-w-4xl mx-auto pb-6">
 
-  <!-- Mobile Top Bar -->
-  <div class="flex items-center justify-between pt-1 pb-1">
-    <div>
-      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Accounts</h2>
-      <p class="text-xs text-slate-400 mt-0.5">Track your net worth, banking assets, and bank connections</p>
-    </div>
+  <div class="kash-header">
+    {{ page_title("Accounts") }}
     <div class="flex items-center gap-2">
-      <button onclick="document.getElementById('add-connection-modal').showModal()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 border border-emerald-200/60">
-        {{ icon("link", "w-3.5 h-3.5") }}
-        <span class="hidden sm:inline">Bank Sync</span>
+      <button onclick="document.getElementById('add-connection-modal').showModal()" class="kash-action" aria-label="Bank Sync">
+        {{ icon("link") }}<span>Bank Sync</span>
       </button>
-      <button onclick="add_account_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="Add Account">
-        {{ icon("plus", "w-4 h-4") }}
-      </button>
+      {{ add_button("Add Account", "add_account_modal.showModal()") }}
     </div>
   </div>
 
@@ -185,7 +178,7 @@
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
       {% for acc in banking_accounts %}
-      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+      <div class="kash-account p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="kash-icon-box rounded-xl {% if acc.account_type == 'checking' %}bg-blue-100 text-blue-600{% elif acc.account_type == 'savings' %}bg-cyan-100 text-cyan-600{% else %}bg-slate-100 text-slate-600{% endif %}">
             {{ icon("bank", "w-5 h-5") }}
@@ -251,7 +244,7 @@
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
       {% for acc in investment_accounts %}
-      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+      <div class="kash-account p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="kash-icon-box rounded-xl bg-emerald-100 text-emerald-600">
             {{ icon("trending-up", "w-5 h-5") }}
@@ -314,7 +307,7 @@
 
     <div class="kash-card bg-white border border-slate-100 shadow-sm rounded-2xl divide-y divide-slate-100 overflow-hidden">
       {% for acc in liability_accounts %}
-      <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
+      <div class="kash-account p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors {% if not acc.is_active %}opacity-60 bg-slate-50/40{% endif %}">
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="kash-icon-box rounded-xl bg-slate-800 text-white">
             {{ icon("credit-card", "w-5 h-5") }}

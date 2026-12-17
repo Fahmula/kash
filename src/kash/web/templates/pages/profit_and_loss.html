@@ -17,7 +17,7 @@
     <div class="space-y-3">
       {{ report_tabs("pl") }}
       <div>
-        <h2 class="text-2xl font-bold tracking-tight text-base-content">Profit and loss</h2>
+        {{ page_title("Profit and loss", false) }}
         <p class="text-sm text-base-content/60">{{ span }} · cash basis: a sale counts when the money lands.</p>
       </div>
     </div>
@@ -57,7 +57,7 @@
   </form>
 
   <!-- The range in four numbers -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+  <div class="kash-metrics grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="kash-card p-4 bg-base-100 border border-base-300 rounded-2xl shadow-sm">
       <p class="text-xs font-medium text-base-content/60">Revenue</p>
       <p class="mt-1 text-xl font-bold tracking-tight text-emerald-600">{{ revenue | money }}</p>

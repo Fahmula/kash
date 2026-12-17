@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const FLASH = ["notice", "error", "synced"];
+  const FLASH = ["notice", "error", "synced", "cron_draft"];
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // A page's address without one-time notices.
@@ -59,6 +59,7 @@
   function keepState() {
     return {
       y: window.scrollY,
+      settingsMenu: history.state?.settingsMenu,
       open: [...document.querySelectorAll("details[id][open]")]
         .filter((el) => !el.closest("dialog"))
         .map((el) => el.id),
@@ -70,6 +71,9 @@
   }
 
   function restoreState(state) {
+    if (state.settingsMenu) {
+      history.replaceState({ ...history.state, settingsMenu: true }, "", location.href);
+    }
     state.open.forEach((id) => {
       const el = document.getElementById(id);
       if (el && el.tagName === "DETAILS") el.open = true;
@@ -137,9 +141,8 @@
   }
   systemDark.addEventListener("change", followSystem);
 
-  document.addEventListener("htmx:beforeSwap", (e) => {
-    const page = e.detail.serverResponse;
-    if (!e.detail.shouldSwap || e.detail.target !== document.body || typeof page !== "string") return;
+  function applyDisplaySettings(page) {
+    if (typeof page !== "string") return;
     const tag = /<html\b([^>]*)>/i.exec(page.slice(0, 2000));
     if (!tag) return;
     const attr = (name) => (new RegExp(`\\s${name}="([^"]*)"`).exec(tag[1]) || [])[1];
@@ -154,6 +157,11 @@
       document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
       document.head.insertAdjacentHTML("beforeend", colors);
     }
+  }
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    if (e.detail.shouldSwap && e.detail.target === document.body) {
+      applyDisplaySettings(e.detail.serverResponse);
+    }
   });
 
   // --- Page transitions ----------------------------------------------------------------
@@ -163,7 +171,20 @@
     const d = e.detail || {};
     const config = d.requestConfig;
     const navigation = d.target === document.body && config && config.verb === "get";
-    if (!navigation || reduceMotion.matches) e.preventDefault();
+    if (!navigation || reduceMotion.matches) {
+      e.preventDefault();
+      return;
+    }
+
+    // Follow the tab order of the current book. Moving up to More and going
+    // to the previous month use the reverse direction as well.
+    const link = config.elt?.closest("a, button");
+    const tabs = [...document.querySelectorAll(".kash-nav-item")];
+    const previous = tabs.findIndex((tab) => tab.classList.contains("active"));
+    const next = tabs.indexOf(link);
+    const backwards = (next >= 0 && next < previous) ||
+      link?.matches('.kash-back, .ks-title a, .kash-period :first-child:is(a,button)');
+    document.documentElement.style.setProperty("--kash-enter-x", backwards ? "-12px" : "12px");
   });
 
   // A page change interrupted by the next one (or a hidden tab) skips its animation; htmx
@@ -190,7 +211,7 @@
 
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
-  document.addEventListener("htmx:beforeHistorySave", () => {
+  function rememberScroll() {
     const map = scrollMap();
     delete map[current];
     map[current] = Math.round(window.scrollY);
@@ -201,7 +222,16 @@
     } catch (_) {
       // private mode or full: Back just starts at the top
     }
-  });
+  }
+  document.addEventListener("htmx:beforeHistorySave", rememberScroll);
+
+  // Local drill-downs still participate in HTMX's fresh Back/Forward restores.
+  window.kashPushUrl = function (url, state) {
+    rememberScroll();
+    history.replaceState({ ...history.state, htmx: true }, "", location.href);
+    history.pushState({ ...state, htmx: true }, "", url);
+    current = pageKey(location.href);
+  };
 
   ["htmx:pushedIntoHistory", "htmx:replacedInHistory"].forEach((name) =>
     document.addEventListener(name, () => {
@@ -218,12 +248,22 @@
     if (landed.pathname !== new URL(e.detail.path, location.href).pathname) {
       e.detail.response = "";
       location.replace(landed.href);
+    } else {
+      // Back can leave an unsaved theme preview without a normal beforeSwap.
+      applyDisplaySettings(e.detail.response);
     }
   });
 
   document.addEventListener("htmx:historyRestore", () => {
     current = pageKey(location.href);
     window.scrollTo(0, scrollMap()[current] || 0);
+    const settings = document.querySelector(".ks-settings");
+    if (settings && !matchMedia("(min-width: 1024px)").matches) {
+      const target = settings.dataset.section
+        ? settings.querySelector(".kash-settings-section:not(.hidden)")
+        : settings.querySelector(".ks-menu");
+      target.classList.add("ks-enter");
+    }
   });
 
   document.addEventListener("htmx:historyCacheMissLoadError", () => location.reload());

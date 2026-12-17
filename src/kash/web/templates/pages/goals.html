@@ -5,23 +5,22 @@
 {% block content %}
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
-  <!-- Mobile Top Bar -->
-  <div class="flex items-center justify-between pt-1 pb-1">
-    <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Goals</h2>
-    <button onclick="add_goal_modal.showModal()" class="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors">
-      {{ icon("plus", "w-4 h-4") }}
-    </button>
+  <div class="kash-header">
+    {{ page_title("Goals", true) }}
+    <div class="flex items-center gap-2">
+      {{ add_button("Add Goal", "add_goal_modal.showModal()") }}
+    </div>
   </div>
 
   <!-- Summary Card -->
-  <div class="kash-card p-5 bg-white border border-slate-100 shadow-sm rounded-2xl">
-    <div class="text-xs font-medium text-slate-500">Total Saved Towards Goals</div>
+  <div class="kash-hero-card">
+    <div class="text-xs font-medium text-slate-500">Total saved</div>
     <div class="text-3xl font-extrabold tracking-tight text-slate-900 my-1">
       {{ total_saved | money }}
     </div>
     <div class="flex items-center justify-between text-xs mt-2">
       <span class="text-slate-400 font-medium">Target: {{ total_target | money }}</span>
-      <span class="font-bold text-emerald-600">{{ overall_pct }}% Achieved</span>
+      <span class="font-bold text-emerald-600">{{ overall_pct }}% achieved</span>
     </div>
     <!-- Overall Progress Bar -->
     <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden mt-2">

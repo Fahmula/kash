@@ -12,31 +12,29 @@
   <!-- Header with Month Navigation and Period Selector -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h2 class="text-2xl font-bold tracking-tight text-base-content">Financial Reports</h2>
-      <p class="text-sm text-base-content/60">Spending breakdowns, income trends, and net cash flow</p>
+      {{ page_title("Financial Reports", not business) }}
     </div>
     
-    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+    <div class="kash-report-controls">
       {% if range.month %}
       <!-- Month Navigation Arrows -->
-      <div class="flex items-center gap-1 bg-base-200/60 p-1 rounded-2xl border border-base-300">
-        <a href="/reports?period={{ prev_month }}" class="btn btn-ghost btn-sm btn-square rounded-xl text-base-content/70 hover:text-base-content" title="Previous Month">
+      <div class="kash-period">
+        <a href="/reports?period={{ prev_month }}" title="Previous Month" aria-label="Previous Month">
           {{ icon("chevron-left", "w-4 h-4") }}
         </a>
-        <span class="text-sm font-bold px-3 tracking-tight whitespace-nowrap">{{ period_label }}</span>
-        <a href="/reports?period={{ next_month }}" class="btn btn-ghost btn-sm btn-square rounded-xl text-base-content/70 hover:text-base-content" title="Next Month">
+        {% if available_periods %}
+        <select aria-label="Month" onchange="kashGo('/reports?period=' + this.value)">
+          {% for p in available_periods %}
+          <option value="{{ p }}" {% if p == period %}selected{% endif %}>{{ period_label if p == period else p }}</option>
+          {% endfor %}
+        </select>
+        {% else %}
+          <span class="text-sm font-bold px-3 tracking-tight whitespace-nowrap">{{ period_label }}</span>
+        {% endif %}
+        <a href="/reports?period={{ next_month }}" title="Next Month" aria-label="Next Month">
           {{ icon("chevron-right", "w-4 h-4") }}
         </a>
       </div>
-
-      <!-- Quick Period Dropdown -->
-      {% if available_periods %}
-      <select aria-label="Month" class="select select-sm select-bordered rounded-xl text-sm font-medium bg-base-100" onchange="kashGo('/reports?period=' + this.value)">
-        {% for p in available_periods %}
-        <option value="{{ p }}" {% if p == period %}selected{% endif %}>{{ p }}</option>
-        {% endfor %}
-      </select>
-      {% endif %}
       {% else %}
       <span class="text-sm font-bold tracking-tight whitespace-nowrap px-1">{{ period_label }}{% if range.key != "custom" %} <span class="font-medium text-base-content/50">· {{ range.start | fulldate }} – {{ range.end | day }}</span>{% endif %}</span>
       {% endif %}
@@ -67,7 +65,7 @@
   </form>
 
   <!-- Key Metrics 4-Card Grid -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="kash-metrics grid grid-cols-2 lg:grid-cols-4 gap-4">
     
     <!-- Total Income Card -->
     <a href="/transactions?type=income&{{ range_query }}" class="kash-card p-5 bg-base-100 border border-base-300 hover:border-emerald-500/50 shadow-sm rounded-2xl transition-all group block">
@@ -229,14 +227,14 @@
           <h3 class="font-bold text-lg text-base-content">Spending by Category</h3>
           <p class="text-xs text-base-content/60">Breakdown of outgoing expenses for {{ period_label }}</p>
         </div>
-        <span class="badge badge-sm badge-ghost font-semibold">{{ category_spending | length }} categories</span>
+        <span class="badge badge-sm badge-ghost font-semibold">{{ category_spending | length }} {{ "category" if category_spending | length == 1 else "categories" }}</span>
       </div>
 
       {% if category_spending %}
       <div class="space-y-4">
         {% for cat in category_spending %}
         <a href="/transactions?{% if cat.id %}category_id={{ cat.id }}&{% endif %}{{ range_query }}&type=expense" class="group block p-2 -mx-2 rounded-xl hover:bg-base-200/60 transition-colors">
-          <div class="flex items-center justify-between text-sm mb-1.5">
+          <div class="flex flex-wrap items-center justify-between text-sm mb-1.5">
             <div class="flex items-center gap-2.5">
               <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold" style="background-color: {{ cat.color }}20; color: {{ cat.color }};">
                 {{ icon(cat.icon, "w-3.5 h-3.5") }}
@@ -269,14 +267,14 @@
             <h3 class="font-bold text-lg text-base-content">Income by Source</h3>
             <p class="text-xs text-base-content/60">Breakdown of incoming cash flow for {{ period_label }}</p>
           </div>
-          <span class="badge badge-sm badge-ghost font-semibold">{{ category_income | length }} sources</span>
+          <span class="badge badge-sm badge-ghost font-semibold">{{ category_income | length }} {{ "source" if category_income | length == 1 else "sources" }}</span>
         </div>
 
         {% if category_income %}
         <div class="space-y-4">
           {% for inc in category_income %}
           <a href="/transactions?{% if inc.id %}category_id={{ inc.id }}&{% endif %}{{ range_query }}&type=income" class="group block p-2 -mx-2 rounded-xl hover:bg-base-200/60 transition-colors">
-            <div class="flex items-center justify-between text-sm mb-1.5">
+            <div class="flex flex-wrap items-center justify-between text-sm mb-1.5">
               <div class="flex items-center gap-2.5">
                 <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold" style="background-color: {{ inc.color }}20; color: {{ inc.color }};">
                   {{ icon(inc.icon, "w-3.5 h-3.5") }}

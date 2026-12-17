@@ -1,0 +1,72 @@
+<form id="display" method="post" action="/settings" class="{{ shown('display') }}">
+  {{ section_head("Appearance") }}
+  <fieldset>
+    <legend class="ks-caption">Theme · Just for you</legend>
+    <div class="ks-themes">
+      {% for theme in ["light", "dark", "system"] %}
+      <label class="ks-choice" data-mode="{{ theme }}">
+        <input type="radio" name="theme" value="{{ theme }}" {% if my_theme == theme %}checked{% endif %}>
+        <span aria-hidden="true" class="ks-mini">
+          <svg viewBox="0 0 54 16" preserveAspectRatio="none">
+            <path d="M0 14 L8 9 L17 12 L26 6 L33 9 L43 4 L48 6 L54 1" fill="none" stroke="#47e9bb" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <i></i><i></i>
+        </span>
+        <span>{{ icon("check", "w-4 h-4") }}{{ theme | capitalize }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <div class="ks-group ks-size" role="group" aria-labelledby="ks-text-size">
+    <div class="ks-row">
+      <span id="ks-text-size">Text size</span>
+      <span class="ks-value" data-size-name>{{ font_scales[my_font_scale] }} · {{ my_font_scale }}%</span>
+    </div>
+    <div class="ks-scales">
+      {% for value, label in font_scales.items() %}
+      <label class="ks-choice">
+        <input type="radio" name="font_scale" value="{{ value }}" aria-label="{{ label }} ({{ value }}%)" data-label="{{ label }}" {% if value == my_font_scale %}checked{% endif %}>
+        <span aria-hidden="true" style="font-size: {{ value * 0.15 }}px">Aa</span>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <h3 class="ks-caption">Household</h3>
+  <div class="ks-group">
+    <label class="ks-row">
+      Currency
+      <select name="currency">
+        {% for code, (symbol, decimals) in currencies.items() %}
+        <option value="{{ code }}" data-symbol="{{ symbol }}" data-decimals="{{ decimals }}" {% if code == current.currency %}selected{% endif %}>{{ code }} ({{ symbol }})</option>
+        {% endfor %}
+      </select>
+      {{ icon("chevrons-up-down", "ks-chevron") }}
+    </label>
+    <label class="ks-row">
+      Number &amp; date format
+      <select name="locale">
+        {% set dates = {
+          "MDY": today_example.strftime("%b ") ~ today_example.day ~ today_example.strftime(", %Y"),
+          "DMY": today_example.day ~ today_example.strftime(" %b %Y"),
+          "YMD": today_example.isoformat(),
+        } %}
+        {% for code, loc in locales.items() %}
+        <option value="{{ code }}" data-group="{{ loc.group }}" data-decimal="{{ loc.decimal }}"
+                data-after="{{ loc.symbol_after | int }}" data-space="{{ loc.symbol_space | int }}"
+                data-date="{{ dates[loc.dates] }}" {% if code == current.locale %}selected{% endif %}>{{ loc.label.split(" · ")[0] }}</option>
+        {% endfor %}
+      </select>
+      {{ icon("chevrons-up-down", "ks-chevron") }}
+    </label>
+  </div>
+  <p class="ks-note">These settings apply to everyone. Changing currency won’t convert amounts.</p>
+  <h3 class="ks-caption">Preview</h3>
+  <div class="ks-group ks-preview" aria-live="polite">
+    <span class="ks-symbol">{{ icon("home") }}</span>
+    <div><strong>Rent</strong><small>{{ today_example | fulldate }}</small></div>
+    <strong data-amount>{{ sample.money }}</strong>
+  </div>
+  <button type="submit" class="ks-save">Save changes</button>
+</form>

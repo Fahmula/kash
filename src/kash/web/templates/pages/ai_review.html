@@ -8,7 +8,7 @@
 <div class="space-y-4 max-w-4xl mx-auto pb-4">
 
   <div class="pt-1 pb-1">
-    <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">AI activity</h2>
+    {{ page_title("AI activity", true) }}
     <p class="text-xs text-slate-500">
       After your rules, AI categorizes what's left{% if after_sync %} after each sync{% endif %}. When it's at least {{ threshold }}% sure the category is applied; otherwise the transaction stays in
       <a href="/transactions?category_id=none" class="font-semibold text-emerald-600 hover:underline">Uncategorized</a>.

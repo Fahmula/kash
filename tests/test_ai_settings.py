@@ -166,7 +166,8 @@ def test_ai_is_off_by_default_and_the_card_explains_what_is_sent(client, run, pr
     assert saved.ai_enabled is False and saved.ai_api_key_encrypted is None
     html = client.get("/settings").text
     assert "AI categorization" in html and "What Kash sends" in html
-    assert 'name="enabled" value="1" class="toggle toggle-sm toggle-success" checked' not in html
+    toggle = html.split('id="ai" method="post"', 1)[1].split('name="enabled"', 1)[1].split(">")[0]
+    assert 'role="switch"' in toggle and "checked" not in toggle
 
 
 def test_key_is_encrypted_and_never_shown(client, run, provider) -> None:

@@ -8,10 +8,9 @@
   <!-- Top Page Header matching Transactions/Accounts -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
     <div>
-      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Categories</h2>
-      <p class="text-xs text-slate-400 mt-0.5">Organize spending, income, and transfer categories grouped by budget area</p>
+      {{ page_title("Categories", true) }}
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="kash-category-actions flex flex-wrap items-center gap-2">
       <button 
         type="button" 
         id="toggle-all-groups-btn" 

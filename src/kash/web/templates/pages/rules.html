@@ -16,10 +16,9 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
 
 
   <!-- Top Page Header matching Transactions/Accounts -->
-  <div class="flex items-start justify-between gap-3 md:flex-col md:items-stretch lg:flex-row lg:items-center pt-1 pb-1">
+  <div class="flex items-center justify-between gap-3 md:flex-col md:items-stretch lg:flex-row lg:items-center pt-1 pb-1">
     <div class="min-w-0">
-      <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Rules</h2>
-      <p class="text-xs text-slate-400 mt-0.5">Automate categorization, transfer matching, and recurring bill detection</p>
+      {{ page_title("Rules", true) }}
     </div>
 
     <!-- Header Actions: phones get ⋯ (the others, in a sheet) and +, like Transactions -->
@@ -44,10 +43,10 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
           </button>
         </form>
       </div>
-      <button type="button" onclick="document.getElementById('rule_actions_modal').showModal()" class="md:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="More" aria-label="Import, export and more">
+      <button type="button" onclick="document.getElementById('rule_actions_modal').showModal()" class="md:hidden kash-action" title="More" aria-label="Import, export and more">
         {{ icon("more", "w-4 h-4") }}
       </button>
-      <button type="button" onclick="document.getElementById('new_rule_modal').showModal()" class="md:hidden w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-xs hover:bg-slate-50 transition-colors" title="New Rule" aria-label="New Rule">
+      <button type="button" onclick="document.getElementById('new_rule_modal').showModal()" class="md:hidden kash-action kash-add" title="New Rule" aria-label="New Rule">
         {{ icon("plus", "w-4 h-4") }}
       </button>
       <button
@@ -67,6 +66,7 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
       type="button"
       id="tab-btn-cat"
       onclick="switchRuleTab('categorization')"
+      aria-pressed="{{ 'true' if tab == 'categorization' else 'false' }}"
       class="{{ tab_class('categorization') }}"
     >
       <span class="lg:hidden">Categorize</span><span class="hidden lg:inline">Categorization Rules</span>
@@ -79,6 +79,7 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
       type="button"
       id="tab-btn-transfer"
       onclick="switchRuleTab('transfer')"
+      aria-pressed="{{ 'true' if tab == 'transfer' else 'false' }}"
       class="{{ tab_class('transfer') }}"
     >
       <span class="lg:hidden">Transfers</span><span class="hidden lg:inline">Transfer Matching</span>
@@ -91,6 +92,7 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
       type="button"
       id="tab-btn-recurring"
       onclick="switchRuleTab('recurring')"
+      aria-pressed="{{ 'true' if tab == 'recurring' else 'false' }}"
       class="{{ tab_class('recurring') }}"
     >
       <span class="lg:hidden">Recurring</span><span class="hidden lg:inline">Recurring Matching</span>
@@ -103,6 +105,7 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
       type="button"
       id="tab-btn-all"
       onclick="switchRuleTab('all')"
+      aria-pressed="{{ 'true' if tab == 'all' else 'false' }}"
       class="{{ tab_class('all') }} max-md:hidden"
     >
       <span class="lg:hidden">All</span><span class="hidden lg:inline">View All</span>
@@ -1276,6 +1279,7 @@ px-2 py-0.5 rounded-full text-[0.6875rem] font-bold {% if tab == name %}bg-emera
     Object.keys(buttons).forEach(k => {
       const btn = buttons[k];
       if (!btn) return;
+      btn.setAttribute('aria-pressed', k === tab);
       if (k === tab) {
         btn.className = 'px-2.5 md:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 md:gap-2 shrink-0 whitespace-nowrap bg-emerald-600 text-white shadow-xs';
       } else {

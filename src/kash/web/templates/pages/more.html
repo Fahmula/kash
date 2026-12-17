@@ -7,60 +7,41 @@
 {% if business %}
 {# A business has Receivables and Reports in its bottom bar, and no goals (decision 9) #}
 {% set tiles = [
-  ("/transactions", "transactions", "bg-amber-50 text-amber-600", "Transactions", "All money in and out"),
-  ("/categories", "categories", "bg-blue-50 text-blue-600", "Categories", "Organize spending"),
-  ("/rules", "rules", "bg-emerald-50 text-emerald-600", "Rules", "Automations"),
+  ("/transactions", "transactions", "Transactions", "All money in and out"),
+  ("/categories", "categories", "Categories", "Organize spending"),
+  ("/rules", "rules", "Rules", "Automations"),
 ] %}
 {% else %}
 {% set tiles = [
-  ("/reports", "reports", "bg-purple-50 text-purple-600", "Reports", "Financial insights"),
-  ("/goals", "goals", "bg-teal-50 text-teal-600", "Goals", "Track your savings"),
-  ("/categories", "categories", "bg-blue-50 text-blue-600", "Categories", "Organize spending"),
-  ("/rules", "rules", "bg-emerald-50 text-emerald-600", "Rules", "Automations"),
+  ("/reports", "reports", "Reports", "Financial insights"),
+  ("/goals", "goals", "Goals", "Track your savings"),
+  ("/categories", "categories", "Categories", "Organize spending"),
+  ("/rules", "rules", "Rules", "Automations"),
 ] %}
 {% endif %}
 {% set tools = [
-  ("/ai/review", "sparkles", "text-emerald-600", "AI activity", "Suggestions & categorizations"),
-  ("/settings?section=data#data", "database", "text-blue-600", "Data & backup", "Export your data"),
-  ("/settings", "settings", "text-base-content/60", "Settings", "Preferences, bank sync, people"),
+  ("/ai/review", "sparkles", "AI activity", "Suggestions & categorizations"),
+  ("/settings?section=data#data", "database", "Data & backup", "Export your data"),
 ] %}
 {% if not ai_enabled %}{% set tools = tools[1:] %}{% endif %}
 
-<div class="flex flex-col gap-5 max-w-2xl mx-auto pb-4">
-
-  <div class="pt-1">
-    <h2 class="text-2xl font-extrabold tracking-tight">More</h2>
-    <p class="text-sm text-base-content/60">Explore your finances and tools</p>
-  </div>
-
-  <!-- The places you open often -->
-  <div class="grid grid-cols-2 gap-3">
-    {% for href, ico, tint, title, desc in tiles %}
-    <a href="{{ href }}" class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl p-4 flex flex-col gap-3 hover:bg-base-200/60 transition-colors">
-      <div class="w-10 h-10 rounded-xl {{ tint }} flex items-center justify-center">{{ icon(ico, "w-5 h-5") }}</div>
-      <div class="min-w-0">
-        <div class="font-bold text-base leading-snug">{{ title }}</div>
-        <div class="text-xs text-base-content/50 truncate">{{ desc }}</div>
-      </div>
+{% from "components/profile.html" import profile_card %}
+<div class="kash-more">
+  <div class="ks-title"><h2>More</h2></div>
+  <a href="/settings" class="ks-profile">
+    {{ profile_card(request.state.user_name | default(""), "Account & settings") }}
+  </a>
+  {% for label, items in [("Finances", tiles), ("Activity & tools", tools)] %}
+  <h3 class="ks-caption">{{ label }}</h3>
+  <nav class="ks-group" aria-label="{{ label }}">
+    {% for href, ico, title, desc in items %}
+    <a href="{{ href }}" class="ks-row">
+      <span class="ks-symbol">{{ icon(ico) }}</span>
+      <span class="flex-1">{{ title }}<small>{{ desc }}</small></span>
+      {{ icon("chevron-right", "ks-chevron") }}
     </a>
     {% endfor %}
-  </div>
-
-  <section>
-    <h3 class="px-1 mb-2 text-[0.6875rem] font-bold uppercase tracking-wider text-base-content/50">Activity &amp; tools</h3>
-    <nav class="kash-card bg-base-100 border border-base-300 shadow-sm rounded-2xl overflow-hidden divide-y divide-base-200" aria-label="Activity and tools">
-      {% for href, ico, color, title, desc in tools %}
-      <a href="{{ href }}" class="px-4 py-3.5 flex items-center gap-3.5 hover:bg-base-200/60 transition-colors">
-        <span class="{{ color }} flex-shrink-0">{{ icon(ico, "w-5 h-5") }}</span>
-        <div class="min-w-0 flex-1">
-          <div class="font-semibold text-base leading-snug">{{ title }}</div>
-          <div class="text-xs text-base-content/50 truncate">{{ desc }}</div>
-        </div>
-        <span class="text-base-content/40">{{ icon("chevron-right", "w-4 h-4") }}</span>
-      </a>
-      {% endfor %}
-    </nav>
-  </section>
-
+  </nav>
+  {% endfor %}
 </div>
 {% endblock %}
