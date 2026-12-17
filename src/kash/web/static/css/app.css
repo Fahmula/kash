@@ -115,6 +115,8 @@ body {
 }
 .kash-hero-card :is(.text-slate-400, .text-slate-500):not(.kash-card *) { color: #c4d3df; }
 .kash-hero-card :is(.text-slate-900, .text-3xl):not(.kash-card *) { color: white; letter-spacing: -.04em; }
+/* A small caption under a big figure (Bills: "paid of ...") keeps normal spacing. */
+.kash-hero-card :is(.text-slate-900, .text-3xl):not(.kash-card *) :is(.text-xs, .text-sm) { letter-spacing: normal; }
 .kash-hero-card .text-emerald-600:not(.kash-card *), #due-this-month > summary { color: #84f1cd; }
 .kash-hero-card .text-rose-600:not(.kash-card *) { color: #ffabb9; }
 .kash-hero-card > .bg-slate-100 { background: #ffffff26; }
@@ -1057,6 +1059,11 @@ body:has(.kash-business) .kash-action.kash-add { background: #4f46e5; }
 .kash-report-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .kash-report-controls > select { min-height: 46px; background-color: var(--ks-panel); border-color: var(--ks-edge); }
 .kash-metrics, .kash-receivables { overflow-wrap: anywhere; }
+/* Three tiles on a phone: amounts shrink to fit instead of breaking ("$8,800.0" / "0"). */
+.kash-receivables > .kash-card { container-type: inline-size; }
+@container (max-width: 9rem) {
+  .kash-receivables p.mt-1 { font-size: clamp(.875rem, 17cqi, 1.125rem); }
+}
 .kash-report-tabs a { white-space: normal; display: grid; place-items: center; text-align: center; min-height: 42px; }
 
 /* Ledger filters stay in the same form through HTMX list refreshes. */
