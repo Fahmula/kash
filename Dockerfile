@@ -31,11 +31,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.13-slim AS runner
 
-# Icon for Unraid (and compose managers that read it); the image lives in the public
-# Fahmula/kash-assets repo because this one is private.
+# Icon for Unraid (and compose managers that read it): the app's own icon, from this repo.
+# Published images keep this URL, so the file must stay at that path.
 LABEL org.opencontainers.image.title="Kash" \
       org.opencontainers.image.description="Self-hosted personal finance and budgeting" \
-      net.unraid.docker.icon="https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/Fahmula/kash/main/src/kash/web/static/icons/icon-512.png" \
       net.unraid.docker.webui="http://[IP]:[PORT:8000]/"
 
 WORKDIR /app
