@@ -22,10 +22,17 @@ The containers then find each other by name, and Postgres doesn't need a port on
 Postgres container and use your server's IP as *Postgres host*.)
 
 ### 2. Add the templates
-The repo is private, so Unraid can't download the templates by URL. Once:
-1. On GitHub, open `unraid/my-kash.xml` and `unraid/my-kash-postgres.xml` and download them (**Download raw file**).
-2. Copy both into the flash drive folder `config/plugins/dockerMan/templates-user/`
-   (from another computer: `\\tower\flash\config\plugins\dockerMan\templates-user\`).
+Once, in the Unraid terminal, download both into the flash drive's template folder:
+```bash
+cd /boot/config/plugins/dockerMan/templates-user
+curl -fsSL -O https://raw.githubusercontent.com/Fahmula/kash/main/unraid/my-kash.xml \
+           -O https://raw.githubusercontent.com/Fahmula/kash/main/unraid/my-kash-postgres.xml
+```
+Without the terminal: on GitHub, open `unraid/my-kash.xml` and `unraid/my-kash-postgres.xml`,
+**Download raw file**, and copy both to `\\tower\flash\config\plugins\dockerMan\templates-user\`
+from another computer.
+Only once: when you click **Apply** later, Unraid saves your settings (passwords and keys
+included) in these same files, so downloading them again would blank those settings.
 
 ### 3. Postgres container
 **Docker → Add Container → Template: kash-postgres**. Set a password (generate one, below),
@@ -146,8 +153,8 @@ Keep the `.env` file (especially `DATA_ENCRYPTION_KEY` and `SECRET_KEY`) with th
   logged-in browsers through must let `/api/` through too: the API checks its own tokens.
 - **Icon on an existing Unraid container:** the template now has an icon, but containers
   added before keep theirs. Docker → click `kash` → **Edit** → switch on **Advanced View** →
-  *Icon URL*: `https://raw.githubusercontent.com/Fahmula/kash-assets/refs/heads/main/kash.png`
-  → **Apply**. (The icon lives in the public `Fahmula/kash-assets` repo because this one is private.)
+  *Icon URL*: `https://raw.githubusercontent.com/Fahmula/kash/main/src/kash/web/static/icons/icon-512.png`
+  → **Apply**. (Containers set up with the older `Fahmula/kash-assets` icon URL keep working.)
 
 ## Install on your phone (app)
 Kash can be installed like an app: its own icon, full screen, no browser bar.
