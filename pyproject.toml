@@ -1,6 +1,6 @@
 [project]
 name = "kash"
-version = "1.4.1"
+version = "1.5.0"
 description = "Self-hosted personal finance and budgeting application"
 readme = "README.md"
 license = "MIT"
